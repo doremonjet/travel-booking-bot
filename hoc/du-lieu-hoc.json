@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797699365,
+ "saved_at": 1797699506,
  "lessons": [
+  {
+   "id": "m8x9dje",
+   "data": {
+    "msg": "Sai rồi Dunedin là tên thành phố",
+    "expect": {
+     "to": [
+      "New Zealand"
+     ],
+     "reg": "ASIA",
+     "dep": null,
+     "ret": null,
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-19",
+    "at": 1797699446142,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1l9hum6",
    "data": {
@@ -160,6 +180,28 @@
     "source": "ai-rule",
     "at": 1797699133817,
     "example": "ok phương án 3"
+   }
+  },
+  {
+   "id": "memo-mxunu1x8",
+   "data": {
+    "kind": "memo",
+    "text": "Dunedin là thành phố thuộc New Zealand, quy về nước đến là New Zealand.",
+    "example": "Sai rồi Dunedin là tên thành phố",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797699445820
+   }
+  },
+  {
+   "id": "dunedin",
+   "data": {
+    "word": "dunedin",
+    "country": "New Zealand",
+    "reg": "ASIA",
+    "source": "staff",
+    "at": 1797699445983
    }
   }
  ]
