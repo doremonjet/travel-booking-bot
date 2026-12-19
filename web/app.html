@@ -1532,16 +1532,11 @@ function suggestions(b){
   return{text:head+'\n'+pick.map((x,i)=>`${i+1}. ${planLabel(x.p)} · ${money(x.v)}/người`).join('\n'),btns:pick.map((x,i)=>['Phương án '+(i+1),()=>setPlan(x.p,'Chọn phương án '+(i+1)),i==0])};
 }
 // ===================== GIAO DIỆN: chat + bảng báo giá =====================
-// Chữ để gửi lại đại lý: bỏ nhãn nội bộ (nguồn đọc tin, ghi chú quy tắc / AI, nút bấm); tin "Còn thiếu" đổi thành lời nhờ bổ sung
+// Chữ để gửi lại đại lý: chép nguyên văn câu trả lời của bot (chỉ bỏ chữ trên các nút bấm)
 function agentText(el){
-  const c=el.cloneNode(true);c.querySelectorAll('.src,.qr,.diff,.cpy,.fw,small').forEach(x=>x.remove());
-  let t=(c.innerText||c.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
-  t=t.replace(/^⚠.*$/gm,'').replace(/^❓\s*/gm,'').replace(/\n{3,}/g,'\n\n').trim();
-  const m=/^(?:Đã đọc:\n([\s\S]*?)\n\n)?Còn thiếu:\n([\s\S]*?)(?:\n\n([\s\S]*))?$/.exec(t);
-  if(m){const miss=m[2].split('\n').map(x=>x.replace(/^•\s*/,'').replace(/: thiếu /,': ').trim()).filter(Boolean);
-    t=(m[1]?`Dạ em đã nhận thông tin:\n${m[1].trim()}\n\n`:'Dạ ')+`Anh/chị bổ sung giúp em:\n${miss.map(x=>'• '+x).join('\n')}\n\nEm cảm ơn ạ.`}
-  else if(/^Đủ thông tin/.test(t))t=t.replace(/^Đủ thông tin[^:\n]*:\n/,'Dạ em đã nhận đủ thông tin:\n');
-  return t;
+  const c=el.cloneNode(true);c.querySelectorAll('.qr,.cpy').forEach(x=>x.remove());
+  c.querySelectorAll('.src,.fw,.diff,.client').forEach(x=>x.after(document.createTextNode('\n')));   // các nhãn hiển thị thành dòng riêng
+  return (c.innerText||c.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
 }
 function addMsg(who,html,o={}){
   const d=document.createElement('div');d.className='m '+who;
@@ -1550,10 +1545,10 @@ function addMsg(who,html,o={}){
   if(o.btns&&o.btns.length){const q=document.createElement('div');q.className='qr';
     for(const [label,act,solid] of o.btns){const b=document.createElement('button');b.type='button';b.textContent=label;if(solid)b.className='solid';
       b.onclick=()=>typeof act=='function'?act(b):send(act);q.append(b)}d.append(q)}
-  if(who=='bot'&&!o.noCopy){const cb=document.createElement('button');cb.type='button';cb.className='cpy';cb.textContent='⧉ Sao chép gửi đại lý';cb.title='Sao chép câu trả lời này (bỏ phần ghi chú nội bộ) để dán vào Zalo';
+  if(who=='bot'&&!o.noCopy){const cb=document.createElement('button');cb.type='button';cb.className='cpy';cb.textContent='⧉ Sao chép';cb.title='Sao chép nguyên văn câu trả lời này để dán vào Zalo';
     cb.onclick=async()=>{const t=agentText(d);try{await navigator.clipboard.writeText(t);cb.textContent='Đã sao chép ✓'}catch(e){
       const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();cb.textContent=ok?'Đã sao chép ✓':'Không sao chép được'}
-      setTimeout(()=>cb.textContent='⧉ Sao chép gửi đại lý',2000)};
+      setTimeout(()=>cb.textContent='⧉ Sao chép',2000)};
     d.append(cb)}
   chat.append(d);chat.scrollTop=chat.scrollHeight;renderQuote();
 }
