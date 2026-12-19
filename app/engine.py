@@ -10,7 +10,7 @@ import string
 import time
 from datetime import date, timedelta
 
-from . import claude_api, pricing, store
+from . import claude_api, passport_ocr, pricing, store
 from .nhan_dien import extract, split_batch, strip_accents
 
 REG_NAME = {"SEA": "Đông Nam Á", "ASIA": "Châu Á", "WW": "Toàn cầu"}
@@ -331,10 +331,6 @@ def finish_turn(chat_id, s, notes):
 
 
 # ---------------------------------------------------------------- ảnh hộ chiếu
-PASSPORT_PROMPT = """Đây là ảnh trang thông tin hộ chiếu (có thể chụp nghiêng, loá, bị che một phần). Đọc đúng những gì in trên ảnh, không đoán.
-Trả về JSON: {"is_passport":true|false,"full_name":"họ và tên đầy đủ đúng thứ tự in, giữ dấu","passport_no":"","dob":"YYYY-MM-DD","sex":"M"|"F"|null,"expiry":"YYYY-MM-DD","mrz2":"dòng MRZ thứ hai (44 ký tự) hoặc null","unclear":["trường không chắc"]}
-Ngày trên hộ chiếu Việt Nam in dạng ngày/tháng/năm. Số CMND/CCCD không phải số hộ chiếu. Ô không đọc được để null."""
-
 _W = {**{str(i): i for i in range(10)}, **{chr(65 + i): 10 + i for i in range(26)}, "<": 0}
 
 
@@ -358,26 +354,18 @@ def parse_mrz2(l2):
 
 
 def read_passport(data: bytes, media_type: str):
-    a = claude_api.ask_json(PASSPORT_PROMPT, images=[(data, media_type)], max_tokens=600)
-    if not isinstance(a, dict) or a.get("is_passport") is False:
+    result = passport_ocr.scan_document(data, media_type)
+    a = next((x["passport"] for x in result["results"] if x["passport"]), None)
+    if not a:
         return None
-    p = {"name": " ".join(name_key(a.get("full_name"))) or None, "passport": re.sub(r"[^A-Z0-9]", "", (a.get("passport_no") or "").upper()) or None,
-         "dob": a.get("dob"), "expiry": a.get("expiry"), "sex": a.get("sex") if a.get("sex") in ("M", "F") else None}
-    m = parse_mrz2(a.get("mrz2"))
-    if m:
-        p.update(m)
-    for k in ("dob", "expiry"):
-        try:
-            _date(p[k])
-        except (ValueError, TypeError):
-            p[k] = None
-    return p
+    return {"name": " ".join(name_key(a["full_name"])) or None,
+            "passport": a["passport_no"], "dob": a["dob"], "expiry": a["expiry"], "sex": a["sex"]}
 
 
 def handle_photo(chat_id, data, media_type):
     try:
         p = read_passport(data, media_type)
-    except claude_api.ClaudeError as e:
+    except passport_ocr.OCRError as e:
         return f"Chưa đọc được ảnh ({e.code}). Anh/chị gõ giúp em: HỌ TÊN MR/MS ngày sinh số hộ chiếu."
     if not p or not (p["name"] or p["passport"]):
         return "Ảnh này không phải trang thông tin hộ chiếu, hoặc quá mờ. Anh/chị gửi ảnh rõ hơn."
