@@ -1143,13 +1143,14 @@ function personFromPassport(a){
     pp=m.passport;dob=m.dob;exp=m.expiry;sex=sex||m.sex;if(!name&&m.sur)name=(m.sur+' '+m.giv).trim();
     notes.push('MRZ khớp số kiểm tra ✓');
   }else if(m)notes.push('Dòng MRZ không khớp số kiểm tra ('+Object.entries(m.ok).filter(([,v])=>!v).map(([k])=>({pp:'số hộ chiếu',dob:'ngày sinh',exp:'hạn'}[k])).join(', ')+') — nhân viên đối chiếu lại ảnh');
-  // không có / không thấy dòng MRZ: dùng phần chữ in trên hộ chiếu, không cần ghi chú
+  // Không có MRZ: chỉ nhập dữ liệu sau khi người dùng xác nhận.
   if(a.checksum_valid)notes.push('MRZ đã qua kiểm tra checksum ✓ — đối chiếu lại họ tên/ngày sinh với hộ chiếu.');
+  else notes.push((a.source=='pdf_text'?'PDF text':'Tesseract OCR')+' · chưa xác minh MRZ, phải đối chiếu với bản gốc.');
   if(un.length)notes.push('OCR chưa chắc: '+un.join(', '));
   if(pp&&!/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(pp))notes.push('Số hộ chiếu có dạng lạ: '+pp);
   return{p:{name:name||null,dob,passport:pp,expiry:exp,sex,relation:null,src:'ảnh'},notes,vi:(a.surname||a.given_names?[a.surname,a.given_names].filter(Boolean).join(' '):a.full_name)||''};
 }
-// PDF và ảnh được đọc cục bộ trên máy chủ bằng FastMRZ.
+// PDF và ảnh đọc bằng FastMRZ, PDF text hoặc Tesseract OCR.
 const isPdf=f=>f&&(f.type=='application/pdf'||/\.pdf$/i.test(f.name||'')),isImg=f=>f&&/^image\//.test(f.type);
 // ZIP: giải nén ngay trên trình duyệt (JSZip từ cdnjs), đọc cả thư mục con. Ảnh, PDF -> đọc hộ chiếu; .txt -> như tin nhắn chuyển tiếp.
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';let JSZ=null;
@@ -1206,7 +1207,7 @@ async function handleImages(files){
     const items=[],lines=[],skipped=[];let ni=0;
     for(const f of files){
       const label=isPdf(f)?(f.name||'PDF'):(fromZip.has(f)?f.name:files.length>1?'Ảnh '+(++ni):'Ảnh');
-      const t=typing('FastMRZ đang đọc '+label+'…');
+      const t=typing('OCR đang đọc '+label+'…');
       try{
         const r=await readPassport(f);
         if(r.total_pages>r.processed_pages)lines.push(label+': chỉ đọc '+r.processed_pages+' trang đầu trên '+r.total_pages+' trang.');
@@ -1220,13 +1221,17 @@ async function handleImages(files){
         lines.push(label+': '+(e&&e.message?e.message:'OCR chưa đọc được, vui lòng gửi bản rõ hơn.'));
       }finally{t.remove()}
     }
-    if(skipped.length)lines.push(skipped.join(', ')+': không tìm thấy MRZ hộ chiếu hợp lệ; gửi ảnh rõ hai dòng MRZ hoặc nhập thủ công.');
+    if(skipped.length)lines.push(skipped.join(', ')+': OCR chưa đọc được dữ liệu hộ chiếu; gửi ảnh rõ phần thông tin hoặc nhập thủ công.');
     if(!items.length)return bot(esc(lines.join('\n'))+esc(TYPE));
     if(!S.batch&&(!S.b||S.stage=='sent')){S.b=blank();S.msgs=[];S.editing=null;resetForm();S.b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp từ ảnh hộ chiếu']})}
     const before=snapOf(S.b),allNotes=[],batchHits=[],multi=items.length>1;let got=0;
     for(let i=0;i<items.length;i++){
       const it=items[i],a=it.a;
       const {p,notes,vi}=personFromPassport(a);
+      if(!a.checksum_valid){
+        const review = [it.label + ' · ' + (a.source=='pdf_text'?'PDF text':'Tesseract OCR') + ' (chưa xác minh MRZ)', 'Họ tên: ' + (p.name||'?'), 'Số hộ chiếu: ' + (p.passport||'?'), 'Ngày sinh: ' + (p.dob?fd(p.dob):'?'), 'Hạn: ' + (p.expiry?fd(p.expiry):'?'), 'Giới tính: ' + (p.sex||'?'), '', 'Đối chiếu ảnh gốc. Chỉ bấm OK nếu đúng; Cancel để nhập thủ công.'].join('\n');
+        if(!window.confirm(review)){lines.push(it.label+': chưa xác nhận dữ liệu, bỏ qua nhập tự động.');continue}
+      }
       if(!p.name&&!p.passport){lines.push(`${it.label}: không đọc được họ tên và số hộ chiếu.`);continue}
       const gi=S.batch&&p.name?findGroup(p.name):-1;
       if(gi>=0){mergeByName([p]);batchHits.push(`→ nhóm ${gi+1}`)}
@@ -1238,11 +1243,11 @@ async function handleImages(files){
     }
     if(!got)return bot(esc(lines.join('\n')));
     const head=`${esc(lines.join('\n'))}${allNotes.length?'\n\n'+esc(allNotes.join('\n')):''}`;
-    if(batchHits.length==got){S.src='FastMRZ đọc hộ chiếu · ghép theo tên';return batchReport(`<span class="src">ảnh, PDF không được lưu</span>${head}\n`)}
+    if(batchHits.length==got){S.src='OCR đọc hộ chiếu · ghép theo tên';return batchReport(`<span class="src">ảnh, PDF không được lưu</span>${head}\n`)}
     if(S.b.statedPax&&S.b.people.length>S.b.statedPax)S.b.statedPax=S.b.people.length;
-    finalize(S.b,todayD());track(S.b,before,'FastMRZ (hộ chiếu)');S.stage='collect';
-    S.src='FastMRZ đọc hộ chiếu';
-    await bot(`<span class="src">FastMRZ đọc hộ chiếu · ảnh, PDF không được lưu</span>${head}`);
+    finalize(S.b,todayD());track(S.b,before,'OCR (hộ chiếu)');S.stage='collect';
+    S.src='OCR đọc hộ chiếu';
+    await bot(`<span class="src">OCR đọc hộ chiếu · ảnh, PDF không được lưu</span>${head}`);
     return respond();
   }finally{busy=false;chips()}
 }
