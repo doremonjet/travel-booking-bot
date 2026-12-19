@@ -1,7 +1,7 @@
 """Bot Zalo: tin nhiều nhóm -> hỏi giá -> danh sách hộ chiếu -> chốt mua. Dữ liệu giả."""
-import json
+import requests
 
-from conftest import FAKE_REPLY
+from conftest import login
 
 BATCH = """SANTOS/MARIA LUZ
 KAUR/PREET
@@ -32,11 +32,12 @@ def test_batch_flow(server):
     assert len(mine) == 2 and all(d["data"]["status"] == "Mới" for d in mine)
 
 
-def test_photo(server):
-    from app import engine
+def test_photo(server, monkeypatch):
+    from app import engine, passport_ocr
     engine.handle_text("t2", "đi Nhật 10/01/2027 - 15/01/2027 1 người gói C", use_ai=False)
-    FAKE_REPLY["text"] = json.dumps({"is_passport": True, "full_name": "NGUYỄN VĂN TEST", "passport_no": "C7654321",
-                                     "dob": "1985-01-02", "sex": "M", "expiry": "2031-01-01", "mrz2": None})
+    fake = {"is_passport": True, "full_name": "NGUYEN VAN TEST", "passport_no": "C7654321",
+            "dob": "1985-01-02", "sex": "M", "expiry": "2031-01-01", "checksum_valid": True}
+    monkeypatch.setattr(passport_ocr, "scan_document", lambda data, media_type: {"results": [{"page": 1, "passport": fake}]})
     r = engine.handle_photo("t2", b"\xff\xd8fakejpeg", "image/jpeg")
     assert "NGUYEN VAN TEST" in r and "Đã gửi Booking Request" in r
 
@@ -74,3 +75,32 @@ def test_notify_changes(server):
     assert zalo.notify_changes() >= 1
     assert store.get("bookings", "BK-Z-0001")["zalo_notified"] == "Chờ thanh toán"
     assert zalo.notify_changes() == 0
+
+
+def test_passport_ocr_api(server, monkeypatch):
+    from app import passport_ocr
+    url = server + "/api/ocr/passport"
+    assert requests.post(url, data=b"x", headers={"content-type": "image/jpeg"}).status_code == 401
+    s = login(server, "daily1", "daily-pass")
+    assert s.post(url, data=b"x", headers={"content-type": "text/plain"}).status_code == 415
+    assert s.post(url, data=b"x" * (passport_ocr.MAX_IMAGE_BYTES + 1), headers={"content-type": "image/jpeg"}).status_code == 413
+    def fake_scan(data, media_type):
+        assert data == b"%PDF-fake" and media_type == "application/pdf"
+        return {"total_pages": 2, "processed_pages": 2, "results": [{"page": 1, "passport": None}, {"page": 2, "passport": None}]}
+    monkeypatch.setattr(passport_ocr, "scan_document", fake_scan)
+    r = s.post(url, data=b"%PDF-fake", headers={"content-type": "application/pdf"})
+    assert r.ok and r.json()["processed_pages"] == 2
+    assert r.headers["Cache-Control"] == "no-store"
+
+
+def test_passport_result():
+    from app.passport_ocr import passport_result
+    details = {"status": "SUCCESS", "mrz_type": "TD3", "document_code": "P", "surname": "ERIKSSON",
+               "given_name": "ANNA MARIA", "birth_date": "1974-08-12", "expiry_date": "2032-04-15",
+               "document_number": "L898902C3", "sex": "F", "nationality_code": "UTO", "optional_data": "PRIVATE"}
+    p = passport_result(details)
+    assert p["full_name"] == "ERIKSSON ANNA MARIA" and p["checksum_valid"]
+    assert "optional_data" not in p
+    assert passport_result({**details, "status": "FAILURE"}) is None
+    assert passport_result({**details, "mrz_type": "TD1"}) is None
+    assert passport_result({**details, "birth_date": "999999"}) is None
