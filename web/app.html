@@ -133,6 +133,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
 .acts .pri{background:var(--teal);color:#fff}
 .acts button:disabled{opacity:.4;cursor:not-allowed}
 .pa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 2px}.pa span{min-width:118px}.grp{display:flex;gap:6px;overflow-x:auto;margin:-4px 0 14px;padding-bottom:4px}.grp button{flex:none;text-align:left;border:1px solid var(--rule);background:transparent;border-radius:10px;padding:6px 10px;cursor:pointer;color:var(--ink)}.grp button small{display:block;font-size:11.5px;color:var(--mute)}.grp button.on{border-color:var(--teal);background:var(--tealbg)}.grp button.sent small{color:var(--teal)}.grp button.miss small{color:#a15c00}
+.ed{cursor:pointer;border-radius:6px}.ed:hover,.ed:focus{background:var(--tealbg);outline:1px dashed var(--teal);outline-offset:1px}dl.trip .ed dd::after,td.ed::after{content:' ✎';color:var(--mute);font-size:11px}.cellin{width:100%;min-width:110px;font:inherit;padding:4px 6px;border:1px solid var(--teal);border-radius:6px;box-sizing:border-box}.edhint{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--mute);margin:8px 0 0}.addp{border:1px solid var(--rule);background:transparent;border-radius:99px;padding:5px 12px;font-size:13px;cursor:pointer;color:var(--ink)}.delp{border:0;background:transparent;color:var(--mute);cursor:pointer;font-size:14px;padding:2px 6px}.delp:hover{color:#b00020}td.x{width:28px}
 .brk{font-size:13px;color:var(--mute);margin:10px 0 0}.brk b{color:var(--ink)}.pa span{font-size:13px;color:var(--mute);margin-right:4px}.pa button{border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:99px;padding:5px 12px;font-size:13px;min-height:32px;cursor:pointer}.pa button.on{background:var(--teal);border-color:var(--teal);color:#fff}.pa button:disabled{opacity:.5;cursor:default}.pa small{flex-basis:100%;font-size:12px;color:var(--mute)}
 .fine{margin:0;padding:10px 24px;border-top:1px solid var(--rule);font-size:12px;color:var(--mute)}
 </style>
@@ -619,6 +620,7 @@ async function route(raw){
   if(/^\s*khach moi\s*$/.test(n)){reset();clearDraft();resetForm();return bot('Đã mở booking mới. Anh/chị dán tin của khách mới nhé.')}
   if(S.stage=='confirm'&&/^\s*(ok|dong y|tao don|gui pcv|xac nhan|van gui|van tao don)\s*$/.test(n))return create();
   const blocks=splitBatch(raw);if(blocks.length>=2)return doBatch(blocks);
+  if(S.b){const cmd=parseEditCmd(raw);if(cmd)return applyEdit(cmd.fn,cmd.label)}
   // Agent 1: ý định
   const it=intentOf(raw,n);S.intent=it.k;
   if(it.k=='status')return doStatus(it.id);
@@ -675,9 +677,9 @@ async function route(raw){
 }
 async function respond(){
   const b=S.b,miss=missing(b),warn=b.warnings.length?'\n\n⚠ '+b.warnings.join('\n⚠ '):'';
-  const head=S.src?`<span class="src">${esc(S.src)}</span>`:'',dif=b.diff&&b.diff.length?`<span class="diff">⚑ Quy tắc đọc khác AI ở: ${esc(b.diff.join('; '))}. Kiểm tra lại; nếu sai, bấm Sửa & dạy.</span>`:'';
+  const head=S.src?`<span class="src">${esc(S.src)}</span>`:'',dif=b.diff&&b.diff.length?`<span class="diff">⚑ Quy tắc đọc khác AI ở: ${esc(b.diff.join('; '))}. Nếu sai, bấm vào ô đó trên bảng báo giá để sửa.</span>`:'';
   const tripOK=!miss.some(x=>x.k=='trip');
-  const teach=['Bot đọc sai? Sửa & dạy',()=>openTeach()];
+  const teach=['Sửa nhiều ô một lúc',()=>openTeach()];
   if(miss.length){
     if(!tripOK)log('Quy tắc chưa đọc được: '+miss.filter(x=>x.k=='trip').map(x=>x.t).join(', ')+(L.sample?' → có thể nhờ AI đọc':' → bản thật gửi tin sang AI Qwen3 (Ollama)'));
     let quote=null;
@@ -717,8 +719,8 @@ async function saveAlias(word,country,reg,source='staff'){
   if(L.db){await L.db.collection('aliases').doc(id).set(doc)}else{L.aliases=L.aliases.filter(a=>a.id!=id).concat({id,...doc});applyAliases();saveLocal();renderLearn()}
 }
 // Mỗi tin một bài học (id theo nội dung): nhân viên sửa sau sẽ ghi đè bài AI đã dạy
-async function saveLesson(doc){
-  const id='m'+hashStr(doc.msg);
+async function saveLesson(doc,key){
+  const id=key||('m'+hashStr(doc.msg));
   if(L.db){await L.db.collection('lessons').doc(id).set(doc)}else{L.lessons=[{id,...doc},...L.lessons.filter(l=>l.id!=id)];saveLocal();renderLearn()}
 }
 function hashStr(s){let h=5381;for(const c of s)h=(Math.imul(h,33)+c.codePointAt(0))>>>0;return h.toString(36)}
@@ -743,7 +745,7 @@ async function autoLearn(text,r,o){
     if(!r.to.length&&o.to.length==1&&CD.C[o.to[0]]){const g=guessPhrase(text);
       if(g&&g.length<=25&&!ALIASES.some(a=>a[0]==g)&&!findCountries(' '+g+' ').to.length){await saveAlias(g,o.to[0],CD.C[o.to[0]][0],'claude');got.push(`"${g}" = ${o.to[0]}`)}}
     const need=(o.diff&&o.diff.length)||(!r.to.length&&!r.reg&&(o.to.length||o.reg))||(!r.dep&&o.dep)||(!r.ret&&!r.days&&(o.ret||o.days))||(r.pax!=o.pax&&o.pax);
-    if(need){await saveLesson({msg:maskAll(text,o.people).slice(0,8000),expect:{to:o.to,reg:o.reg,dep:iso(o.dep),ret:iso(o.ret),pax:o.pax||null,planCode:o.planCode||null},today:iso(todayD()),at:Date.now(),source:'claude'});got.push('1 bài học')}
+    if(need){await saveLesson({msg:maskAll(text,o.people).slice(0,8000),expect:{to:o.to,reg:o.reg,dep:iso(o.dep),ret:iso(o.ret),pax:o.pax||null,planCode:o.planCode||null},today:iso(todayD()),at:Date.now(),source:'claude',verified:false});got.push('1 bài học')}
   }catch(e){}
   return got;
 }
@@ -762,7 +764,7 @@ function checkLesson(l){
 }
 function similarLessons(msg,k){
   const w=new Set(sa(msg).match(/[a-z]{2,}/g)||[]);
-  return L.lessons.map(l=>{const v=new Set(sa(l.msg).match(/[a-z]{2,}/g)||[]);let s=0;for(const x of v)if(w.has(x))s++;return{l,s:s/(w.size+v.size-s||1)}}).sort((a,b)=>b.s-a.s).slice(0,k).filter(x=>x.s>0).map(x=>x.l);
+  return L.lessons.filter(isVerified).map(l=>{const v=new Set(sa(l.msg).match(/[a-z]{2,}/g)||[]);let s=0;for(const x of v)if(w.has(x))s++;return{l,s:s/(w.size+v.size-s||1)}}).sort((a,b)=>b.s-a.s).slice(0,k).filter(x=>x.s>0).map(x=>x.l);
 }
 async function aiRead(btn){
   if(!L.sample||S.aiBusy||!S.b)return;S.aiBusy=true;btn.disabled=true;btn.textContent='AI đang đọc…';
@@ -910,7 +912,7 @@ async function applyFix(p,hint,source='claude-fix'){
     b.diff=[];finalize(b,todayD());track(b,before,source=='staff'?'Nhân viên':'AI (nhân viên duyệt)');S.fix=null;S.src=null;
     const saved=[];
     try{if(p.word&&p.wordCountry&&CD.C[p.wordCountry]){await saveAlias(p.word,p.wordCountry,CD.C[p.wordCountry][0],source);saved.push(`từ "${p.word}" = ${p.wordCountry}`)}
-      await saveLesson({source,msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode||null},fix:String(hint||'').slice(0,300),today:iso(todayD()),at:Date.now()});saved.push('1 bài học')}
+      await saveLesson({source,verified:true,msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode||null},fix:String(hint||'').slice(0,300),today:iso(todayD()),at:Date.now()});saved.push('1 bài học')}
     catch(e){saved.length=0}
     await bot(`Đã sửa đơn${saved.length?' và dạy bot: '+esc(saved.join(', ')):' (chưa lưu được bài học: tài khoản này chỉ có quyền xem trang)'}.`);
     S.stage='collect';await respond();
@@ -957,7 +959,7 @@ function openTeach(hint=''){
     b.dep=fromIso($('t_dep').value);b.ret=fromIso($('t_ret').value);if(b.ret)b.days=null;
     const pax=+$('t_pax').value;b.statedPax=pax>0?pax:null;b.planCode=$('t_code').value.trim().toUpperCase()||null;
     b.diff=[];finalize(b,todayD());track(b,before,'Nhân viên');$('ov').hidden=true;
-    const lesson={source:'staff',msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode},today:iso(todayD()),at:Date.now()};
+    const lesson={source:'staff',verified:true,msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode},today:iso(todayD()),at:Date.now()};
     let saved=[];
     try{if(word&&wc){await saveAlias(word,wc,CD.C[wc]?.[0]||wr);saved.push(`từ mới "${word}" = ${wc}`)}await saveLesson(lesson);saved.push('1 bài học')}
     catch(err){L.canWrite=false;await bot('Không lưu được bài học'+(err&&err.code=='quota_exceeded'?' (bộ nhớ đã đầy).':'. Có thể anh/chị chỉ có quyền xem trang này.'))}
@@ -966,10 +968,146 @@ function openTeach(hint=''){
     await respond();chips();
   };
 }
+// ===================== SỬA TRỰC TIẾP + DẠY BOT =====================
+// Bấm vào ô trên bảng báo giá (hoặc gõ lệnh ngắn trong chat) để sửa. Mỗi lần sửa = 1 bài học ĐÃ XÁC NHẬN.
+// Booking đã gửi PCV vẫn sửa được khi PCV chưa nhận xử lý; bấm "Gửi cập nhật cho PCV" để cập nhật đúng mã cũ.
+const EDIT_OK=['Mới','Đã cập nhật','Cần bổ sung','Đã bổ sung'];
+const VERIFIED_SRC=['staff','claude-fix','pcv-done'];
+const isVerified=l=>l.verified===true||(l.verified!==false&&VERIFIED_SRC.includes(l.source));
+function canEditNow(){
+  if(!S.b||S.stage=='busy')return false;
+  if(S.stage!='sent')return true;
+  const r=S.lastId&&findBK(S.lastId);return !!r&&EDIT_OK.includes(r.status);
+}
+let learnTimer=null;
+function learnFromEdit(){
+  // gộp nhiều lần sửa liên tiếp thành 1 lần ghi (id theo tin gốc: sửa sau ghi đè sửa trước)
+  clearTimeout(learnTimer);const b=S.b,msgs=S.msgs.slice();if(!b||!msgs.length)return;
+  learnTimer=setTimeout(async()=>{
+    try{await saveLesson({source:'staff',verified:true,msg:maskAll(msgs.join('\n'),b.people).slice(0,8000),
+      expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode||null,people:b.people.length||null},
+      today:iso(todayD()),at:Date.now()},'m'+hashStr(msgs.join('\n')))}catch(e){}
+  },800);
+}
+let editNote=null;
+function noteEdit(label){
+  // gom các lần sửa liên tiếp vào 1 tin nhắn để chat không bị dài
+  const sendBtn=S.editing?' Sửa xong bấm "Gửi cập nhật cho PCV".':'';
+  if(editNote&&editNote.isConnected&&chat.lastElementChild===editNote){
+    editNote._items.push(label);
+  }else{
+    editNote=document.createElement('div');editNote.className='m bot';editNote._items=[label];chat.append(editNote);
+  }
+  editNote.innerHTML=`<span class="src">Nhân viên sửa · bot đã ghi nhớ</span>${editNote._items.map(x=>'✓ '+esc(x)).join('\n')}${esc(sendBtn)}`;
+  const q=document.createElement('div');q.className='qr';const u=document.createElement('button');u.type='button';u.textContent='Hoàn tác lần sửa cuối';
+  u.onclick=()=>undoEdit();q.append(u);editNote.append(q);chat.scrollTop=chat.scrollHeight;
+}
+async function applyEdit(fn,label){
+  if(!S.b)return bot('Chưa có booking để sửa. Anh/chị dán tin của khách trước nhé.');
+  if(!canEditNow())return bot(`Booking ${esc(S.lastId||'')} đã được PCV nhận xử lý nên không sửa trực tiếp được. Nhắn "sửa ${esc(S.lastId||'BK-…')}" kèm nội dung để PCV xử lý.`);
+  const b=S.b;
+  if(S.stage=='sent'){S.editing=S.lastId;S.stage='collect'}
+  S.undo=(S.undo||[]).slice(-19);S.undo.push({b:JSON.stringify(enc(b)),label});
+  const before=snapOf(b);
+  const r=fn(b);if(r===false){S.undo.pop();return bot('Em chưa hiểu giá trị mới, anh/chị kiểm tra lại giúp em.')}
+  b.diff=[];finalize(b,todayD());
+  if(!track(b,before,'Nhân viên').length)(b.hist=b.hist||[]).push({at:Date.now(),by:'Nhân viên',changes:[label]});
+  if(S.stage=='confirm')S.stage='collect';
+  learnFromEdit();noteEdit(label);renderQuote();saveDraft();
+}
+function undoEdit(){
+  const u=(S.undo||[]).pop();if(!u)return bot('Không còn lần sửa nào để hoàn tác.');
+  const b=dec(JSON.parse(u.b));for(const k of ['to','transit','people','hist','warnings','ages'])if(!Array.isArray(b[k]))b[k]=[];
+  S.b=b;if(S.batch&&S.batch[S.bi])S.batch[S.bi].b=b;finalize(b,todayD());
+  learnFromEdit();editNote=null;renderQuote();saveDraft();
+  return bot('Đã hoàn tác: '+esc(u.label));
+}
+// ---- tìm khách theo số thứ tự hoặc tên
+function personRef(who,b){
+  const w=sa(String(who||'')).trim();let m=/^(?:nguoi|khach|hanh khach)?\s*(?:so\s*)?(\d{1,2})$/.exec(w);
+  if(m){const i=+m[1]-1;return b.people[i]?i:-1}
+  const tk=w.toUpperCase().split(/\s+/).filter(Boolean);if(!tk.length)return -1;
+  return b.people.findIndex(p=>{const pn=new Set(sa(p.name||'').toUpperCase().split(/\s+/));return tk.every(t=>pn.has(t))});
+}
+const cmdDate=s=>{const m=/(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?/.exec(s||'');return m?parseDate(m[1],m[2],m[3],todayD()):null};
+// ---- lệnh sửa gõ trong chat (đọc bằng quy tắc, không qua AI)
+function parseEditCmd(raw){
+  let n=norm(raw).trim().replace(/^(?:sai roi|sai|sua lai|sua|doi lai|doi|chinh lai|chinh)\s*[:,.\-]?\s*/,'').replace(/[.!]+$/,'').trim();
+  if(!n||n.length>120||raw.includes('\n'))return null;
+  const SEP='\\s*(?:la|thanh|=|:)?\\s*';const R=s=>new RegExp('^'+s+'$');let m;
+  if(m=R(`(?:ngay di|di ngay|ngay khoi hanh|khoi hanh|ngay bay|bay ngay)${SEP}(.+)`).exec(n)){const d=cmdDate(m[1]);if(d)return{label:'Ngày đi → '+fd(d),fn:b=>{b.dep=d;if(b.ret&&b.ret<d)b.ret=null}}}
+  if(m=R(`(?:ngay ve|ve ngay|ve)${SEP}(\\d.+)`).exec(n)){const d=cmdDate(m[1]);if(d)return{label:'Ngày về → '+fd(d),fn:b=>{b.ret=d;b.days=null}}}
+  if(m=R(`(?:so ngay|di)${SEP}(\\d{1,3})\\s*ngay`).exec(n)){const k=+m[1];if(k>=1&&k<=180)return{label:`Số ngày → ${k}`,fn:b=>{b.days=k;b.ret=null}}}
+  if((m=R(`(?:so nguoi|so khach)${SEP}(\\d{1,2})`).exec(n))||(m=R(`(\\d{1,2})\\s*(?:nguoi|khach|pax)`).exec(n))){const k=+m[1];if(k>=1&&k<=30)return{label:`Số người → ${k}`,fn:b=>{b.statedPax=k}}}
+  if(!S.batch&&(m=R(`(?:goi|hang)\\s*([abc])`).exec(n))){const c=m[1].toUpperCase();return{label:'Gói → '+c,fn:b=>{b.plan={...CODE[c]};b.planCode=c}}}
+  if(m=R(`(?:nuoc den|noi den|diem den|nuoc)${SEP}(.+)`).exec(n)){const f=findCountries(' '+m[1]+' ');if(f.to.length||f.reg)return{label:'Nơi đến → '+(f.to.join(', ')||REG[f.reg]),fn:b=>{b.to=f.to;b.transit=[];b.reg=f.reg;b.inbound=null}}}
+  if(m=R(`(?:ho chieu|so ho chieu|hc|passport)\\s+(.+?)\\s*[:=]?\\s+([a-z0-9][a-z0-9./-]{2,})`).exec(n)){const who=m[1],pp=m[2].toUpperCase();
+    return{label:`Hộ chiếu ${who.toUpperCase()} → ${pp}`,fn:b=>{const i=personRef(who,b);if(i<0)return false;b.people[i].passport=pp}}}
+  if(m=R(`(?:ngay sinh|ns|dob)\\s+(.+?)\\s*[:=]?\\s+(\\d{1,2}[\\/.\\-]\\d{1,2}[\\/.\\-]\\d{2,4})`).exec(n)){const who=m[1],d=anyDate(m[2],todayD());
+    if(d)return{label:`Ngày sinh ${who.toUpperCase()} → ${fd(d)}`,fn:b=>{const i=personRef(who,b);if(i<0)return false;b.people[i].dob=d}}}
+  if(m=R(`(?:bo|xoa)\\s+(?:nguoi|khach)\\s*(?:so\\s*)?(\\d{1,2})`).exec(n)){const k=+m[1];return{label:`Bỏ hành khách ${k}`,fn:b=>{if(!b.people[k-1])return false;b.people.splice(k-1,1);if(b.statedPax&&b.statedPax>b.people.length)b.statedPax=Math.max(b.people.length,b.statedPax-1)}}}
+  if(m=R(`ten\\s+(?:nguoi|khach)\\s*(?:so\\s*)?(\\d{1,2})${SEP}(.+)`).exec(n)){const k=+m[1],nm=m[2].toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();
+    if(nm)return{label:`Tên hành khách ${k} → ${nm}`,fn:b=>{if(!b.people[k-1])return false;b.people[k-1].name=nm}}}
+  return null;
+}
+// ---- sửa trên ô của bảng báo giá
+const EDIT_LABEL={to:'Nơi đến',reg:'Vùng',dep:'Ngày đi',ret:'Ngày về',days:'Số ngày',pax:'Số người',name:'Họ tên',dob:'Ngày sinh',passport:'Số hộ chiếu',expiry:'Hạn hộ chiếu'};
+function openCellEditor(cell){
+  if(!canEditNow()||cell.querySelector('input,select'))return;
+  const ps=cell.dataset.edit.split(':'),f=ps.length==3?ps[2]:ps[0],idx=ps.length==3?+ps[1]:null;
+  const b=S.b,p=idx!=null?b.people[idx]:null;
+  const cur={to:b.to.join(', '),reg:b.reg||'',dep:iso(b.dep)||'',ret:iso(b.ret)||'',days:b.days||'',pax:b.pax||'',name:p&&p.name||'',dob:p&&iso(p.dob)||'',passport:p&&p.passport||'',expiry:p&&iso(p.expiry)||''}[f];
+  const target=cell.tagName=='TD'?cell:cell.querySelector('dd')||cell;
+  let inp;
+  if(f=='reg'){inp=document.createElement('select');inp.innerHTML=Object.entries(REG).map(([k,v])=>`<option value="${k}"${k==cur?' selected':''}>${v}</option>`).join('')}
+  else{inp=document.createElement('input');inp.type={dep:'date',ret:'date',dob:'date',expiry:'date',days:'number',pax:'number'}[f]||'text';inp.value=cur;
+    if(f=='to')inp.setAttribute('list','dl_cc');if(f=='days'){inp.min=1;inp.max=180}if(f=='pax'){inp.min=1;inp.max=30}}
+  inp.className='cellin';inp.setAttribute('aria-label',EDIT_LABEL[f]);target.innerHTML='';target.append(inp);inp.focus();if(inp.select)inp.select();
+  let done=false;
+  const commit=()=>{if(done)return;done=true;const v=(inp.value||'').trim();if(String(v)==String(cur))return renderQuote();
+    const L=EDIT_LABEL[f]+(p?` (${p.name||'khách '+(idx+1)})`:'');
+    const fns={
+      to:()=>{const canon=x=>Object.keys(CD.C).find(c=>sa(c)==sa(x))||x;const to=v.split(',').map(s=>s.trim()).filter(Boolean).map(canon);
+        if(!to.length)return false;const unk=to.filter(c=>!CD.C[c]);if(unk.length){const fc=findCountries(' '+v+' ');if(!fc.to.length)return false;return[fc.to,fc.reg]}
+        return[to,to.map(c=>CD.C[c][0]).reduce((a,r)=>RANK[r]>RANK[a]?r:a,'SEA')]},
+    };
+    let label=`${L} → ${['dep','ret','dob','expiry'].includes(f)&&v?fd(fromIso(v)):(v||'(trống)')}`,fn;
+    if(f=='to'){const r=fns.to();if(!r){done=false;return renderQuote()}fn=b=>{b.to=r[0];b.reg=r[1];b.transit=[];b.inbound=null};label=`${L} → ${r[0].join(', ')}`}
+    else if(f=='reg')fn=b=>{b.reg=v};
+    else if(f=='dep')fn=b=>{const d=fromIso(v);if(!d)return false;b.dep=d;if(b.ret&&b.ret<d)b.ret=null};
+    else if(f=='ret')fn=b=>{const d=fromIso(v);if(!d)return false;b.ret=d;b.days=null};
+    else if(f=='days')fn=b=>{const k=+v;if(!(k>=1&&k<=180))return false;b.days=k;b.ret=null};
+    else if(f=='pax')fn=b=>{const k=+v;if(!(k>=1&&k<=30))return false;b.statedPax=k};
+    else if(f=='name')fn=b=>{const nm=sa(v).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();if(!nm)return false;
+      if(idx>=b.people.length)b.people.push({name:nm,dob:null,passport:null,expiry:null});else b.people[idx].name=nm};
+    else if(f=='dob'||f=='expiry')fn=b=>{const d=v?fromIso(v):null;if(v&&!d)return false;b.people[idx][f]=d};
+    else if(f=='passport')fn=b=>{b.people[idx].passport=passportText(v)};
+    applyEdit(fn,label);
+  };
+  inp.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();commit()}else if(e.key=='Escape'){done=true;renderQuote()}});
+  inp.addEventListener('blur',()=>setTimeout(commit,0));
+  if(f=='reg')inp.addEventListener('change',commit);
+}
+$('qbody').addEventListener('click',e=>{
+  const c=e.target.closest('[data-edit]');if(c&&!e.target.closest('input,select')){openCellEditor(c);return}
+  const del=e.target.closest('[data-delp]');if(del){const i=+del.dataset.delp,nm=S.b&&S.b.people[i]?.name;
+    return applyEdit(b=>{b.people.splice(i,1);if(b.statedPax&&b.statedPax>b.people.length)b.statedPax=Math.max(b.people.length,b.statedPax-1)},'Bỏ hành khách '+(nm||i+1))}
+  if(e.target.closest('[data-addp]'))return applyEdit(b=>{b.people.push({name:'KHACH '+(b.people.length+1),dob:null,passport:null,expiry:null});if(b.statedPax&&b.statedPax<b.people.length)b.statedPax=b.people.length},'Thêm hành khách');
+  if(e.target.closest('[data-undo]'))return undoEdit();
+});
+$('qbody').addEventListener('keydown',e=>{const c=e.target.closest&&e.target.closest('[data-edit]');if(c&&(e.key=='Enter'||e.key==' ')&&e.target===c){e.preventDefault();openCellEditor(c)}});
+// ---- PCV hoàn tất booking = bài học đã xác nhận (dữ liệu chuẩn nhất)
+async function learnFromRecord(r){
+  try{const t=r.trip||{},msgs=(r.msgs||[]).filter(x=>typeof x=='string'&&!x.startsWith('['));if(!msgs.length||r.type!='booking')return;
+    await saveLesson({source:'pcv-done',verified:true,msg:maskAll(msgs.join('\n'),r.people||[]).slice(0,8000),
+      expect:{to:t.to||[],reg:t.reg||null,dep:t.dep||null,ret:t.ret||null,pax:t.pax||null,planCode:(r.plan&&r.plan.code)||null,people:(r.people||[]).length||null},
+      today:iso(fromIso(String(r.created?new Date(r.created).toISOString().slice(0,10):'')))||iso(todayD()),at:Date.now(),bk:r.id},'m'+hashStr(msgs.join('\n')))}catch(e){}
+}
+
 function renderLearn(){
   const ok=L.lessons.filter(l=>!checkLesson(l).bad.length).length;
-  const byC=L.lessons.filter(l=>l.source=='claude').length;
-  $('lstat').textContent=L.mode=='loading'?'Đang tải bài học…':`Đã học ${L.aliases.length} từ · ${L.lessons.length} bài học${byC?` (${byC} do AI dạy)`:''}`+(L.lessons.length?` · quy tắc tự đọc đúng ${ok}/${L.lessons.length}`:'')+(L.mode=='local'?' · lưu trên máy này':'');
+  const byC=L.lessons.filter(l=>!isVerified(l)).length;
+  $('lstat').textContent=L.mode=='loading'?'Đang tải bài học…':`Đã học ${L.aliases.length} từ · ${L.lessons.length} bài học${byC?` (${L.lessons.length-byC} đã xác nhận, ${byC} AI tự rút chờ duyệt)`:''}`+(L.lessons.length?` · quy tắc tự đọc đúng ${ok}/${L.lessons.length}`:'')+(L.mode=='local'?' · lưu trên máy này':'');
   $('lexp').hidden=!L.lessons.length&&!L.aliases.length;
 }
 async function initLearn(){
@@ -1012,20 +1150,21 @@ function renderQuote(){
   saveDraft();
   const b=S.b,st=$('qstatus'),body=$('qbody');
   if(!b){st.textContent='Chưa có yêu cầu';st.className='pill';body.innerHTML='<div class="empty"><b>Bảng báo giá trống</b><span>Dán tin booking vào khung chat. Nơi đến, ngày, hành khách và phí sẽ tự điền vào đây; đủ thông tin thì gửi Booking Request cho PCV.</span></div>';return}
-  const miss=missing(b),tripOK=!miss.some(x=>x.k=='trip'),sel=planOf(b),pax=b.pax||1,locked=['busy','sent'].includes(S.stage),v=validate(b);
+  const miss=missing(b),tripOK=!miss.some(x=>x.k=='trip'),sel=planOf(b),pax=b.pax||1,ed=canEditNow(),locked=S.stage=='busy'||(S.stage=='sent'&&!ed),v=validate(b);
   const sent=S.stage=='sent'&&S.lastId?findBK(S.lastId):null;
   const [txt,cls]=sent?[sent.status+' · '+sent.id,pillCls(sent.status)||'info']:S.stage=='busy'?['Đang gửi…','info']:miss.length?[`Còn thiếu ${miss.length} mục`,'warn']:v.warns.length||(b.diff&&b.diff.length)||(b.warnings||[]).length?['Cần kiểm tra','warn']:['Sẵn sàng gửi PCV','ok'];
   st.textContent=(S.editing&&!sent?'Sửa '+S.editing+' · ':'')+txt;st.className='pill '+cls;
   const no='<em class="no">chưa có</em>';
-  const row=(k,val)=>`<div><dt>${k}</dt><dd>${val||no}</dd></div>`;
+  const row=(k,val,f)=>`<div${f&&ed?` class="ed" data-edit="${f}" tabindex="0" title="Bấm để sửa"`:''}><dt>${k}</dt><dd>${val||no}</dd></div>`;
   const cur=sel||SUGG,U=unitLabel(b);const plans=SHOW.map(([c,l])=>({c,l,p:CODE[c]}));
   if(sel&&!plans.some(x=>same(x.p,sel)))plans.push({c:null,l:'Theo yêu cầu',p:sel});
   const prow=x=>{const on=same(x.p,sel),q=tripOK?parts(b,x.p):null,per=q?money(q.unit):'—';
     return `<tr class="${on?'on':''}" ${x.c&&!locked?`data-plan="${x.c}" tabindex="0"`:''}><td><span class="dot"></span>${esc(x.l)}<span class="sub">Y tế ${x.p.cls} · tai nạn ${paTxt(x.p)} · sự cố ${x.p.inc||'—'}${x.p.car?' · xe':''}</span></td><td class="d">${x.p.cls}</td><td class="d">${paTxt(x.p)}</td><td class="d">${x.p.inc||'—'}</td><td class="num">${per}</td></tr>`};
   const brk=tripOK&&sel?parts(b,sel):null;
   const left=Math.max(0,(b.pax||0)-b.people.length),ages=(b.ages||[]).slice(b.people.length);
-  const people=b.people.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}${x.age!=null?`<small>${x.age} tuổi</small>`:''}</td><td>${x.dob?fd(x.dob):no}</td><td>${x.passport?esc(x.passport):no}</td></tr>`).join('')+
-    Array.from({length:left},(_,i)=>`<tr class="ghost"><td>${b.people.length+i+1}</td><td>${ages[i]?`${esc(ages[i].who)} <small>${ages[i].age} tuổi · cần họ tên</small>`:no}</td><td>${no}</td><td>${no}</td></tr>`).join('');
+  const ec=(i,f)=>ed?` class="ed" data-edit="p:${i}:${f}" tabindex="0" title="Bấm để sửa"`:'';
+  const people=b.people.map((x,i)=>`<tr><td>${i+1}</td><td${ec(i,'name')}>${esc(x.name)}${x.age!=null?`<small>${x.age} tuổi</small>`:''}</td><td${ec(i,'dob')}>${x.dob?fd(x.dob):no}</td><td${ec(i,'passport')}>${x.passport?esc(x.passport):no}</td><td class="x">${ed?`<button type="button" class="delp" data-delp="${i}" title="Bỏ hành khách này" aria-label="Bỏ hành khách ${i+1}">✕</button>`:''}</td></tr>`).join('')+
+    Array.from({length:left},(_,i)=>`<tr class="ghost"><td>${b.people.length+i+1}</td><td${ec(b.people.length+i,'name')}>${ages[i]?`${esc(ages[i].who)} <small>${ages[i].age} tuổi · cần họ tên</small>`:no}</td><td>${no}</td><td>${no}</td><td></td></tr>`).join('');
   const total=tripOK&&sel?premium(b):null;
   const icon={ok:'✓',err:'✗',warn:'!'};
   const vg=Object.entries(v.G).map(([g,items])=>items.length?`<div class="vg"><b>${g}</b><ul>${items.map(x=>`<li class="${x.s}"><i>${icon[x.s]}</i>${esc(x.t)}</li>`).join('')}</ul></div>`:'').join('');
@@ -1034,12 +1173,12 @@ function renderQuote(){
   const strip=S.batch?`<div class="grp">${S.batch.map((g,i)=>{const [k,t]=groupState(g);return `<button type="button" data-grp="${i}" class="${i==S.bi?'on':''} ${k}"><b>Nhóm ${i+1}</b><small>${g.b.pax||g.b.people.length} người · ${esc(t)}</small></button>`}).join('')}</div>`:'';
   body.innerHTML=`${strip}
   <dl class="trip">
-    ${row('Nơi đến',esc(b.to.join(', '))+(b.transit.length?`<small>quá cảnh ${esc(b.transit.join(', '))}</small>`:''))}
-    ${row('Vùng',b.reg&&REG[b.reg])}
-    ${row('Ngày đi',fd(b.dep))}
-    ${row('Ngày về',fd(b.ret))}
-    ${row('Số ngày',b.days)}
-    ${row('Số người',b.pax?`${b.pax}${b.kids?` <small>${b.kids} trẻ em</small>`:''}${b.family?' <small>hợp đồng gia đình</small>':''}`:'')}
+    ${row('Nơi đến',esc(b.to.join(', '))+(b.transit.length?`<small>quá cảnh ${esc(b.transit.join(', '))}</small>`:''),'to')}
+    ${row('Vùng',b.reg&&REG[b.reg],'reg')}
+    ${row('Ngày đi',fd(b.dep),'dep')}
+    ${row('Ngày về',fd(b.ret),'ret')}
+    ${row('Số ngày',b.days,'days')}
+    ${row('Số người',b.pax?`${b.pax}${b.kids?` <small>${b.kids} trẻ em</small>`:''}${b.family?' <small>hợp đồng gia đình</small>':''}`:'','pax')}
   </dl>
   ${b.planCode||b.price?`<p class="agent">Đại lý chọn ${b.planCode?'<b>gói '+esc(b.planCode)+'</b>':''}${b.price?` · báo <b>${money(b.price)}</b>/người`:''}</p>`:''}
   <h3>Gói bảo hiểm${locked?'':' <small>bấm để chọn</small>'}</h3>
@@ -1050,7 +1189,8 @@ function renderQuote(){
   <div class="pa"><span>Xe ô tô thuê</span>${[['','Không'],['1','Có · 100.000 đ/ngày']].map(([v,l])=>`<button data-opt="car" data-v="${v}" class="${!!v==!!cur.car?'on':''}" ${locked?'disabled':''}>${l}</button>`).join('')}</div>
   ${brk?`<p class="brk">Y tế ${money(brk.med)} + tai nạn ${money(brk.pa)} + sự cố bất ngờ ${money(brk.inc)} = <b>${money(brk.unit)}</b>/${U}${brk.units>1?` × ${brk.units}`:''}${brk.car?` + thuê xe ${money(brk.car)}`:''} · theo biểu phí Travel Flex 09/2025</p>`:''}
   <h3>Hành khách${b.people.length?` <small>${b.people.length}/${b.pax||b.people.length}</small>`:''}</h3>
-  ${b.people.length||left?`<div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th></tr></thead><tbody>${people}</tbody></table></div>`:`<p class="muted">Chưa có thông tin hành khách.</p>`}
+  ${b.people.length||left?`<div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th><th></th></tr></thead><tbody>${people}</tbody></table></div>`:`<p class="muted">Chưa có thông tin hành khách.</p>`}
+  ${ed?`<p class="edhint"><button type="button" class="addp" data-addp>+ Thêm hành khách</button>${(S.undo||[]).length?' <button type="button" class="addp" data-undo>↶ Hoàn tác</button>':''}<span>Bấm vào ô bất kỳ để sửa · mỗi lần sửa bot tự ghi nhớ</span></p><datalist id="dl_cc">${Object.keys(CD.C).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`:''}
   <details class="valid" ${v.errors.length||v.warns.length?'open':''}><summary>Kiểm tra trước khi gửi <span>${nOk} đạt${v.errors.length?` · <em class="e">${v.errors.length} thiếu/sai</em>`:''}${v.warns.length?` · <em class="w">${v.warns.length} PCV kiểm tra</em>`:''}</span></summary>${vg}<p class="src2">Điều kiện nghiệp vụ theo: ${esc(RULES.nguon)}</p></details>
   ${(b.diff||[]).length?`<ul class="warns">${b.diff.map(d=>`<li>${esc('Quy tắc đọc khác AI: '+d)}</li>`).join('')}</ul>`:''}
   ${hist.length?`<h3>Lịch sử thay đổi</h3><ol class="hist">${hist.map(x=>`<li><b>${esc(x.by)}</b> · ${new Date(x.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}<span>${esc(x.changes.join('; '))}</span></li>`).join('')}</ol>`:''}
@@ -1062,7 +1202,7 @@ function renderQuote(){
   </div>`;
 }
 async function setPlan(p,label){
-  if(busy||!S.b||['busy','sent'].includes(S.stage))return;busy=true;
+  if(busy||!S.b||S.stage=='busy')return;if(S.stage=='sent'){if(!canEditNow())return;S.editing=S.lastId;S.stage='collect'}busy=true;
   const before=snapOf(S.b);addMsg('me',esc(label));S.src=null;S.b.plan=p;S.b.planCode=p.cls;finalize(S.b,todayD());track(S.b,before,'Nhân viên');S.stage='collect';
   try{await respond()}finally{busy=false;chips()}
 }
@@ -1636,6 +1776,7 @@ async function adminAct(id,a,vals){
     rejectCancel:[{status:'Đang xử lý'},'Từ chối huỷ'+(vals.note?': '+vals.note:'')],
     resolve:[{status:'Đã xử lý'},'Đã xử lý'+(vals.note?': '+vals.note:'')]}[a];
   await updateBooking(id,P[0],'PCV',P[1]);A.filter='Tất cả';A.sel=id;
+  if(a=='done')learnFromRecord({...r,...P[0]});
 }
 $('vadmin').addEventListener('click',async e=>{
   const t=e.target;
