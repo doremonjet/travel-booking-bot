@@ -2,13 +2,14 @@
 
 Nhân viên/đại lý chuyển tiếp tin booking (chữ, ảnh hoặc PDF hộ chiếu, file ZIP) vào **trang chat** hoặc **bot Zalo**. Bot đọc tin, tính phí theo biểu phí **Travel Flex** (brochure PCV 09/2025), hỏi một lần những gì còn thiếu, rồi tạo **Booking Request** vào hàng chờ. Nhân viên PCV xử lý trên **màn hình quản trị**: nhận xử lý → xác nhận và gửi link thanh toán → cấp số giấy chứng nhận (GCN). Mỗi lần đổi trạng thái, bot báo lại cho người gửi.
 
-Claude được gọi bằng **khoá API của công ty** trên máy chủ, nên nhân viên và đại lý **không cần tài khoản Claude**.
+Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0**, không gửi ảnh/PDF đến Claude và không cần khoá API. Claude là tuỳ chọn cho đọc tin nhắn tự do; nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
 
 ## Thành phần
 
 | Thư mục | Nội dung |
 |---|---|
-| `app/server.py` | Máy chủ web (Starlette): đăng nhập, phân quyền, API dữ liệu, cầu nối Claude, webhook Zalo |
+| `app/server.py` | Máy chủ web (Starlette): đăng nhập, phân quyền, API dữ liệu, cầu nối Claude, API OCR, webhook Zalo |
+| `app/passport_ocr.py` | FastMRZ TD3, kiểm tra MRZ, ảnh và PDF từng trang |
 | `web/app.html`, `web/bridge.js` | Trang chat + bảng báo giá + hàng chờ PCV. `bridge.js` nối trang với máy chủ |
 | `app/nhan_dien.py` | Bộ nhận diện tin nhắn (quy tắc + Claude khi cần) |
 | `app/pricing.py` | Gói và biểu phí Travel Flex |
@@ -34,7 +35,7 @@ cp .env.example .env
 python3 -c "import secrets;print(secrets.token_urlsafe(48))"
 # 2) băm mật khẩu cho từng người, rồi ghi vào USERS=ten:<chuỗi băm>:pcv,ten2:<chuỗi băm>:agent
 docker compose run --rm web python -m app.auth 'mat-khau-manh'
-# 3) điền ANTHROPIC_API_KEY (và ZALO_BOT_TOKEN nếu dùng Zalo) trong .env
+# 3) tuỳ chọn ANTHROPIC_API_KEY cho đọc tin; ZALO_BOT_TOKEN nếu dùng Zalo
 docker compose up -d --build
 ```
 
@@ -44,7 +45,7 @@ Có tên miền: điền `DOMAIN=` trong `.env` rồi chạy `docker compose --p
 
 1. Đăng nhập https://dashboard.render.com bằng tài khoản GitHub, cho phép Render đọc repo này.
 2. **New → Blueprint** → chọn repo `travel-booking-bot` → Render đọc `render.yaml`.
-3. Điền các ô Render hỏi: `USERS` (chuỗi tài khoản đã băm), `ANTHROPIC_API_KEY`, có thể để trống `PAY_LINK_TEMPLATE`, `ZALO_BOT_TOKEN`.
+3. Điền các ô Render hỏi: `USERS` (chuỗi tài khoản đã băm), `ANTHROPIC_API_KEY` (tuỳ chọn, không cần cho OCR), có thể để trống `PAY_LINK_TEMPLATE`, `ZALO_BOT_TOKEN`.
 4. Bấm **Apply**, thanh toán gói có ổ đĩa (Starter). Render tự build, cấp HTTPS và cho địa chỉ dạng `https://travel-booking-bot-xxxx.onrender.com`.
 5. Thêm tài khoản sau này: sửa biến `USERS` trong mục Environment rồi lưu (Render tự khởi động lại).
 
@@ -75,6 +76,26 @@ uvicorn app.server:app --host 0.0.0.0 --port 8000
 
 > Cách lấy link ảnh trong tin Zalo (`app/zalo.py` → `_photo_url`) đang dò các trường thường gặp. Cần kiểm tra lại với tài liệu Zalo Bot Platform khi chạy thật.
 
+## OCR hộ chiếu và API nội bộ
+
+- Sử dụng FastMRZ 3.1.0 (CPU, không API key). Không cần đặt thêm biến môi trường OCR. Giữ nguyên `USERS` và `SECRET_KEY` của Render. Dùng dữ liệu giả để kiểm tra trước khi sử dụng dữ liệu khách hàng thật.
+- Trên web, chọn biểu tượng đính kèm rồi tải JPEG/PNG/WEBP/GIF hoặc PDF. Mỗi trang PDF tối đa một hộ chiếu; tối đa 10 trang, 5 MB/ảnh hoặc 10 MB/PDF, 40 tệp/giờ mỗi người dùng. Chỉ một tác vụ OCR xử lý tại một thời điểm.
+- Chỉ tự điền hộ chiếu TD3 có MRZ hợp lệ. Tên là dạng MRZ không dấu; không nhận diện hộ chiếu thiếu MRZ, thông tin ngày cấp hoặc tên có dấu. Đối chiếu tất cả trường với ảnh gốc trước khi gửi booking; checksum không xác minh danh tính hay tính xác thực của hộ chiếu.
+- Render Free: sau khi commit, Deploy latest commit trên Render nếu chưa tự deploy. Dữ liệu SQLite có thể mất khi restart/redeploy (không có ổ đĩa bền vững); cần đánh giá RAM/tốc độ thực tế.
+- FastMRZ sử dụng giấy phép AGPL-3.0; xem https://github.com/sivakumar-mahalingam/fastmrz và rà soát giấy phép trước khi triển khai doanh nghiệp.
+
+### POST /api/ocr/passport
+
+Yêu cầu cookie phiên đăng nhập PCV hoặc agent. Body là bytes của file (không phải JSON hoặc multipart). Header Content-Type là `application/pdf` hoặc `image/jpeg`, `image/png`, `image/webp`, `image/gif`.
+
+Ví dụ sau khi lấy cookie từ phiên đăng nhập của chính bạn (bảo vệ cookie, không commit vào GitHub):
+
+```bash
+curl --cookie cookies.txt -H 'Content-Type: application/pdf' --data-binary @ho-chieu-mau.pdf https://YOUR-SERVICE.onrender.com/api/ocr/passport
+```
+
+Kết quả JSON gồm `total_pages`, `processed_pages` và `results` (mỗi mục có `page`, `passport`; giá trị passport là null nếu MRZ không đạt). Passport hợp lệ có full_name, passport_no, dob, expiry, sex, nationality, checksum_valid. Không trả số cá nhân hay MRZ thô. Lỗi 401: chưa đăng nhập; 413: quá lớn; 415: sai loại; 429: quá lượt hoặc OCR đang bận; 503: chưa khởi tạo OCR.
+
 ## Kiểm thử
 
 ```bash
@@ -89,7 +110,7 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 
 - **Không đưa `.env` lên GitHub** (đã có trong `.gitignore`). Khoá API, token Zalo, mật khẩu chỉ nằm trong `.env` trên máy chủ.
 - Mật khẩu lưu dạng băm PBKDF2. Cookie đăng nhập được ký, hết hạn sau 12 giờ.
-- Ảnh/PDF/ZIP hộ chiếu chỉ được gửi cho Claude để đọc, **không lưu**. Chỉ họ tên, ngày sinh, số hộ chiếu, hạn được ghi vào booking.
+- Ảnh/PDF hộ chiếu xử lý OCR cục bộ, **không lưu file, không gửi Claude**. Dữ liệu đã trích xuất (họ tên, ngày sinh, số hộ chiếu, hạn, giới tính) được dùng trong booking; không lưu số cá nhân trong MRZ.
 - Dữ liệu khách nằm trong `data/travel_booking.sqlite3`: cần sao lưu định kỳ và giới hạn người truy cập máy chủ.
 - Mỗi người dùng tối đa `CLAUDE_CALLS_PER_HOUR` lượt gọi Claude mỗi giờ.
 - Bot không bao giờ tự thu tiền hay cấp đơn. Mọi đơn qua tay nhân viên PCV.
