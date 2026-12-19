@@ -3,6 +3,11 @@
 Chạy:  uvicorn app.server:app --host 0.0.0.0 --port 8000
 """
 import base64
+import io
+import stat
+import struct
+import zipfile
+from threading import Lock
 import contextlib
 import json
 import os
@@ -240,6 +245,132 @@ async def passport_ocr_api(request):
         return JSONResponse({"error": {"code": exc.code, "message": str(exc)}}, status_code=exc.status)
 
 
+
+
+# ---------------------------------------------------------------- ZIP upload (stdlib, không cần CDN)
+_ZIP_INPUT = 20 * 1024 * 1024
+_ZIP_TOTAL = 25 * 1024 * 1024
+_ZIP_FILE_LIMIT = 30
+_ZIP_ENTRY_LIMIT = 500
+_ZIP_DEPTH = 3
+_zip_lock = Lock()
+_zip_calls = defaultdict(deque)
+_ZIP_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+              "gif": "image/gif", "pdf": "application/pdf", "txt": "text/plain", "csv": "text/csv"}
+
+
+def expand_zip(raw):
+    """Giải nén trong bộ nhớ, giữ nguyên đường dẫn tương đối. Không extract ra đĩa."""
+    files, skipped = [], []
+    total = 0
+    entries = 0
+
+    def skip(path, reason):
+        if len(skipped) < _ZIP_ENTRY_LIMIT:
+            skipped.append({"path": path[:1000], "reason": reason})
+
+    def walk(data, prefix="", depth=0):
+        nonlocal total, entries
+        # Chặn central directory khổng lồ trước khi ZipFile tạo đối tượng từng entry.
+        end = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
+        if end < 0 or len(data) - end < 22:
+            raise ValueError("ZIP không hợp lệ hoặc chưa tải xong")
+        disk, central_disk, disk_entries, count = struct.unpack_from("<4H", data, end + 4)
+        if disk or central_disk or disk_entries != count or count > _ZIP_ENTRY_LIMIT:
+            raise ValueError("ZIP nhiều phần hoặc quá 500 mục không được hỗ trợ")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            infos = archive.infolist()
+            if len(infos) > _ZIP_ENTRY_LIMIT:
+                raise ValueError("ZIP có quá nhiều mục")
+            for info in infos:
+                entries += 1
+                path = info.filename.replace("\\", "/")
+                full = prefix + path
+                if entries > _ZIP_ENTRY_LIMIT:
+                    skip(full, "quá giới hạn 500 mục")
+                    break
+                parts = path.split("/")
+                if info.is_dir() or path.endswith("/"):
+                    continue
+                if not path or len(full) > 1000 or path.startswith("/") or any(p in ("", ".", "..") for p in parts) or ":" in parts[0]:
+                    skip(full, "đường dẫn không hợp lệ")
+                    continue
+                if any(p.startswith(".") or p == "__MACOSX" for p in parts):
+                    continue
+                # Không đọc symlink trong archive.
+                if stat.S_ISLNK(info.external_attr >> 16):
+                    skip(full, "liên kết tượng trưng không hỗ trợ")
+                    continue
+                ext = parts[-1].rsplit(".", 1)[-1].lower()
+                if ext not in _ZIP_TYPES and ext != "zip":
+                    skip(full, "định dạng chưa hỗ trợ")
+                    continue
+                if info.flag_bits & 1:
+                    skip(full, "tệp được mã hoá/mật khẩu")
+                    continue
+                if ext == "zip" and depth >= _ZIP_DEPTH:
+                    skip(full, "ZIP lồng quá 3 cấp")
+                    continue
+                if len(files) >= _ZIP_FILE_LIMIT:
+                    skip(full, "quá giới hạn 30 tệp")
+                    continue
+                limit = (_ZIP_INPUT if ext == "zip" else passport_ocr.MAX_PDF_BYTES if ext == "pdf"
+                         else 1024 * 1024 if ext in ("txt", "csv") else passport_ocr.MAX_IMAGE_BYTES)
+                if info.file_size > limit:
+                    skip(full, "tệp vượt giới hạn dung lượng")
+                    continue
+                if total + info.file_size > _ZIP_TOTAL:
+                    skip(full, "tổng dung lượng giải nén vượt 25MB")
+                    continue
+                try:
+                    with archive.open(info) as member:
+                        content = member.read(min(limit, _ZIP_TOTAL - total) + 1)
+                    if len(content) != info.file_size or len(content) > limit or len(content) + total > _ZIP_TOTAL:
+                        skip(full, "dung lượng tệp không hợp lệ")
+                        continue
+                    total += len(content)
+                    if ext == "zip":
+                        walk(content, full + "/", depth + 1)
+                    else:
+                        files.append({"name": full, "type": _ZIP_TYPES[ext], "data": base64.b64encode(content).decode("ascii")})
+                except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, ValueError, EOFError):
+                    skip(full, "không đọc được tệp ZIP hoặc nội dung bên trong")
+        return
+
+    walk(raw)
+    return {"files": files, "skipped": skipped, "total_entries": entries}
+
+
+async def zip_expand_api(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media not in ("application/zip", "application/x-zip-compressed", "application/octet-stream"):
+        return JSONResponse({"error": {"code": "bad_type", "message": "Chỉ nhận tệp ZIP."}}, status_code=415)
+    q, now = _zip_calls[user["name"]], time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= 15:
+        return JSONResponse({"error": {"code": "rate_limited", "message": "Tối đa 15 tệp ZIP mỗi giờ."}}, status_code=429)
+    if not _zip_lock.acquire(blocking=False):
+        return JSONResponse({"error": {"code": "zip_busy", "message": "Đang giải nén ZIP khác, thử lại sau."}}, status_code=429)
+    q.append(now)
+    try:
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > _ZIP_INPUT:
+                return JSONResponse({"error": {"code": "file_too_large", "message": "ZIP tối đa 20MB. Hãy chia thành các tệp nhỏ."}}, status_code=413)
+            data.extend(chunk)
+        try:
+            result = await run_in_threadpool(expand_zip, bytes(data))
+        except (zipfile.BadZipFile, ValueError, OSError, RuntimeError, EOFError, NotImplementedError):
+            return JSONResponse({"error": {"code": "bad_zip", "message": "ZIP không hợp lệ, bị hỏng, nhiều phần hoặc quá 500 mục."}}, status_code=400)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    finally:
+        _zip_lock.release()
+
+
 # ---------------------------------------------------------------- Zalo
 async def zalo_webhook(request):
     from . import zalo
@@ -285,5 +416,6 @@ app = Starlette(routes=[
     Route("/api/ai", claude, methods=["POST"]),
     Route("/api/claude", claude, methods=["POST"]),
     Route("/api/ocr/passport", passport_ocr_api, methods=["POST"]),
+    Route("/api/zip/expand", zip_expand_api, methods=["POST"]),
     Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
 ], lifespan=_lifespan)
