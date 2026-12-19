@@ -152,6 +152,14 @@ Render gói Free không có ổ đĩa: mỗi lần deploy / khởi động lại
 - Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate: Repository access = Only select repositories (repo này), Permissions → Repository → **Contents: Read and write**.
 - Kiểm tra trong chat: gõ "kiểm tra sao lưu"; nhân viên PCV gõ "sao lưu ngay" để ghi ngay. API: `GET /api/backup/status`, `POST /api/backup/now` (PCV).
 
+## Quy tắc và AI đọc song song
+
+Mỗi tin booking: AI (Gemini → Groq) **bắt đầu đọc ngay**, cùng lúc quy tắc đọc. Quy tắc trả kết quả trước (gần như tức thì); AI xong thì tự đối chiếu (`reconcileAI`):
+
+- **Khớp** → không làm gì thêm; nếu đơn đủ và bật "Tự gửi" thì lúc này mới gửi PCV (đang chờ AI thì không tự gửi).
+- **Khác** → sửa đơn theo AI (ưu tiên AI), báo rõ chỗ khác ("ngày đi: 10/01 → 11/01"), có nút **Giữ theo quy tắc (hoàn tác)**; lưu bài học AI (chờ xác nhận) để lần sau đọc đúng; đơn chuyển sang chờ bấm gửi.
+- Quy tắc không chắc (`ruleGap`) → chờ AI luôn (AI đã chạy từ trước nên chờ ít hơn). AI lỗi / hết lượt → giữ kết quả quy tắc.
+
 ## Quy tắc trước, AI khi cần (nhanh) + bot tự học quy tắc
 
 Bot đọc bằng **quy tắc trước** (gần như tức thì). Chỉ khi ô "Tự gọi AI khi quy tắc chưa chắc" đang bật (mặc định khi có khoá AI), bot mới gọi Gemini/Groq trong các trường hợp:

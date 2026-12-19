@@ -528,12 +528,16 @@ function extract(text,today=todayD()){
   else if(m=/\b(\d{1,2})\s*tuan\b/.exec(n))o.days=7*m[1];
   else if(/\bnua thang\b/.test(n))o.days=15;
   else if(m=/\b(\d{1,2})\s*thang\b(?!\s*\d)/.exec(n))o.days=30*m[1];
-  let ad=0,kids=0;
-  for(const x of n.matchAll(/\b(\d{1,2})\s*(?:nguoi lon|nl|nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g))ad+=+x[1];
+  // "4 khách ... 2 người lớn và 2 trẻ em": tổng và chi tiết là cùng một nhóm, không cộng dồn
+  let ad=0,kids=0,total=0,big=0;
+  for(const x of n.matchAll(/\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g))total+=+x[1];
+  for(const x of n.matchAll(/\b(\d{1,2})\s*(?:nguoi lon|nl)\b/g))big+=+x[1];
   for(const x of n.matchAll(/\b(\d{1,2})\s*(?:be|chau|tre em|tre|con|em be)\b/g))kids+=+x[1];
+  ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
+  if(total&&/\b\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*(?:\+|va|kem|voi|cung|them|,)\s*\d{1,2}\s*(?:be|chau|tre em|tre|con|em be)\b/.test(n))ad=total;
   if(!ad&&/\b(vo chong|2 vo chong|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
   if(!ad&&/\b(1 minh|mot minh|di le|ca nhan|minh em|minh toi)\b/.test(n))ad=1;
-  if(m=/\b(?:gia dinh|ca nha|doan)\s*(\d{1,2})\b/.exec(n))ad=ad||+m[1];
+  if(m=/\b(?:gia dinh|ca nha|doan)\s*(\d{1,2})\b/.exec(n))ad=ad||Math.max(+m[1]-kids,0);
   if(ad||kids){o.statedPax=ad+kids;o.kidsStated=kids;o.familyStated=!!kids&&/vo chong|bo me|ba me|ca nha|gia dinh|vc\b/.test(n)}
   if(/goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat/.test(n))o.plan={med:1,pa:400,ex:false};
   if(m=/y te\s*(1[.,]5|1|2)\s*ty/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),med:+m[1].replace(',','.')};
@@ -963,6 +967,69 @@ async function saveRule(r,raw){
   renderLearn();return{label,id,verified:doc.verified!==false};
 }
 
+// ===================== AI ĐỌC SONG SONG VỚI QUY TẮC =====================
+// Quy tắc trả kết quả ngay; AI đọc cùng lúc. AI xong: khớp thì thôi (và gửi PCV nếu đang chờ), khác thì sửa đơn theo AI
+// (có nút "Giữ theo quy tắc" để hoàn tác) và lưu bài học để quy tắc / AI lần sau đọc đúng.
+const sameDay=(a,b)=>(!a&&!b)||(a&&b&&+a==+b);
+function readDiff(r,a){
+  const d=[],patch={},rm=[];
+  const st=x=>[...new Set(x||[])].sort().join(', ');
+  if(a.to.length&&st(a.to)!=st(r.to)){d.push(`nơi đến: ${r.to.join(', ')||'?'} → ${a.to.join(', ')}`);patch.countries=a.to;patch.transit=a.transit||[];patch.region=a.reg}
+  else if(a.reg&&a.reg!=r.reg&&!a.to.length){d.push(`vùng: ${REG[r.reg]||'?'} → ${REG[a.reg]}`);patch.region=a.reg}
+  if(a.dep&&!sameDay(a.dep,r.dep)){d.push(`ngày đi: ${r.dep?fd(r.dep):'?'} → ${fd(a.dep)}`);patch.depart=iso(a.dep)}
+  if(a.ret&&!sameDay(a.ret,r.ret)){d.push(`ngày về: ${r.ret?fd(r.ret):'?'} → ${fd(a.ret)}`);patch.return=iso(a.ret)}
+  else if(!a.ret&&a.days&&a.days!=r.days&&!r.ret){d.push(`số ngày: ${r.days||'?'} → ${a.days}`);patch.days=a.days}
+  if(a.statedPax&&a.statedPax!=(r.statedPax||r.people.length||a.statedPax)){d.push(`số người: ${r.statedPax||'?'} → ${a.statedPax}`);patch.travellers=a.statedPax}
+  if(a.planCode&&a.planCode!=r.planCode){d.push(`gói: ${r.planCode||'?'} → ${a.planCode}`);patch.plan_code=a.planCode}
+  if(a.price&&a.price!=r.price){d.push(`giá báo: ${r.price?money(r.price):'?'} → ${money(a.price)}`);patch.quoted_price_per_person=a.price}
+  const rn=new Set(r.people.map(p=>p.name)),an=new Set(a.people.map(p=>p.name));
+  if(a.people.length){
+    const ppl=[];
+    for(const p of a.people){const q=r.people.find(x=>x.name==p.name);
+      if(!q){d.push('thêm khách '+p.name);ppl.push({name:p.name,dob:iso(p.dob),passport:p.passport||null});continue}
+      const ch={name:p.name};let any=false;
+      if(p.dob&&!sameDay(p.dob,q.dob)){ch.dob=iso(p.dob);d.push(`ngày sinh ${p.name}: ${q.dob?fd(q.dob):'?'} → ${fd(p.dob)}`);any=true}
+      if(p.passport&&p.passport!=q.passport){ch.passport=p.passport;d.push(`hộ chiếu ${p.name}: ${q.passport||'?'} → ${p.passport}`);any=true}
+      if(any)ppl.push(ch)}
+    for(const nm of rn)if(!an.has(nm)){d.push('bỏ '+nm+' (AI: không phải tên khách)');rm.push(nm)}
+    if(ppl.length)patch.people=ppl;
+  }
+  return{d,patch,rm};
+}
+async function reconcileAI(aiP,raw,text,r,bref){
+  const c=await aiP;S.aiPending=false;
+  if(!c||c.__err){const w=aiWhy(c&&c.__err);if(w.long!==S.aiReasonShown){S.aiReasonShown=w.long;log('AI không kiểm tra được: '+w.long)}
+    if(S.b===bref)return autoSendIfReady(bref);return}
+  if(S.b!==bref)return;                                   // người dùng đã sang đơn khác
+  let note='',btns=[];
+  for(const rr of (Array.isArray(c.rules)?c.rules:[]).slice(0,5)){const sv=await saveRule(rr,raw);if(sv)note+=`\n<span class="diff">⚙ Quy tắc mới cho bot: ${esc(sv.label)}</span>`}
+  if(typeof c.learned=='string'&&c.learned.trim()){const m=await saveMemo(c.learned,raw);if(m&&m.doc&&!m.dup)note+=`\n<span class="diff">✓ Đã ghi nhớ: ${esc(m.doc.text)}</span>`}
+  const reqs=cleanReqs(c.requests).filter(q=>!(bref.requests||[]).includes(q));
+  const fl=c.flags||{},flagCh=(typeof fl.per_person=='boolean'&&fl.per_person!=!!bref.perPerson)||(typeof fl.invoice=='boolean'&&fl.invoice!=!!bref.invoice);
+  let diff={d:[],patch:{},rm:[]};
+  if(['booking','edit'].includes(c.action)&&c.data&&typeof c.data=='object'){const a=combine(c.data,r);diff=readDiff(r,a);if(diff.d.length)await autoLearn(text,r,a)}
+  let changed=[];
+  if(diff.d.length||reqs.length||flagCh){
+    // sửa theo AI (không tính là nhân viên sửa, không thành bài học đã xác nhận); lưu bản cũ để hoàn tác
+    const b=S.b,before=snapOf(b);S.undo=(S.undo||[]).slice(-19);S.undo.push({b:JSON.stringify(enc(b)),label:'AI đọc lại'});
+    changed=applyPatch(b,diff.patch,diff.rm,flagCh?fl:null,reqs);
+    if(changed.length){finalize(b,todayD());track(b,before,'AI đọc lại');b.diff=diff.d.slice();if(S.stage=='confirm')S.stage='collect';renderQuote();saveDraft()}
+    else S.undo.pop();
+  }
+  if(c.question){S.askedQ=true;note+=`\n❓ ${esc(String(c.question).slice(0,300))}`}
+  if(changed.length){
+    await bot(`<span class="src">AI đọc song song</span>🤖 AI đọc ${diff.d.length?'khác quy tắc: '+esc(diff.d.join('; ')):'thêm: '+esc(changed.join('; '))}. Em đã sửa đơn theo AI.${note}`,{btns:[['Giữ theo quy tắc (hoàn tác)',()=>undoEdit()]]});
+    S.waitAI=false;return respond();
+  }
+  if(note)await bot('<span class="src">AI kiểm tra lại</span>'+note.replace(/^\n/,''));
+  if(!c.question)return autoSendIfReady(bref);
+}
+async function autoSendIfReady(bref){
+  const b=S.b;if(b!==bref||S.stage!='confirm'||!S.waitAI)return;S.waitAI=false;
+  if(!$('auto').checked||b.warnings.length||(b.diff&&b.diff.length)||missing(b).length)return;
+  await bot(`AI kiểm tra lại khớp với quy tắc. Em ${S.editing?'cập nhật':'gửi'} Booking Request cho PCV luôn.`);return create();
+}
+
 async function route(raw){
   pushTurn('u',raw);S.aiFail='';
   const n=norm(raw);
@@ -1035,10 +1102,21 @@ async function route(raw){
   const text=joinVertical(raw.replace(IDRE,' '));let o=extract(text),src='Quy tắc đọc tin',fromClaude=false;const r=o;
   if(it.k=='inquiry'&&!o.to.length&&!o.reg&&!o.dep&&!o.people.length&&!S.editing)return doInquiry(raw);
   applyPlanWords(o,n);
+  // AI bắt đầu đọc NGAY, song song với quy tắc (không chờ nhau)
+  S.lastText=text;
+  const aiP=aiOn&&!CHITCHAT.test(n)?aiCommand(raw).catch(e=>({__err:e})):null;
   const gap=aiOn?ruleGap(o,n,raw):null;
-  if(gap){const r2=await askAI(raw,gap);if(r2!==false)return r2}
+  if(gap&&aiP){                                  // quy tắc không chắc: chờ AI (AI đã chạy từ trước nên chờ ít hơn)
+    const t=typing('Quy tắc chưa chắc ('+gap+') · AI đang đọc…');const c=await aiP;t.remove();
+    if(c&&!c.__err){S.aiWhy=gap;return runCommand(c,raw)}
+    if(c&&c.__err&&c.__err.code=='not_granted'){L.sample=null;$('aiw').hidden=true}
+    S.aiFail=aiWhy(c&&c.__err);
+  }
   if(S.aiFail){src+=S.aiFail.short;S.aiReason=S.aiFail.long;S.aiFail=''}
-  return ingestCore(raw,text,o,r,src,fromClaude,perPerson?{...phFlags,per_person:true}:(phFlags.invoice!=null?phFlags:null),phReqs);
+  S.aiPending=!!(aiP&&!gap);S.waitAI=S.aiPending;
+  await ingestCore(raw,text,o,r,src,fromClaude,perPerson?{...phFlags,per_person:true}:(phFlags.invoice!=null?phFlags:null),phReqs);
+  if(S.aiPending&&S.b)reconcileAI(aiP,raw,text,r,S.b);     // không chờ: AI xong thì tự đối chiếu
+  else S.aiPending=false;
 }
 // AI hiểu lệnh -> đơn: AI đọc, quy tắc đọc song song để đối chiếu, rồi gộp như tin thường
 async function ingest(raw,c,src){
@@ -1084,9 +1162,9 @@ async function respond(){
     btns.push(teach);
     return bot(`${head}${summary(b)?'Đã đọc:\n'+esc(summary(b))+'\n\n':''}Còn thiếu:\n• ${miss.map(x=>esc(x.t)).join('\n• ')}${extra}${esc(warn)}${dif}${quote?'\n\nTin báo giá gửi khách:':''}`,{client:quote,btns});
   }
-  const hold=b.warnings.length||(b.diff&&b.diff.length)||(S.aiNote&&S.aiNote.ask);
+  const hold=b.warnings.length||(b.diff&&b.diff.length)||(S.aiNote&&S.aiNote.ask)||S.aiPending;
   if(hold||!$('auto').checked){S.stage='confirm';
-    return bot(`${head}Đủ thông tin${hold?' nhưng cần kiểm tra trước':''}:\n${esc(summary(b))}${esc(warn)}${dif}`,{btns:[[S.editing?'Gửi cập nhật cho PCV':'Gửi Booking Request cho PCV','OK',1],['Huỷ','huỷ'],teach]})}
+    return bot(`${head}Đủ thông tin${S.aiPending&&!b.warnings.length?($('auto').checked?' (AI đang đọc kiểm tra lại, khớp thì em tự gửi PCV)':' (AI đang đọc kiểm tra lại)'):hold?' nhưng cần kiểm tra trước':''}:\n${esc(summary(b))}${esc(warn)}${dif}`,{btns:[[S.editing?'Gửi cập nhật cho PCV':'Gửi Booking Request cho PCV','OK',1],['Huỷ','huỷ'],teach]})}
   await bot(`${head}Đủ thông tin, em ${S.editing?'cập nhật':'gửi'} Booking Request cho PCV luôn:\n${esc(summary(b))}`);
   return create();
 }

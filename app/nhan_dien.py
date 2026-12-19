@@ -817,14 +817,19 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["days"] = 30 * int(m.group(1))
 
     # số người
-    adults = sum(int(x) for x in re.findall(r"\b(\d{1,2})\s*(?:nguoi lon|nl|nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))", n))
+    # "4 khách ... 2 người lớn và 2 trẻ em": tổng (khách/người/pax) và chi tiết (người lớn + trẻ em) là cùng một nhóm, không cộng dồn
+    total = sum(int(x) for x in re.findall(r"\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))", n))
+    big = sum(int(x) for x in re.findall(r"\b(\d{1,2})\s*(?:nguoi lon|nl)\b", n))
     kids = sum(int(x) for x in re.findall(r"\b(\d{1,2})\s*(?:be|chau|tre em|tre|con|em be)\b", n))
+    adults = (total - kids if total >= big + kids and total > kids else big) if total else big
+    if total and re.search(r"\b\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*(?:\+|va|kem|voi|cung|them|,)\s*\d{1,2}\s*(?:be|chau|tre em|tre|con|em be)\b", n):
+        adults = total                      # "4 người + 1 bé" = 4 người lớn và 1 bé
     if re.search(r"\b(vo chong|2 vo chong|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b", n) and not adults:
         adults = 2
     if re.search(r"\b(1 minh|mot minh|di le|ca nhan|minh em|minh toi)\b", n) and not adults:
         adults = 1
     if m := re.search(r"\b(?:gia dinh|ca nha|doan)\s*(\d{1,2})\b", n):
-        adults = adults or int(m.group(1))
+        adults = adults or max(int(m.group(1)) - kids, 0)
     if adults or kids:
         out["travellers"] = adults + kids
         out["children"] = kids
@@ -1073,6 +1078,8 @@ TESTS = [
 # Tin nhắn THẬT của đại lý (đã thay tên, số hộ chiếu, ngày sinh bằng dữ liệu giả). Hôm nay giả định 19/12/2026.
 TODAY_REAL = date(2026, 12, 19)
 REAL_TESTS = [
+    ("Em ơi, chị có gia đình 4 khách đi Nhật từ 10/01 đến 17/01/2027, báo giá bảo hiểm du lịch giúp chị nhé.\nKhách muốn mua gói quyền lợi khoảng 1 tỷ, cả nhà đều mang quốc tịch Việt Nam. Có 2 người lớn và 2 trẻ em, chị gửi thông tin hộ chiếu sau nha.",
+     dict(countries=["Nhật Bản"], region="ASIA", depart="2027-01-10", ret="2027-01-17", days=8, pax=4)),
     ("Hành trình: HAN - ICN 10/01/2027, ICN - NRT 15/01/2027, NRT - HAN 20/01/2027",
      dict(countries=["Hàn Quốc", "Nhật Bản"], region="ASIA", depart="2027-01-10", ret="2027-01-20", days=11)),
     ("chặng 1: SGN-BKK 05/02/2027\nchặng 2: BKK-SIN 08/02/2027\nchặng 3: SIN-SGN 12/02/2027",
