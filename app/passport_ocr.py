@@ -90,10 +90,11 @@ def _row(line):
         if not m:
             continue
         label = m.group(0)
-        rest = line[m.end():].lstrip(" :./|-\t")
+        tail = line[m.end():]
+        rest = tail.lstrip(" :./|-\t")
         # Hai nhãn cùng một trường: 'Ngày sinh / Date of birth'.
         m2 = re.match(rx, rest)
-        if m2:
+        if m2 and re.match(r"\s*[/|]", tail):
             label += " " + m2.group(0)
             rest = rest[m2.end():].lstrip(" :./|-\t")
         # Chỉ nhận dạng ngày rõ ràng, dùng định dạng in trên tài liệu nếu có.
