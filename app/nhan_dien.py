@@ -324,6 +324,25 @@ def _classify_date(tok, before, today):
     return None
 
 
+def _passport_token(value):
+    return bool(re.fullmatch(r"(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{1,63}", value, re.I)
+                and not re.fullmatch(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}[A-Z]{3}\d{2,4}", value, re.I))
+
+
+def _passport_candidates(text):
+    out = []
+    for m in re.finditer(r"\b(?:passport(?:\s*(?:no\.?|number))?|so\s+ho\s+chieu|ho\s+chieu|so\s+hc|hc|pp)\b[ \t]*([:#=]?)[ \t]*([a-z0-9][a-z0-9./-]{0,63}(?:[ \t]+\d+)*)(?![a-z0-9./-])", text, re.I):
+        value = m.group(2).strip().upper()
+        if m.group(1) or _passport_token(value):
+            out.append({"k": "pp", "v": value, "s": m.start(2), "e": m.end(2)})
+    for m in re.finditer(r"(?<![a-z0-9./-])(?=[a-z0-9.-]*[a-z])(?=[a-z0-9.-]*\d)([a-z0-9][a-z0-9.-]{3,63})(?![a-z0-9./-])", text, re.I):
+        val = m.group(1)
+        if not _passport_token(val) or len(val) < 5 or sum(c.isdigit() for c in val) < 3 or re.fullmatch(r"\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*", val, re.I) or any(m.start() < x["e"] and m.end() > x["s"] for x in out):
+            continue
+        out.append({"k": "pp", "v": val.upper(), "s": m.start(), "e": m.end()})
+    return out
+
+
 def find_free_people(n, today):
     """Nhận dạng người trong cả đoạn chữ (không cần mỗi dòng một người).
     n: chữ không dấu, viết thường. Trả về (danh sách người, chữ đã xoá tên/ngày sinh/hộ chiếu)."""
@@ -332,8 +351,9 @@ def find_free_people(n, today):
         c = _classify_date(m.group(0), n[max(0, m.start() - 16):m.start()], today)
         if c and c[1]:
             ents.append({"k": c[0], "v": c[1], "s": m.start(), "e": m.end()})
-    for m in re.finditer(r"\b([a-z]\d{7,9})\b", n):
-        ents.append({"k": "pp", "v": m.group(1).upper(), "s": m.start(), "e": m.end()})
+    for p in _passport_candidates(n):
+        if not any(p["s"] < e["e"] and p["e"] > e["s"] for e in ents):
+            ents.append(p)
     ents.sort(key=lambda x: x["s"])
     # tên: họ + 1..4 chữ, chỉ cách nhau bằng khoảng trắng
     words = list(re.finditer(r"(?<![a-z0-9])[a-z]+(?![a-z0-9])", n))
@@ -405,7 +425,7 @@ def normalize_seps(t: str) -> str:
 
 
 # HỌ/TÊN (danh xưng) rồi có thể kèm ngày sinh, hộ chiếu, hạn: "SMITH/JOHN MR 12/03/1985 P1234567"
-SLASH_NAME = r"^([A-Z][A-Z'\-]+)\s*/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|[A-Z]\d{7,9}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$"
+SLASH_NAME = r"^([A-Z][A-Z'\-]+)\s*/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|(?=[A-Z0-9.\-]*\d)[A-Z0-9][A-Z0-9.\-]{1,63}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$"
 
 
 TITLE_LINE = r"^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9/.\-]+){1,4})\s*$"
@@ -423,7 +443,7 @@ def extract_people(text, today):
     for line in text.splitlines():
         s = line.strip()
         # 1) Chuỗi hộ chiếu của hãng bay (DOCS): P/VNM/E01234567/VNM/27SEP92/M/09SEP34/TRAN/VAN AN
-        if m := re.match(r"^([PFI])/([A-Z]{3})/([A-Z0-9]{5,12})/([A-Z]{3})/(\d{2}[A-Z]{3}\d{2})/([MF])/(\d{2}[A-Z]{3}\d{2})/([^/]+)/([^/]+?)$", s, re.I):
+        if m := re.match(r"^([PFI])/([A-Z]{3})/([A-Z0-9.\-]{1,64})/([A-Z]{3})/(\d{2}[A-Z]{3}\d{2})/([MF])/(\d{2}[A-Z]{3}\d{2})/([^/]+)/([^/]+?)$", s, re.I):
             add(name=f"{m.group(8)} {m.group(9)}", passport=m.group(3).upper(), nationality=m.group(4).upper(),
                 dob=_ddmmmyy(m.group(5), today), sex=m.group(6).upper(), expiry=_ddmmmyy(m.group(7), today, "exp"))
             continue
@@ -449,16 +469,16 @@ def extract_people(text, today):
                 and not (len(m.group(1)) == 3 and len(m.group(2).strip()) == 3):
             t = (m.group(3) or "").lower()
             ds = [_any_date(x, today) for x in re.findall(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}", m.group(4))]
-            pp = re.search(r"\b([A-Z]\d{7,9})\b", m.group(4))
+            pp = next((token for token in re.split(r"[\s,;:]+", m.group(4).strip()) if _passport_token(token)), None)
             add(name=f"{m.group(1)} {m.group(2)}", title=m.group(3), sex=TITLE_SEX.get(t),
                 dob=ds[0] if ds else None, expiry=_any_date(re.findall(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}", m.group(4))[1], today, "exp") if len(ds) > 1 else None,
-                passport=pp.group(1) if pp else None)
+                passport=pp)
             continue
         # 5) Dòng HỌ TÊN + danh xưng + ngày sinh / hộ chiếu (thứ tự bất kỳ): "SANTOS MARIA LUZ  MS  14/02/1970  P1234567A"
         if (m := re.match(TITLE_LINE, u)) and s == s.upper():
             toks = m.group(3).split()
             ds = [x for x in toks if re.fullmatch(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}", x)]
-            pp = [x for x in toks if x not in ds and re.fullmatch(r"(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}", x)]
+            pp = [x for x in toks if x not in ds and _passport_token(x)]
             if ds or pp:
                 t = m.group(2).lower()
                 add(name=m.group(1), title=m.group(2), sex=TITLE_SEX.get(t), dob=_any_date(ds[0], today) if ds else None,
@@ -467,7 +487,8 @@ def extract_people(text, today):
         rest.append(line)
     # 6) Phần còn lại: nhận dạng tên, ngày sinh, hộ chiếu ở bất kỳ đâu trong đoạn chữ
     rest_text = normalize_seps("\n".join(rest))
-    free, cleaned = find_free_people(strip_accents(rest_text), today)
+    free, cleaned = find_free_people(strip_accents("\n".join(rest)), today)
+    cleaned = normalize_seps(cleaned)
     for p in free:
         add(**{k: v for k, v in p.items()})
     return people, rest_text, cleaned
@@ -742,8 +763,8 @@ def extract_rules(text: str, today: date | None = None) -> dict:
             if p.get("expiry") and out["return"] and p["expiry"] < out["return"]:
                 W.append(f"Hộ chiếu {p['name']} hết hạn {p['expiry']:%d/%m/%Y}, trước ngày về")
         for p in people:
-            if p.get("passport") and not re.fullmatch(r"[A-Z]\d{7,9}|[A-Z0-9]{8,12}", p["passport"]):
-                W.append(f"Số hộ chiếu {p['passport']} có vẻ sai định dạng (thường 1 chữ cái + 7–8 số)")
+            if p.get("passport") and not re.fullmatch(r"[A-Za-z0-9 .\/\-]+", str(p["passport"])):
+                W.append("Số hộ chiếu có ký tự khác thường, đối chiếu bản gốc.")
         no_pp = [p["name"] for p in people if not p.get("passport")]
         if no_pp and len(no_pp) < len(people) + 1 and any(p.get("passport") for p in people):
             W.append("Thiếu số hộ chiếu: " + ", ".join(no_pp))
