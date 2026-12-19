@@ -83,7 +83,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,textarea:focus-visible,i
   <div class="cfoot">
     <div class="chips" id="chips"></div>
     <div class="opts">
-      <label id="aiw" hidden><input type="checkbox" id="aimode" checked> AI đọc tin trước</label>
+      <label id="aiw" hidden><input type="checkbox" id="aimode" checked> Tự gọi AI khi quy tắc chưa chắc</label>
       <label><input type="checkbox" id="auto" checked> Đủ thông tin thì gửi PCV ngay</label>
     </div>
     <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh, PDF hoặc ZIP hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
@@ -663,6 +663,7 @@ const isPCV=()=>ME().role=='pcv';
 const plainOf=h=>{const d=document.createElement('div');d.innerHTML=h;return (d.textContent||'').replace(/\s+\n/g,'\n').trim()};
 function pushTurn(who,text){text=String(text||'').trim();if(!text)return;TURNS.push({who,text:text.slice(0,700)});if(TURNS.length>10)TURNS.shift()}
 const memos=()=>L.aliases.filter(a=>a.kind=='memo'&&a.text&&!a.disabled);
+const ruleText=a=>a.kind=='phrase'?`⚙ "${a.phrase}" → ${PHRASE_ACTIONS[a.action]||a.action}${a.value?': '+a.value:''}`:a.kind=='planword'?`⚙ "${a.word}" → gói ${a.plan_code}`:a.text;
 const activeMemos=()=>memos().filter(a=>a.verified||a.by==ME().name);
 const MEMO_BAN=/\b(tuoi|dieu kien|loai tru|quyen loi|duoc bao hiem|khong bao hiem|tu choi bao hiem|giam phi|tang phi|chiet khau|hoa hong)\b/;
 async function saveMemo(text,example){
@@ -687,13 +688,13 @@ async function approveMemo(id,btn){
   catch(e){if(btn)btn.textContent='Không duyệt được'}
 }
 async function showMemos(){
-  const list=memos();
+  const list=memos().concat(L.aliases.filter(a=>['phrase','planword'].includes(a.kind)&&!a.disabled));
   if(!list.length)return bot('Bot chưa ghi nhớ điều gì. Khi bot hiểu sai, anh/chị cứ giải thích trong chat (ví dụ "260690 là ngày sinh viết liền"), bot sẽ ghi nhớ.');
   const btns=[];
   const txt=list.slice(0,30).map((m,i)=>{
     btns.push([`Quên ${i+1}`,b=>forgetMemo(m.id,b)]);
     if(!m.verified&&isPCV())btns.push([`Duyệt ${i+1}`,b=>approveMemo(m.id,b),1]);
-    return `${i+1}. ${esc(m.text)}${m.verified?'':` <small>(của ${esc(m.by||'?')}, chờ PCV duyệt)</small>`}`}).join('\n');
+    return `${i+1}. ${esc(ruleText(m))}${m.verified?'':` <small>(của ${esc(m.by||'?')}, chờ PCV duyệt)</small>`}`}).join('\n');
   return bot(`<span class="src">Bot ghi nhớ (${list.length})</span>${txt}`,{btns});
 }
 const bookingJson=b=>b?JSON.stringify({id:S.editing||null,countries:b.to,transit:b.transit,region:b.reg,depart:iso(b.dep),return:iso(b.ret),days:b.days,travellers:b.pax||null,
@@ -724,10 +725,16 @@ Quy tắc đọc dữ liệu (data):
 Hỏi lại và ghi nhớ:
 - Có chỗ không chắc (một con số / chữ viết tắt có thể hiểu nhiều cách, lệnh mơ hồ) thì vẫn thực hiện phần rõ và đặt "question": 1 câu hỏi ngắn, cụ thể, có đề xuất cách hiểu (ví dụ "260690 là ngày sinh 26/06/1990 phải không ạ?"). Không hỏi điều đã rõ.
 - Khi người dùng trả lời câu hỏi của bot, giải thích hoặc sửa cách hiểu ("không phải…", "đó là…", "từ nay…", "... nghĩa là ..."): thực hiện lại cho đúng VÀ ghi "learned": một quy tắc đọc tin ngắn, tổng quát để lần sau tự hiểu (ví dụ "Số 6 chữ số đứng cạnh tên khách là ngày sinh viết liền ddmmyy"). Không đưa tên, số hộ chiếu, ngày sinh thật của khách vào learned. Không ghi quy tắc về phí, độ tuổi, điều kiện / quyền lợi bảo hiểm (những điều đó chỉ theo tài liệu PCV).
+- Kèm "learned", nếu cách hiểu mới có thể viết thành quy tắc máy chạy được thì ghi thêm "rules" (để lần sau chương trình tự hiểu, không cần gọi AI). Chỉ dùng các khuôn:
+  {"type":"country_word","word":"từ/cụm chữ","country":"tên nước tiếng Việt"}
+  {"type":"command_phrase","phrase":"cụm chữ đại lý hay viết","action":"per_person|one_cert|invoice|no_invoice|request|confirm|new|human","value":"nội dung yêu cầu (chỉ với request)"}
+  {"type":"plan_word","word":"cụm chữ","plan_code":"A|B|C|A2|B5..."}
+  {"type":"not_passport_word","word":"chữ đứng ngay trước một mã KHÔNG phải số hộ chiếu (vd phong, can, so nha)"}
+  phrase / word viết thường không dấu, đúng như đại lý hay viết, ngắn (2-6 chữ), đủ đặc trưng để không khớp nhầm câu khác. Không có khuôn phù hợp thì "rules": [].
 - reply: 1-2 câu tiếng Việt xưng "em", nói ngắn bạn đã hiểu / làm gì.
 ${mem.length?'BOT GHI NHỚ (nhân viên đã dạy, luôn áp dụng):\n'+mem.map((m,i)=>`${i+1}. ${m.text}`).join('\n')+'\n':''}${ex?'Ví dụ đọc đúng đã xác nhận:\n'+ex+'\n':''}Đơn đang làm: ${bookingJson(S.b)}
 ${hist?'Hội thoại gần nhất:\n'+hist+'\n':''}Trả về đúng một đối tượng JSON, không thêm chữ nào khác:
-{"action":"booking","booking_id":null,"data":{"countries":[],"transit":[],"region":null,"depart":null,"return":null,"days":null,"travellers":null,"children":null,"people":[{"index":null,"name":"","dob":null,"passport":null,"passport_expiry":null,"sex":null,"relation":null}],"plan_code":null,"quoted_price_per_person":null,"budget_per_person":null,"budget_type":null,"intent":null,"email":null,"phone":null,"address":null,"health_flag":false},"remove_people":[],"flags":{"per_person":null,"invoice":null},"requests":[],"question":null,"learned":null,"reply":""}
+{"action":"booking","booking_id":null,"data":{"countries":[],"transit":[],"region":null,"depart":null,"return":null,"days":null,"travellers":null,"children":null,"people":[{"index":null,"name":"","dob":null,"passport":null,"passport_expiry":null,"sex":null,"relation":null}],"plan_code":null,"quoted_price_per_person":null,"budget_per_person":null,"budget_type":null,"intent":null,"email":null,"phone":null,"address":null,"health_flag":false},"remove_people":[],"flags":{"per_person":null,"invoice":null},"requests":[],"question":null,"learned":null,"rules":[],"reply":""}
 TIN MỚI:
 """
 ${raw.slice(0,4000)}
@@ -780,7 +787,12 @@ async function runCommand(c,raw){
     if(r&&r.banned)learnedNote=`\n\n<small>Em không ghi nhớ quy tắc về độ tuổi, điều kiện hay quyền lợi bảo hiểm; những điều này theo tài liệu PCV.</small>`;
     else if(r&&r.doc&&!r.dup){learnedNote=`\n\n<span class="diff">✓ Đã ghi nhớ: ${esc(r.doc.text)}${r.doc.verified?'':' (áp dụng cho anh/chị, chờ PCV duyệt để dùng chung)'}</span>`;learnedBtns=[['Quên điều này',b=>forgetMemo(r.doc.id,b)]]}
   }
+  for(const rr of (Array.isArray(c.rules)?c.rules:[]).slice(0,5)){
+    const sv=await saveRule(rr,raw);
+    if(sv){learnedNote+=`\n<span class="diff">⚙ Quy tắc mới cho bot (lần sau không cần AI): ${esc(sv.label)}${sv.verified?'':' · chờ PCV duyệt để dùng chung'}</span>`;learnedBtns.push([`Bỏ quy tắc "${sv.label.slice(0,30)}…"`,b=>forgetMemo(sv.id,b)])}
+  }
   const ask=q?`\n\n❓ ${esc(q)}`:'';
+  S.askedQ=!!q;
   S.aiNote={learnedNote,learnedBtns,ask};
   switch(act){
     case 'status':return id?doStatus(id):bot(esc(reply||'Anh/chị cho em mã booking (BK-…) cần tra nhé.')+ask);
@@ -803,7 +815,7 @@ async function runCommand(c,raw){
       if(learnedNote||ask)await bot(learnedNote.replace(/^\n\n/,'')+ask,{btns:learnedBtns});
       return;
     }
-    case 'booking':return ingest(raw,c,'AI hiểu lệnh');
+    case 'booking':return ingest(raw,c,'AI đọc'+(S.aiWhy?' ('+S.aiWhy+')':''));
   }
   return bot(esc(reply||'Dạ em đã nhận.')+learnedNote+ask,{btns:learnedBtns});
 }
@@ -861,6 +873,72 @@ async function checkAI(){
   if((d.providers||[]).some(p=>p.code=='bad_model'))tips.push('Sai model: sửa GEMINI_MODEL / GEMINI_FALLBACK_MODEL / GROQ_MODEL trên Render (ví dụ gemini-3.8-flash, gemini-3.5-flash-lite, llama-3.3-70b-versatile).');
   return bot(`<span class="src">Kiểm tra AI</span>${lines.join('\n')}\nLượt AI trên web của tài khoản này: đã dùng ${d.used}/${d.limit} trong 1 giờ.${tips.length?'\n\n'+tips.map(esc).join('\n'):''}`);
 }
+// ===================== QUY TẮC TRƯỚC, AI KHI CẦN + QUY TẮC BOT TỰ ÁP DỤNG =====================
+const TEACH_RE=/\b(tu nay|tu gio|nghia la|co nghia la|hieu la|ghi nho|nho giup|nho la|nho nhe|day bot|lan sau)\b/;
+const CHITCHAT=/^\s*(ok|oke|okie|okay|da|vang|uh|u|um|cam on|cam on (chi|anh|em|ban|nhieu)|thanks?|thank you|tks|ty|hi|hello|chao|alo)\b[\s!.?]*\S{0,20}$/;
+// Quy tắc đọc không chắc ở đâu -> trả lý do để gọi AI; null = quy tắc đọc đủ, không cần AI (nhanh)
+function ruleGap(o,n,raw){
+  if(CHITCHAT.test(n))return null;
+  const got=o.to.length||o.reg||o.dep||o.people.length||o.statedPax||o.price||o.planCode||o.budget||o.intent||o.invoice||o.c&&(o.c.em||o.c.ph);
+  const words=(n.match(/[a-z0-9]+/g)||[]).length;
+  if(!got)return words>=3?'quy tắc chưa hiểu câu này':null;
+  if(/(?<![\d\/.])\d{1,2}[\/.\-]\d{1,2}(?![\d])/.test(n)&&!o.dep&&!o.people.some(p=>p.dob))return 'có ngày tháng quy tắc chưa đọc được';
+  if(/\b\d+(?:[.,]\d+)*\s*(k|tr|trieu|nghin|ngan|vnd|dong)\b/.test(n)&&!o.price&&!o.budget)return 'có số tiền quy tắc chưa đọc được';
+  const caps=raw.split('\n').filter(l=>{const t=l.trim();return t.length>=6&&t==t.toUpperCase()&&/^[^\d]*[A-ZÀ-Ỹ]{2,}\s+[A-ZÀ-Ỹ]{2,}/.test(t)}).length;
+  if(caps&&!o.people.length&&!o.to.length&&!o.reg)return 'có dòng chữ in hoa (tên?) quy tắc chưa đọc được';
+  return null;
+}
+// Gọi AI hiểu lệnh; trả false nếu AI không chạy được (để quy tắc làm tiếp)
+async function askAI(raw,why){
+  const t=typing('Quy tắc chưa chắc ('+why+') · AI đang đọc…');let c=null,err='';
+  S.lastText=joinVertical(raw.replace(IDRE,' '));
+  try{c=await aiCommand(raw)}catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}err=aiWhy(e)}
+  t.remove();
+  if(!c){S.aiFail=err||aiWhy({});return false}
+  S.aiWhy=why;return runCommand(c,raw);
+}
+// Quy tắc dạng "cụm chữ -> lệnh" bot đã học (nhân viên dạy qua AI); áp dụng bằng so khớp, không cần AI
+const PHRASE_ACTIONS={per_person:'xuất GCN riêng từng người',one_cert:'xuất 1 GCN chung',invoice:'có xuất hoá đơn',no_invoice:'không xuất hoá đơn',
+  request:'ghi yêu cầu thêm cho PCV',confirm:'gửi đơn cho PCV',new:'mở booking mới',human:'chuyển nhân viên'};
+const activeRules=k=>L.aliases.filter(a=>a.kind==k&&!a.disabled&&(a.verified||a.by==ME().name));
+function phraseHits(n){
+  const t=' '+n.replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  return activeRules('phrase').filter(r=>r.phrase&&PHRASE_ACTIONS[r.action]&&t.includes(' '+r.phrase+' ')).map(r=>({...r,label:`"${r.phrase}" → ${PHRASE_ACTIONS[r.action]}${r.value?': '+r.value:''}`}));
+}
+function phraseFlags(ph){
+  const f={};for(const x of ph){if(x.action=='per_person')f.per_person=true;if(x.action=='one_cert')f.per_person=false;if(x.action=='invoice')f.invoice=true;if(x.action=='no_invoice')f.invoice=false}
+  return f;
+}
+function applyPlanWords(o,n){
+  if(o.planCode)return;const t=' '+n.replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  const r=activeRules('planword').find(r=>r.word&&t.includes(' '+r.word+' '));if(r)o.planCode=r.plan_code;
+}
+const normPhrase=s=>sa(String(s||'')).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+// Kiểm tra + lưu 1 quy tắc AI đề xuất. Chỉ các khuôn bot tự chạy được; không có quy tắc về phí / tuổi / điều kiện.
+async function saveRule(r,raw){
+  if(!r||typeof r!='object')return null;
+  const me=ME(),base={by:me.name,verified:isPCV(),source:'ai-rule',at:Date.now(),example:maskAll(String(raw||''),S.b?S.b.people:[]).slice(0,200)};
+  const tooShort=w=>!w||w.length<3||w.split(' ').length>8;
+  let id,doc,label;
+  if(r.type=='country_word'){const w=normPhrase(r.word),c=Object.keys(CD.C).find(x=>sa(x)==sa(r.country||''));
+    if(tooShort(w)||!c)return null;await saveAlias(w,c,CD.C[c][0],'staff');return{label:`từ "${w}" = ${c}`,id:w.replace(/[^a-z0-9]+/g,'-'),verified:true}}
+  if(r.type=='not_passport_word'){const w=normPhrase(r.word);if(!w||w.includes(' ')||w.length<2)return null;
+    id='notpp-'+w;doc={kind:'notpp',word:w,source:'staff',at:Date.now()};label=`chữ "${w}" đứng trước mã → không phải số hộ chiếu`}
+  else if(r.type=='command_phrase'){const w=normPhrase(r.phrase);if(tooShort(w)||!PHRASE_ACTIONS[r.action])return null;
+    if(Object.keys(CD.C).some(c=>sa(c)==w))return null;
+    const value=r.action=='request'?String(r.value||'').replace(/\s+/g,' ').trim().slice(0,150):null;if(r.action=='request'&&!value)return null;
+    id='phrase-'+w.replace(/ /g,'-').slice(0,80);doc={kind:'phrase',phrase:w,action:r.action,value,...base};label=`"${w}" → ${PHRASE_ACTIONS[r.action]}${value?': '+value:''}`}
+  else if(r.type=='plan_word'){const w=normPhrase(r.word),code=String(r.plan_code||'').trim().toUpperCase();
+    if(tooShort(w)||!/^[A-C][125]?$/.test(code))return null;
+    id='plan-'+w.replace(/ /g,'-').slice(0,80);doc={kind:'planword',word:w,plan_code:code,...base};label=`"${w}" → gói ${code}`}
+  else return null;
+  if(MEMO_BAN.test(sa(label)))return null;
+  try{if(L.db)await L.db.collection('aliases').doc(id).set(doc);else{L.aliases=L.aliases.filter(a=>a.id!=id).concat({id,...doc});saveLocal()}}catch(e){return null}
+  if(L.db&&!L.aliases.some(a=>a.id==id))L.aliases=L.aliases.concat({id,...doc});
+  if(doc.kind=='notpp')NOTPP.add(doc.word);
+  renderLearn();return{label,id,verified:doc.verified!==false};
+}
+
 async function route(raw){
   pushTurn('u',raw);S.aiFail='';
   const n=norm(raw);
@@ -872,17 +950,26 @@ async function route(raw){
   if(/^\s*(kiem tra sao luu|sao luu (the nao|o dau|chua)|kiem tra backup|backup)\s*\??\s*$/.test(n))return checkBackup(false);
   if(/^\s*(sao luu ngay|backup ngay|luu len github)\s*$/.test(n))return checkBackup(true);
   if(/^\s*(kiem tra ai|ai con (dung duoc|chay) khong|check ai|test ai|kiem tra token|con token khong|het token chua)\s*\??\s*$/.test(n))return checkAI();
-  // AI hiểu lệnh: bật "AI đọc tin" thì mọi tin (trừ lô nhiều nhóm) qua AI trước; AI lỗi thì dùng quy tắc như cũ
-  if(L.sample&&$('aimode').checked&&!S.batch){
-    const t=typing('AI đang hiểu lệnh…');let c=null,why='';
-    S.lastText=joinVertical(raw.replace(IDRE,' '));
-    try{c=await aiCommand(raw)}catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}why=aiWhy(e)}
-    t.remove();
-    if(c)return runCommand(c,raw);
-    S.aiFail=why;S.aiFailAt=Date.now();
+  // QUY TẮC ĐỌC TRƯỚC (nhanh). Gemini chỉ được gọi khi: anh/chị dạy / sửa bot, trả lời câu bot hỏi, hoặc quy tắc đọc không ra (xem ruleGap)
+  const aiOn=!!(L.sample&&$('aimode').checked&&!S.batch);
+  if(aiOn&&(S.askedQ||TEACH_RE.test(n)||(S.b&&isCorrection(n)))){
+    const why=S.askedQ?'trả lời câu bot hỏi':TEACH_RE.test(n)?'anh/chị đang dạy bot':'anh/chị báo sai';
+    const r=await askAI(raw,why);if(r!==false)return r;
   }
+  S.askedQ=false;
+  // Quy tắc bot đã học (cụm chữ -> lệnh): chạy ngay, không cần AI
+  const ph=phraseHits(n);
   if(S.b){const cmd=parseEditCmd(raw);if(cmd)return applyEdit(cmd.fn,cmd.label)}
-  const perPerson=PER_PERSON.test(n);
+  const phFlags=phraseFlags(ph),phReqs=ph.filter(x=>x.action=='request').map(x=>x.value).filter(Boolean);
+  const phCmd=ph.find(x=>['confirm','new','human'].includes(x.action));
+  if(phCmd){const o0=extract(joinVertical(raw));const info0=o0.to.length||o0.reg||o0.dep||o0.people.length;
+    if(!info0){if(phCmd.action=='confirm'&&S.b&&S.stage!='sent')return create();
+      if(phCmd.action=='new'){S.batch=null;reset();clearDraft();resetForm();return bot('Đã mở booking mới (theo quy tắc đã học). Anh/chị dán tin của khách mới nhé.')}
+      if(phCmd.action=='human')return doHuman(raw)}}
+  if((phFlags.invoice!=null||phReqs.length)&&S.b&&!PER_PERSON.test(n)){const o0=extract(joinVertical(raw));
+    if(!(o0.to.length||o0.reg||o0.dep||o0.people.length||o0.statedPax||o0.price))
+      return applyEdit(b=>{const ch=applyPatch(b,{},[],phFlags,phReqs);return ch.length?undefined:false},()=>'Theo quy tắc đã học: '+ph.map(x=>x.label).join('; '))}
+  const perPerson=PER_PERSON.test(n)||phFlags.per_person===true;
   if(perPerson){const o=extract(joinVertical(raw));const info=o.to.length||o.reg||o.dep||o.people.length||o.statedPax||o.price;
     if(!info){if(!S.b||S.stage=='sent'&&!canEditNow()){S.perPersonPending=true;return bot('Dạ được ạ. Em ghi nhận xuất giấy chứng nhận riêng cho từng người, sẽ áp dụng cho booking anh/chị gửi tiếp theo.')}
       return applyEdit(b=>{b.perPerson=true},'Xuất giấy chứng nhận riêng từng người (mỗi người 1 file)')}}
@@ -923,14 +1010,11 @@ async function route(raw){
   // Agent 2: trích xuất
   const text=joinVertical(raw.replace(IDRE,' '));let o=extract(text),src='Quy tắc đọc tin',fromClaude=false;const r=o;
   if(it.k=='inquiry'&&!o.to.length&&!o.reg&&!o.dep&&!o.people.length&&!S.editing)return doInquiry(raw);
-  if(L.sample&&$('aimode').checked&&!S.aiFail){
-    const t=typing('AI đang đọc tin…');
-    S.lastText=text;try{const a=await aiExtract(text);if(a){o=combine(a,o);src='AI đọc tin';fromClaude=true}}
-    catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src='Quy tắc đọc tin'+aiWhy(e).short;S.aiReason=aiWhy(e).long}
-    t.remove();
-  }
+  applyPlanWords(o,n);
+  const gap=aiOn?ruleGap(o,n,raw):null;
+  if(gap){const r2=await askAI(raw,gap);if(r2!==false)return r2}
   if(S.aiFail){src+=S.aiFail.short;S.aiReason=S.aiFail.long;S.aiFail=''}
-  return ingestCore(raw,text,o,r,src,fromClaude,perPerson?{per_person:true}:null,[]);
+  return ingestCore(raw,text,o,r,src,fromClaude,perPerson?{...phFlags,per_person:true}:(phFlags.invoice!=null?phFlags:null),phReqs);
 }
 // AI hiểu lệnh -> đơn: AI đọc, quy tắc đọc song song để đối chiếu, rồi gộp như tin thường
 async function ingest(raw,c,src){
@@ -1184,7 +1268,7 @@ function changes(b,p){
   return c;
 }
 async function handleCorrection(raw){
-  if(L.sample&&$('aimode').checked){
+  if(L.sample&&$('aimode').checked&&!S.aiFail){
     const t=typing('AI đang xem lại…');let p=null;try{p=await aiFix(raw)}catch(e){}t.remove();
     if(p){const c=changes(S.b,p);
       if(c.length){S.fix=p;return bot(`<span class="src">AI đề xuất sửa</span>${esc(p.explain||'')}\n\n• ${c.map(esc).join('\n• ')}`,{btns:[['Áp dụng & dạy bot',()=>applyFix(S.fix,raw),1],['Sửa tay',()=>openTeach(raw)],['Bỏ qua',()=>bot('Đã giữ nguyên.')]]})}

@@ -152,16 +152,25 @@ Render gói Free không có ổ đĩa: mỗi lần deploy / khởi động lại
 - Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate: Repository access = Only select repositories (repo này), Permissions → Repository → **Contents: Read and write**.
 - Kiểm tra trong chat: gõ "kiểm tra sao lưu"; nhân viên PCV gõ "sao lưu ngay" để ghi ngay. API: `GET /api/backup/status`, `POST /api/backup/now` (PCV).
 
-## AI hiểu lệnh, hỏi lại và ghi nhớ
+## Quy tắc trước, AI khi cần (nhanh) + bot tự học quy tắc
 
-Khi bật "AI đọc tin trước" (mặc định khi máy chủ có GEMINI_API_KEY), mọi tin nhắn đi qua AI trước (trừ lô nhiều nhóm "==="). AI nhận: tin mới, đơn đang làm, vài lượt chat gần nhất và danh sách **Bot ghi nhớ**, rồi trả về hành động (tạo/bổ sung booking, sửa đơn, tra trạng thái, huỷ, đã thanh toán, gặp nhân viên, hỏi sản phẩm, gửi PCV), dữ liệu, yêu cầu thêm (`requests`, PCV đọc trên đơn), câu hỏi lại khi chưa rõ và `learned`.
+Bot đọc bằng **quy tắc trước** (gần như tức thì). Chỉ khi ô "Tự gọi AI khi quy tắc chưa chắc" đang bật (mặc định khi có khoá AI), bot mới gọi Gemini/Groq trong các trường hợp:
 
-- Chỗ chưa chắc: bot làm phần rõ, hỏi lại 1 câu và không tự gửi PCV.
-- Người dùng trả lời / giải thích ("đó là ngày sinh viết liền", "từ nay … nghĩa là …"): AI làm lại cho đúng và rút một quy tắc ngắn → lưu vào `aliases` (kind `memo`), đưa vào mọi lần đọc sau. Có nút "Quên điều này"; gõ "bot nhớ gì" để xem/quên/duyệt.
-- Ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho chính đại lý đó tới khi PCV duyệt (máy chủ ép `verified=false` cho đại lý).
-- Không ghi nhớ quy tắc về độ tuổi, điều kiện, quyền lợi, giảm/tăng phí; phí luôn tính theo biểu phí. Tên, số hộ chiếu trong ghi nhớ được che.
-- AI lỗi hoặc hết lượt: tự quay về quy tắc như trước, và báo đúng lý do (hết lượt miễn phí, khoá sai, sai model, quá tải, hết lượt trong giờ của web).
-- Gõ "kiểm tra AI" trong chat (API `/api/ai/status`): gửi 1 yêu cầu rất ngắn tới Gemini chính, Gemini dự phòng và Groq, báo model nào dùng được, model nào hết lượt miễn phí / sai khoá / sai tên, và số lượt đã dùng trong giờ.
+- quy tắc **không đọc được gì** từ một câu dài từ 3 chữ (câu lệnh lạ), hoặc có **ngày tháng / số tiền / dòng tên in hoa** mà quy tắc chưa đọc ra (`ruleGap`);
+- người dùng **báo sai** ("sai rồi…"), **dạy bot** ("từ nay…", "… nghĩa là …", "ghi nhớ…"), hoặc **trả lời câu bot vừa hỏi**.
+
+Câu chào / "ok" / "cảm ơn" và tin quy tắc đọc đủ thì không gọi AI. AI lỗi / hết lượt thì quy tắc làm tiếp và bot báo lý do.
+
+Khi AI sửa theo lời người dùng, ngoài câu ghi nhớ (`memo`, chỉ AI đọc được) AI còn đề xuất **quy tắc máy chạy được**, bot kiểm tra rồi lưu vào `aliases`; lần sau **bộ quy tắc tự áp dụng, không cần gọi AI**:
+
+| Khuôn | Ví dụ | Bot làm |
+|---|---|---|
+| `country_word` | "xu kim chi" → Hàn Quốc | thêm từ chỉ nước |
+| `command_phrase` | "tach file tung khach" → per_person | cụm chữ → lệnh: per_person, one_cert, invoice, no_invoice, request (kèm nội dung), confirm, new, human |
+| `plan_word` | "goi vip" → A5 | cụm chữ → mã gói |
+| `not_passport_word` | "phong" | chữ đứng trước mã → mã đó không phải hộ chiếu |
+
+Quy tắc / ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho đại lý đó đến khi PCV duyệt (máy chủ ép `verified=false` với kind memo / phrase / planword). Không có quy tắc về phí, độ tuổi, điều kiện bảo hiểm. Gõ "bot nhớ gì" để xem / quên / duyệt. Phần AI vẫn trả `requests` (yêu cầu thêm cho PCV), `question` (hỏi lại; chưa trả lời thì không tự gửi PCV).
 
 ## Đọc danh sách khách từ file Excel (rooming list)
 

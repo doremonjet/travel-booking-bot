@@ -27,6 +27,7 @@ WEB = os.path.join(ROOT, "web")
 
 # Booking: các trường chỉ nhân viên PCV được đổi, và trạng thái đại lý được tự đặt
 PCV_ONLY_FIELDS = {"cert", "certs", "premium_final", "pay_link", "paid", "notes"}
+RULE_KINDS = {"memo", "phrase", "planword"}   # ghi nhớ / quy tắc đại lý dạy: chờ PCV duyệt
 AGENT_STATUSES = {"Mới", "Đã cập nhật", "Đã bổ sung", "Yêu cầu huỷ"}
 _calls = defaultdict(deque)
 
@@ -167,7 +168,7 @@ async def db_write(request):
     if not isinstance(body, dict) or len(json.dumps(body)) > 400_000:
         return _deny("Dữ liệu không hợp lệ hoặc quá lớn", 400)
     old = store.get(col, id_)
-    if col == "aliases" and user["role"] != "pcv" and (body.get("kind") == "memo" or (old or {}).get("kind") == "memo"):
+    if col == "aliases" and user["role"] != "pcv" and (body.get("kind") in RULE_KINDS or (old or {}).get("kind") in RULE_KINDS):
         # Ghi nhớ của đại lý: chỉ áp dụng cho chính đại lý đó, chờ PCV duyệt mới dùng chung
         if old is not None and old.get("by") != user["name"]:
             return _deny("Chỉ sửa được ghi nhớ của chính mình")
