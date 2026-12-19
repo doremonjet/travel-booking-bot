@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797700742,
+ "saved_at": 1797700953,
  "lessons": [
+  {
+   "id": "miynqb9",
+   "data": {
+    "msg": "Sai rồi đọc trong tin nhắn đầu tiên đi",
+    "expect": {
+     "to": [
+      "Nhật Bản",
+      "Hàn Quốc"
+     ],
+     "reg": "ASIA",
+     "dep": "2026-12-28",
+     "ret": "2027-01-08",
+     "pax": 4,
+     "planCode": "A"
+    },
+    "today": "2026-12-20",
+    "at": 1797700892942,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "mwfzltw",
    "data": {
