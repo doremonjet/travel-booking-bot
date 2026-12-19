@@ -359,7 +359,8 @@ def read_passport(data: bytes, media_type: str):
     if not a:
         return None
     return {"name": " ".join(name_key(a["full_name"])) or None,
-            "passport": a["passport_no"], "dob": a["dob"], "expiry": a["expiry"], "sex": a["sex"]}
+            "passport": a["passport_no"], "dob": a["dob"], "expiry": a["expiry"], "sex": a["sex"],
+            "ocr_review": not a.get("checksum_valid", False)}
 
 
 def handle_photo(chat_id, data, media_type):
@@ -369,6 +370,10 @@ def handle_photo(chat_id, data, media_type):
         return f"Chưa đọc được ảnh ({e.code}). Anh/chị gõ giúp em: HỌ TÊN MR/MS ngày sinh số hộ chiếu."
     if not p or not (p["name"] or p["passport"]):
         return "Ảnh này không phải trang thông tin hộ chiếu, hoặc quá mờ. Anh/chị gửi ảnh rõ hơn."
+    if p.pop("ocr_review", False):
+        # Kết quả chỉ từ chữ in: không thêm vào booking / chốt tự động.
+        return ("Đọc phần chữ in hộ chiếu (chưa kiểm tra MRZ). Anh/chị đối chiếu rồi gửi lại thông tin đúng dạng HỌ TÊN MR/MS ngày sinh số hộ chiếu, hạn hộ chiếu:\n"
+                + " · ".join(str(v or "chưa rõ") for v in (p["name"], p["sex"], p["dob"], p["passport"], p["expiry"])))
     s = load(chat_id)
     target = None
     for b in s["groups"]:
