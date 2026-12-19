@@ -1,28 +1,7 @@
 {
  "version": 1,
- "saved_at": 1797707757,
+ "saved_at": 1797707864,
  "lessons": [
-  {
-   "id": "m1gmu2bs",
-   "data": {
-    "source": "staff",
-    "verified": true,
-    "msg": "Em gửi chị báo giá cả 3 hạng A, B và C nhé. Khách cần quyền lợi y tế tối thiểu 1 tỷ đồng, ưu tiên gói có thêm quyền lợi hủy chuyến đi và mất hành lý. Em xem gói nào phù hợp nhất giúp chị.",
-    "expect": {
-     "to": [
-      "Đông Âu"
-     ],
-     "reg": "WW",
-     "dep": null,
-     "ret": null,
-     "pax": null,
-     "planCode": "C",
-     "people": null
-    },
-    "today": "2026-12-20",
-    "at": 1797707750396
-   }
-  },
   {
    "id": "m1jltlph",
    "data": {
@@ -861,6 +840,18 @@
     "verified": true,
     "source": "chat",
     "at": 1797706439704
+   }
+  },
+  {
+   "id": "memo-mxust6ms",
+   "data": {
+    "kind": "memo",
+    "text": "Khi đại lý thắc mắc về gói bảo hiểm hiện tại, cần hỏi lại gói bảo hiểm mong muốn.",
+    "example": "sai rồi tại sao vẫn là gói A",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797707803348
    }
   }
  ]
