@@ -38,7 +38,16 @@ docker compose run --rm web python -m app.auth 'mat-khau-manh'
 docker compose up -d --build
 ```
 
-Mở `https://<tên-miền>` (đặt sau Nginx/Caddy có HTTPS). Chạy thử trên máy: đặt `COOKIE_SECURE=0` rồi mở `http://localhost:8000`.
+Có tên miền: điền `DOMAIN=` trong `.env` rồi chạy `docker compose --profile https up -d` – Caddy tự xin chứng chỉ HTTPS, mở `https://<tên-miền>`. Chạy thử trên máy: đặt `COOKIE_SECURE=0` rồi mở `http://localhost:8000`.
+
+## Chuẩn bị máy chủ (VPS Ubuntu)
+
+1. Thuê VPS Ubuntu 22.04/24.04, tối thiểu 1 CPU, 2 GB RAM, 20 GB ổ đĩa. Ghi lại địa chỉ IP và mật khẩu/khoá SSH.
+2. Đăng nhập: `ssh root@<IP>`.
+3. Cài Docker: `curl -fsSL https://get.docker.com | sh`.
+4. Mở tường lửa: `ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw enable`.
+5. Trỏ tên miền (bản ghi A) về IP máy chủ, rồi làm theo phần "Chạy bằng Docker" ở trên.
+6. Sao lưu hằng ngày thư mục `data/` (ví dụ: `crontab -e` → `0 2 * * * tar czf /root/backup-$(date +\%F).tgz -C /root/travel-booking-bot data`).
 
 ## Chạy không cần Docker
 

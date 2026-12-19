@@ -1,0 +1,5 @@
+# Tự xin chứng chỉ HTTPS (Let's Encrypt) cho tên miền trong biến DOMAIN và chuyển vào máy chủ web.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:8000
+}

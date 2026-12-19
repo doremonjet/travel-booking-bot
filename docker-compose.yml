@@ -3,7 +3,7 @@ services:
     build: .
     env_file: .env
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"   # chỉ mở trong máy; ra Internet qua Caddy (HTTPS)
     volumes:
       - ./data:/data
     restart: unless-stopped
@@ -17,3 +17,20 @@ services:
       - ./data:/data
     restart: unless-stopped
     profiles: ["poll"]
+
+  # HTTPS tự động cho tên miền DOMAIN trong .env:  docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+    restart: unless-stopped
+    profiles: ["https"]
+
+volumes:
+  caddy_data:
