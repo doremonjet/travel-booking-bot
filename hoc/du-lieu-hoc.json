@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797702969,
+ "saved_at": 1797703037,
  "lessons": [
   {
    "id": "mrfp4xd",
@@ -708,6 +708,18 @@
     "source": "ai-rule",
     "at": 1797702521103,
     "example": "Đó là gói bản hiểm quyền lợi 1,5 tỷ đó"
+   }
+  },
+  {
+   "id": "memo-mxupxqu0",
+   "data": {
+    "kind": "memo",
+    "text": "Tên người không thể là 1 ký tự.",
+    "example": "Sai rồi lưu ý tên người không thể 1 ký tự được",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797702977304
    }
   }
  ]
