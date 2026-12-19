@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797707864,
+ "saved_at": 1797708148,
  "lessons": [
+  {
+   "id": "mlrq6hp",
+   "data": {
+    "msg": "Em ơi, bên chị có đoàn công ty 12 khách đi công tác Singapore và Malaysia, khởi hành ngày 05/03/2027, lịch trình 6 ngày 5 đêm. Tất cả đều là người lớn, trong đó có 2 khách trên 70 tuổi. Khách muốn mua hạng B. Em kiểm tra điều kiện tham gia và báo tổng phí giúp chị nhé.",
+    "expect": {
+     "to": [
+      "Singapore",
+      "Malaysia"
+     ],
+     "reg": "SEA",
+     "dep": "2027-03-05",
+     "ret": "2027-03-10",
+     "pax": 12,
+     "planCode": "B"
+    },
+    "today": "2026-12-20",
+    "at": 1797708087485,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1jltlph",
    "data": {
