@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797701676,
+ "saved_at": 1797701759,
  "lessons": [
+  {
+   "id": "mp5ioot",
+   "data": {
+    "msg": "Yêu cầu đây Chào PCV,\n\nTôi có khách hàng doanh nghiệp muốn mua bảo hiểm du lịch cho nhân viên đi công tác kết hợp nghỉ dưỡng tại Malaysia.\n\nThông tin ban đầu:\n\n- Công ty: ABC Trading Vietnam\n- Người liên hệ: AN BINH BAO\n- SĐT: 0909888777\n- Email: bao@abctrading.com\n- Ngày khởi CHAU: 23/12/2026\n- Ngày trở về: 29/12/2026\n- Điểm đến: Kuala Lumpur và Penang\n- Chương trình mong muốn: Gói cao cấp nhất.\n\nDanh sách ban đầu gồm 6 người:\n\n1. AN BINH BAO – 35 tuổi – sinh ngày 10/02/1991 – Passport X0000001\n2. DUNG GIANG HANH – 42 tuổi – sinh ngày 15/04/1984 – Passport X0000002\n3. KHANH LINH MINH – 29 tuổi – sinh ngày 20/09/1997 – Passport X0000003\n4. NGOC PHUONG NAM – 31 tuổi – sinh ngày 05/06/1995 – Passport X0000004\n5. DO MINH TUAN – 45 tuổi – sinh ngày 12/12/1981 – Passport A0000005\n6. DUNG LINH CHAU – 33 tuổi – sinh ngày 18/08/1993 – Passport X0000006\n\nTuy nhiên, tôi có một số yêu cầu đặc biệt:\n\n- Anh HANH sẽ đến Malaysia muộn hơn đoàn 2 ngày, tức ngày 25/12.\n- Chị MINH sẽ về Việt Nam sớm ngày 27/12.\n- Anh Tuấn vừa thông báo không tham gia chuyến đi nữa.\n- Công ty muốn xuất hợp đồng riêng cho từng nhân viên thay vì một hợp đồng chung.\n- Công ty muốn thanh toán toàn bộ phí bảo hiểm một lần.\n\nNhờ PCV kiểm tra và tư GIANG cách đăng ký phù hợp. Vui HANH chưa phát CHAU hợp đồng cho đến khi tôi xác nhận danh sách cuối cùng.",
+    "expect": {
+     "to": [
+      "Malaysia"
+     ],
+     "reg": "SEA",
+     "dep": "2026-12-23",
+     "ret": "2026-12-29",
+     "pax": 5,
+     "planCode": "A"
+    },
+    "today": "2026-12-20",
+    "at": 1797701699070,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "mdpnkwp",
    "data": {
