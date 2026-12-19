@@ -104,3 +104,19 @@ def test_passport_result():
     assert passport_result({**details, "status": "FAILURE"}) is None
     assert passport_result({**details, "mrz_type": "TD1"}) is None
     assert passport_result({**details, "birth_date": "999999"}) is None
+
+
+def test_fastmrz_real_model_smoke():
+    from app import passport_ocr
+    reader = passport_ocr._get_reader()
+    # ICAO MRZ example (synthetic), not a customer document.
+    mrz = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10"
+    details = reader.get_details(mrz, input_type="text")
+    p = passport_ocr.passport_result(details)
+    assert p and p["passport_no"] == "L898902C3" and p["dob"] == "1974-08-12"
+    import pymupdf
+    with pymupdf.open() as doc:
+        doc.new_page(width=200, height=200)
+        pdf = doc.tobytes()
+    res = passport_ocr.scan_document(pdf, "application/pdf")
+    assert res["processed_pages"] == 1 and res["results"][0]["passport"] is None
