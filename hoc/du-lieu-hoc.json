@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797698293,
+ "saved_at": 1797698989,
  "lessons": [
   {
    "id": "m39tk63",
@@ -64,5 +64,18 @@
    }
   }
  ],
- "aliases": []
+ "aliases": [
+  {
+   "id": "memo-mxuniyl4",
+   "data": {
+    "kind": "memo",
+    "text": "Ngân sách 300k được hiểu là mức chi phí tối đa mỗi người cho bảo hiểm là 300.000 VNĐ.",
+    "example": "sai rồi tôi đã nói ngân sách 300k",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797698928280
+   }
+  }
+ ]
 }
