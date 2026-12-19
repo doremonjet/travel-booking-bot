@@ -9,6 +9,7 @@ def _env(name, default=""):
 # AI đọc tin: Google Gemini (khoá lấy ở aistudio.google.com). Khoá đọc trực tiếp từ GEMINI_API_KEY trong claude_api.
 GEMINI_MODEL = _env("GEMINI_MODEL", "gemini-3.8-flash")                       # model chính
 GEMINI_FALLBACK_MODEL = _env("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")  # dùng khi model chính hết lượt miễn phí
+GROQ_MODEL = _env("GROQ_MODEL", "llama-3.3-70b-versatile")                   # dự phòng khi Gemini lỗi / hết lượt (khoá: GROQ_API_KEY)
 AI_MAX_TOKENS = int(_env("AI_MAX_TOKENS", "4000"))
 
 SECRET_KEY = _env("SECRET_KEY")                                   # ký cookie đăng nhập, bắt buộc khi chạy thật

@@ -113,6 +113,38 @@ def test_ai_gemini_fallback_and_mask(monkeypatch):
     assert err.value.code == "not_configured"
 
 
+def test_ai_groq_backup(monkeypatch):
+    from app import claude_api as ai
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-main")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "")
+    monkeypatch.setenv("GROQ_API_KEY", "q-key")
+    monkeypatch.setenv("GROQ_MODEL", "llama-test")
+    calls = []
+
+    def fake(url, headers, payload, timeout, provider):
+        calls.append(provider)
+        if provider == "Gemini":
+            raise ai.ClaudeError("rate_limited", "hết lượt")
+        assert headers["Authorization"] == "Bearer q-key" and payload["model"] == "llama-test"
+        assert payload["response_format"] == {"type": "json_object"}
+        assert "C1234567" not in payload["messages"][0]["content"]
+        return {"choices": [{"message": {"content": '{"passport": "HCX0001"}'}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(ai, "_post", fake)
+    assert ai.ask_result("NGUYEN VAN AN C1234567", json_output=True) == ({"passport": "C1234567"}, "groq")
+    assert calls == ["Gemini", "Groq"]
+    # Groq không đọc ảnh: lỗi Gemini được báo, không báo lỗi "unsupported"
+    calls.clear()
+    import pytest
+    with pytest.raises(ai.ClaudeError) as err:
+        ai.ask_result("đọc ảnh", images=[(b"x", "image/png")], json_output=True)
+    assert err.value.code == "rate_limited" and calls == ["Gemini"]
+    monkeypatch.delenv("GEMINI_API_KEY")
+    calls.clear()
+    assert ai.ask_result("x", json_output=True)[1] == "groq" and calls == ["Groq"]
+
+
 def test_ai_refusal_not_retried(monkeypatch):
     import pytest
     from app import claude_api as ai

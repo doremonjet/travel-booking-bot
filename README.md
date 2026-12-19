@@ -122,7 +122,7 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 - Danh sách tài khoản nhân viên PCV và đại lý.
 - Phase 2: khi có API hệ thống PCV, tạo đơn tự động thay cho bước nhân viên nhập tay.
 
-## AI chat: Google Gemini
+## AI chat: Google Gemini, Groq dự phòng
 
 Trên Render, mở Web Service → Environment, thêm các biến (không commit khoá bí mật vào GitHub):
 
@@ -131,12 +131,14 @@ Trên Render, mở Web Service → Environment, thêm các biến (không commit
 | GEMINI_API_KEY | Khoá lấy tại https://aistudio.google.com (Get API key), gói miễn phí không cần thẻ |
 | GEMINI_MODEL | gemini-3.8-flash (mặc định) |
 | GEMINI_FALLBACK_MODEL | gemini-3.5-flash-lite (mặc định; dùng khi model chính hết lượt miễn phí; để trống nếu không cần) |
+| GROQ_API_KEY | Tuỳ chọn, dự phòng khi Gemini lỗi / hết lượt / sai khoá. Lấy tại https://console.groq.com/keys (gói miễn phí) |
+| GROQ_MODEL | llama-3.3-70b-versatile (mặc định) |
 
 Bấm Save Changes để máy chủ khởi động lại. Có thể xoá các biến cũ OPENAI_API_KEY, OPENAI_MODEL, OPENAI_REASONING_EFFORT, ANTHROPIC_API_KEY, CLAUDE_MODEL: bản này không dùng nữa.
 
-Chat web gọi Gemini generateContent (JSON mode). Model chính lỗi kỹ thuật / hết lượt thì thử model dự phòng; không thử lại khi AI từ chối nội dung. POST /api/ai và /api/claude vẫn giữ tên cũ để tương thích; phản hồi có trường provider = gemini. OCR hộ chiếu FastMRZ/Tesseract vẫn chạy cục bộ, không qua AI.
+Chat web gọi Gemini generateContent (JSON mode). Thứ tự thử: Gemini chính → Gemini dự phòng → Groq (chat completions, JSON mode) khi lỗi kỹ thuật / hết lượt / sai khoá. Groq chỉ đọc chữ, không đọc ảnh/PDF; không thử lại khi AI từ chối nội dung. POST /api/ai và /api/claude vẫn giữ tên cũ để tương thích; phản hồi có trường provider (gemini / groq). OCR hộ chiếu FastMRZ/Tesseract vẫn chạy cục bộ, không qua AI.
 
-**Dữ liệu cá nhân:** gói miễn phí của Gemini API có thể được Google dùng để cải thiện sản phẩm (gói trả phí thì không). Trước khi gửi, máy chủ thay số hộ chiếu bằng mã tạm (HCX0001…) và đổi lại số thật khi nhận kết quả; họ tên, ngày sinh vẫn được gửi. Với dữ liệu khách thật, nên hỏi bộ phận pháp chế / bảo mật của PCV hoặc bật thanh toán cho dự án Google (khi đó toàn bộ lượt dùng tính là dịch vụ trả phí).
+**Dữ liệu cá nhân:** (áp dụng cho cả Gemini và Groq) gói miễn phí của Gemini API có thể được Google dùng để cải thiện sản phẩm (gói trả phí thì không). Trước khi gửi, máy chủ thay số hộ chiếu bằng mã tạm (HCX0001…) và đổi lại số thật khi nhận kết quả; họ tên, ngày sinh vẫn được gửi. Với dữ liệu khách thật, nên hỏi bộ phận pháp chế / bảo mật của PCV hoặc bật thanh toán cho dự án Google (khi đó toàn bộ lượt dùng tính là dịch vụ trả phí).
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
 
@@ -149,7 +151,7 @@ Khi bật "AI đọc tin trước" (mặc định khi máy chủ có GEMINI_API_
 - Ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho chính đại lý đó tới khi PCV duyệt (máy chủ ép `verified=false` cho đại lý).
 - Không ghi nhớ quy tắc về độ tuổi, điều kiện, quyền lợi, giảm/tăng phí; phí luôn tính theo biểu phí. Tên, số hộ chiếu trong ghi nhớ được che.
 - AI lỗi hoặc hết lượt: tự quay về quy tắc như trước, và báo đúng lý do (hết lượt miễn phí, khoá sai, sai model, quá tải, hết lượt trong giờ của web).
-- Gõ "kiểm tra AI" trong chat (API `/api/ai/status`): gửi 1 yêu cầu rất ngắn tới model chính và model dự phòng của Gemini, báo model nào dùng được, model nào hết lượt miễn phí / sai khoá / sai tên, và số lượt đã dùng trong giờ.
+- Gõ "kiểm tra AI" trong chat (API `/api/ai/status`): gửi 1 yêu cầu rất ngắn tới Gemini chính, Gemini dự phòng và Groq, báo model nào dùng được, model nào hết lượt miễn phí / sai khoá / sai tên, và số lượt đã dùng trong giờ.
 
 ## Đọc danh sách khách từ file Excel (rooming list)
 

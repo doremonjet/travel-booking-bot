@@ -1,4 +1,4 @@
-"""AI gateway: Google Gemini API (generateContent).
+"""AI gateway: Google Gemini API (generateContent) trước, Groq (OpenAI-compatible) dự phòng.
 Tên module và ClaudeError giữ lại để tương thích code cũ. OCR hộ chiếu dùng passport_ocr riêng (không qua AI).
 Khoá chỉ đọc từ môi trường máy chủ; không ghi nội dung tin nhắn hay lỗi chứa dữ liệu khách vào log.
 
@@ -15,6 +15,7 @@ import requests
 from . import config
 
 API_BASE = os.environ.get("GEMINI_API_URL", "https://generativelanguage.googleapis.com/v1beta")
+GROQ_API = os.environ.get("GROQ_API_URL", "https://api.groq.com/openai/v1/chat/completions")
 
 
 class ClaudeError(Exception):
@@ -27,8 +28,16 @@ def _key():
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+def _groq_key():
+    return os.environ.get("GROQ_API_KEY", "").strip()
+
+
+def groq_model():
+    return os.environ.get("GROQ_MODEL", "").strip() or config.GROQ_MODEL
+
+
 def models():
-    """Model chính + model dự phòng (khi model chính hết lượt miễn phí)."""
+    """Model Gemini chính + model dự phòng (khi model chính hết lượt miễn phí)."""
     main = os.environ.get("GEMINI_MODEL", "").strip() or config.GEMINI_MODEL
     backup = os.environ.get("GEMINI_FALLBACK_MODEL", "").strip() if "GEMINI_FALLBACK_MODEL" in os.environ else config.GEMINI_FALLBACK_MODEL
     return [m for m in dict.fromkeys([main, backup]) if m]
@@ -36,7 +45,15 @@ def models():
 
 def providers():
     """Các provider được cấu hình (không xác nhận key đã hợp lệ)."""
-    return ["gemini"] if _key() else []
+    return [name for name, key in (("gemini", _key()), ("groq", _groq_key())) if key]
+
+
+def chain():
+    """Thứ tự thử: (provider, model) — Gemini chính → Gemini dự phòng → Groq."""
+    out = [("gemini", m) for m in models()] if _key() else []
+    if _groq_key():
+        out.append(("groq", groq_model()))
+    return out
 
 
 # ---------------------------------------------------------------- che số hộ chiếu
@@ -142,15 +159,16 @@ def _http_error(r, provider):
     if not isinstance(err, dict):
         err = {}
     status = str(err.get("status") or "").upper()
+    kind = f"{err.get('code') or ''} {err.get('type') or ''}".lower()   # kiểu lỗi OpenAI-compatible (Groq)
     msg = str(err.get("message") or "").lower()
     reasons = " ".join(str(d.get("reason", "")) for d in err.get("details") or [] if isinstance(d, dict)).upper()
     st = r.status_code
-    if "API_KEY_INVALID" in reasons or "api key not valid" in msg or "api key expired" in msg or st == 401 or \
+    if "invalid_api_key" in kind or "API_KEY_INVALID" in reasons or "api key not valid" in msg or "api key expired" in msg or st == 401 or \
             (st == 403 and ("permission" in status.lower() or "api key" in msg)):
         return ClaudeError("auth", f"{provider}: khoá API sai, hết hạn hoặc chưa bật Gemini API cho dự án (HTTP {st}). Tạo khoá mới ở aistudio.google.com.")
-    if st == 404 or "not found" in msg and "model" in msg:
-        return ClaudeError("bad_model", f"{provider}: không có model đang cấu hình (HTTP {st}). Kiểm tra GEMINI_MODEL.")
-    if st == 429 or status == "RESOURCE_EXHAUSTED":
+    if st == 404 or "model_not_found" in kind or ("model" in msg and ("not found" in msg or "does not exist" in msg or "decommissioned" in msg)):
+        return ClaudeError("bad_model", f"{provider}: không có model đang cấu hình (HTTP {st}). Kiểm tra {'GROQ_MODEL' if provider == 'Groq' else 'GEMINI_MODEL'}.")
+    if st == 429 or status == "RESOURCE_EXHAUSTED" or "rate_limit" in kind:
         return ClaudeError("rate_limited", f"{provider}: hết lượt miễn phí trong phút/ngày của model này (HTTP 429). Chờ một lát hoặc sang ngày mai.")
     if "billing" in msg or "prepayment" in msg or "credits" in msg:
         return ClaudeError("quota", f"{provider}: tài khoản cần thanh toán / hết credit (HTTP {st}).")
@@ -161,7 +179,7 @@ def _http_error(r, provider):
     return ClaudeError("api_error", f"{provider}: API lỗi HTTP {st}{(' (' + status + ')') if status else ''}.")
 
 
-FAILOVER = ("network", "rate_limited", "api_error", "bad_response", "bad_json", "quota", "bad_model", "overloaded")
+FAILOVER = ("network", "rate_limited", "api_error", "bad_response", "bad_json", "quota", "bad_model", "overloaded", "auth", "unsupported")
 
 
 def _gemini(model, contents, max_tokens, timeout, json_output):
@@ -185,6 +203,26 @@ def _gemini(model, contents, max_tokens, timeout, json_output):
     return text
 
 
+def _groq(model, contents, max_tokens, timeout, json_output):
+    """Groq (API kiểu OpenAI). Chỉ nhận chữ: tin có ảnh/PDF thì bỏ qua Groq."""
+    msgs = []
+    for c in contents:
+        if any("inline_data" in p for p in c["parts"]):
+            raise ClaudeError("unsupported", "Groq: không đọc ảnh/PDF")
+        msgs.append({"role": "assistant" if c["role"] == "model" else "user", "content": "\n".join(p.get("text", "") for p in c["parts"])})
+    payload = {"model": model, "messages": msgs, "temperature": 0.1, "max_tokens": max(1024, max_tokens or config.AI_MAX_TOKENS)}
+    if json_output:
+        payload["response_format"] = {"type": "json_object"}
+    data = _post(GROQ_API, {"Authorization": "Bearer " + _groq_key(), "content-type": "application/json"}, payload, timeout, "Groq")
+    ch = (data.get("choices") or [{}])[0]
+    text = ((ch.get("message") or {}).get("content") or "")
+    if ch.get("finish_reason") == "content_filter":
+        raise ClaudeError("refused", "Groq từ chối xử lý nội dung này")
+    if not text.strip() or ch.get("finish_reason") == "length":
+        raise ClaudeError("bad_response", "Groq trả lời rỗng hoặc chưa hoàn tất")
+    return text
+
+
 def parse_json(text: str):
     t = re.sub(r"^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$", "", text.strip())
     try:
@@ -203,7 +241,7 @@ def parse_json(text: str):
 def ask_result(prompt=None, messages=None, images=None, pdfs=None, max_tokens=None, timeout=35, json_output=False):
     """Trả (kết quả, provider). Model chính lỗi kỹ thuật / hết lượt thì thử model dự phòng; không vượt từ chối."""
     if not providers():
-        raise ClaudeError("not_configured", "Máy chủ chưa đặt GEMINI_API_KEY")
+        raise ClaudeError("not_configured", "Máy chủ chưa đặt GEMINI_API_KEY hoặc GROQ_API_KEY")
     suffix = "\n\nChỉ trả về đúng một đối tượng JSON, không thêm chữ nào khác." if json_output else ""
     if messages is None:
         content = [_image_block(b, t) for b, t in (images or [])] + [_pdf_block(b) for b in (pdfs or [])]
@@ -216,34 +254,34 @@ def ask_result(prompt=None, messages=None, images=None, pdfs=None, max_tokens=No
     if mask.fwd:
         contents[-1]["parts"].append({"text": MASK_NOTE})
     errors = []
-    for model in models():
+    for provider, model in chain():
         try:
-            text = _gemini(model, contents, max_tokens, timeout, json_output)
+            call = _gemini if provider == "gemini" else _groq
+            text = call(model, contents, max_tokens, timeout, json_output)
             result = parse_json(text) if json_output else text
             if json_output and not isinstance(result, dict):
                 raise ClaudeError("bad_json", "AI không trả về đối tượng JSON")
-            return mask.restore(result), "gemini"
+            return mask.restore(result), provider
         except ClaudeError as exc:
             if exc.code not in FAILOVER:
                 raise
             errors.append((model, exc))
-    if len(errors) == 1:
-        raise errors[0][1]
-    raise ClaudeError(errors[0][1].code, " | ".join(f"{m}: {e}" for m, e in errors))
+    real = [e for e in errors if e[1].code != "unsupported"] or errors
+    if len(real) == 1:
+        raise real[0][1]
+    raise ClaudeError(real[0][1].code, " | ".join(f"{m}: {e}" for m, e in real))
 
 
 def check_providers(timeout=20):
-    """Gửi 1 yêu cầu rất ngắn tới từng model Gemini để xem còn dùng được không (tốn rất ít lượt)."""
+    """Gửi 1 yêu cầu rất ngắn tới từng model (Gemini chính, dự phòng, Groq) để xem còn dùng được không."""
     out = []
-    if not providers():
-        return out
     contents = [{"role": "user", "parts": [{"text": "Trả lời đúng một chữ: ok"}]}]
-    for model in models():
+    for provider, model in chain():
         try:
-            _gemini(model, contents, 32, timeout, False)
-            out.append({"provider": "gemini", "model": model, "ok": True, "code": None, "message": "Dùng được"})
+            (_gemini if provider == "gemini" else _groq)(model, contents, 32, timeout, False)
+            out.append({"provider": provider, "model": model, "ok": True, "code": None, "message": "Dùng được"})
         except ClaudeError as exc:
-            out.append({"provider": "gemini", "model": model, "ok": False, "code": exc.code, "message": str(exc)})
+            out.append({"provider": provider, "model": model, "ok": False, "code": exc.code, "message": str(exc)})
     return out
 
 
