@@ -296,6 +296,17 @@ const SURNAMES=new Set(('nguyen tran le pham hoang huynh phan vu vo dang bui do 
 const NAME_STOP=new Set(('di ve den toi ngay thang nguoi khach goi mua bh bhdl bao hiem du lich cho va voi cung chi anh em oi nhe '+
   'sinh sn dob ns hc exp het han passport so chieu mr mrs ms miss mstr con vo chong me nha tre be khoang tam duoi tren phi ty trieu tong ngay plan muc loai').split(' '));
 const TITLES=new Set(['mr','mrs','ms','miss','mstr']);
+const passportText=v=>String(v??'').trim().toUpperCase()||null;
+const passportTypical=v=>/^[\p{L}\p{N} ./'\-]+$/u.test(String(v||''));
+const passportToken=v=>/^(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{1,63}$/i.test(v)&&!/^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}$/.test(v)&&!/^\d{1,2}[A-Z]{3}\d{2,4}$/i.test(v);
+function passportCandidates(text){
+  const out=[];
+  for(const m of text.matchAll(/\b(?:passport(?:\s*(?:no\.?|number))?|so\s+ho\s+chieu|ho\s+chieu|so\s+hc|hc|pp)\b[ \t]*([:#=]?)[ \t]*([a-z0-9][a-z0-9./-]{0,63}(?:[ \t]+\d+)*)(?![a-z0-9./-])/gi)){
+    const v=passportText(m[2]);if(v&&(m[1]||passportToken(v))){const s=m.index+m[0].lastIndexOf(m[2]);out.push({k:'pp',v,s,e:s+m[2].length})}}
+  for(const m of text.matchAll(/(?<![a-z0-9./-])(?=[a-z0-9.-]*[a-z])(?=[a-z0-9.-]*\d)([a-z0-9][a-z0-9.-]{3,63})(?![a-z0-9./-])/gi)){
+    if(!passportToken(m[1])||(m[1].match(/\d/g)||[]).length<3||m[1].length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$/i.test(m[1])||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(m[1]),s:m.index,e:m.index+m[0].length})}
+  return out;
+}
 function classifyDate(tok,before,today){
   if(/(?:dob|ngay sinh|\bns|\bsinh|\bsn)\W*$/.test(before))return['dob',anyDate(tok,today,'dob')];
   if(/(?:\bexp|het han|\bhan)\W*$/.test(before))return['exp',anyDate(tok,today,'exp')];
@@ -309,7 +320,7 @@ function findFreePeople(n,today){
   const ents=[];
   for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/.\-a-z])/g)){
     const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today);if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
-  for(const m of n.matchAll(/\b([a-z]\d{7,9})\b/g))ents.push({k:'pp',v:m[1].toUpperCase(),s:m.index,e:m.index+m[0].length});
+  for(const p of passportCandidates(n))if(!ents.some(e=>p.s<e.e&&p.e>e.s))ents.push(p);
   ents.sort((a,b)=>a.s-b.s);
   const words=[...n.matchAll(/(?<![a-z0-9])[a-z]+(?![a-z0-9])/g)].map(m=>({w:m[0],s:m.index,e:m.index+m[0].length}));
   const names=[];
@@ -344,7 +355,7 @@ function extractPeople(text,today){
     const k=d=>d?+d:null;if(p.name&&!people.some(x=>x.name==p.name&&k(x.dob)===k(p.dob)))people.push(p)};
   for(const line of text.split(/\r?\n/)){
     const s=line.trim();let m;
-    if(m=/^([PFI])\/([A-Z]{3})\/([A-Z0-9]{5,12})\/([A-Z]{3})\/(\d{2}[A-Z]{3}\d{2})\/([MF])\/(\d{2}[A-Z]{3}\d{2})\/([^\/]+)\/([^\/]+?)$/i.exec(s)){
+    if(m=/^([PFI])\/([A-Z]{3})\/([A-Z0-9.\-]{1,64})\/([A-Z]{3})\/(\d{2}[A-Z]{3}\d{2})\/([MF])\/(\d{2}[A-Z]{3}\d{2})\/([^\/]+)\/([^\/]+?)$/i.exec(s)){
       add({name:m[8]+' '+m[9],passport:m[3].toUpperCase(),nationality:m[4].toUpperCase(),dob:ddmmm(m[5],today),sex:m[6].toUpperCase(),expiry:ddmmm(m[7],today,'exp')});continue}
     if(/(?:^|\s)\d+\.\d+[A-Z]+\//.test(s)){
       for(const ch of s.split(/\s+(?=\d+\.\d+[A-Z])/)){
@@ -355,16 +366,17 @@ function extractPeople(text,today){
       add({name:m[1]+' '+m[2],title:m[3],sex:TITLE_SEX[m[3].toLowerCase()]});if(/\bWCHR\b/.test(s)&&people.length)people.at(-1).wheelchair=true;continue}
     // Dòng chỉ có tên kiểu vé máy bay: SMITH/ANNA MARIE hoặc LE/VAN MOT MR
     const u=sa(s).toUpperCase();
-    if((m=/^([A-Z][A-Z'\-]+)\s*\/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|[A-Z]\d{7,9}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$/.exec(u))&&s==s.toUpperCase()&&!(m[1].length==3&&m[2].trim().length==3)){
-      const t=(m[3]||'').toLowerCase(),dt=m[4].match(/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/g)||[],pp=/\b([A-Z]\d{7,9})\b/.exec(m[4]);
-      add({name:m[1]+' '+m[2],title:m[3]||undefined,sex:TITLE_SEX[t]||null,dob:dt[0]?anyDate(dt[0],today):null,expiry:dt[1]?anyDate(dt[1],today,'exp'):null,passport:pp?pp[1]:null});continue}
+    if((m=/^([A-Z][A-Z'\-]+)\s*\/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|(?=[A-Z0-9.\-]*\d)[A-Z0-9][A-Z0-9.\-]{1,63}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$/.exec(u))&&s==s.toUpperCase()&&!(m[1].length==3&&m[2].trim().length==3)){
+      const t=(m[3]||'').toLowerCase(),dt=m[4].match(/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/g)||[],pp=m[4].trim().split(/[\s,;:]+/).find(passportToken);
+      add({name:m[1]+' '+m[2],title:m[3]||undefined,sex:TITLE_SEX[t]||null,dob:dt[0]?anyDate(dt[0],today):null,expiry:dt[1]?anyDate(dt[1],today,'exp'):null,passport:pp||null});continue}
     // HỌ TÊN + danh xưng + ngày sinh / hộ chiếu (thứ tự bất kỳ): "SANTOS MARIA LUZ  MS  14/02/1970  P1234567A"
     if((m=/^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9\/.\-]+){1,4})\s*$/.exec(u))&&s==s.toUpperCase()){
-      const tk=m[3].trim().split(/\s+/),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&/^(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}$/.test(x));
+      const tk=m[3].trim().split(/\s+/),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&passportToken(x));
       if(ds.length||pp.length){add({name:m[1],title:m[2],sex:TITLE_SEX[m[2].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
     rest.push(line);
   }
-  const restText=normalizeSeps(rest.join('\n')),fr=findFreePeople(sa(restText),today);
+  const restText=normalizeSeps(rest.join('\n')),fr=findFreePeople(sa(rest.join('\n')),today);
+  fr.cleaned=normalizeSeps(fr.cleaned);
   for(const p of fr.people)add(p);
   return{people,rest:restText,cleaned:fr.cleaned};
 }
@@ -424,7 +436,7 @@ function finalize(o,today){
     if(P.some(p=>p.relation)||o.famKw){const big=P.filter(p=>p.relation=='con'&&(p.age||0)>=18);o.family=kids>0&&!big.length;
       for(const p of big)W.push(`${p.name} (${p.age} tuổi) là con nhưng từ 18 tuổi trở lên: hợp đồng gia đình chỉ nhận con dưới 18, nên mua cá nhân`)}
     for(const p of P)if(p.expiry&&o.ret&&p.expiry<o.ret)W.push(`Hộ chiếu ${p.name} hết hạn ${fd(p.expiry)}, trước ngày về`);
-    for(const p of P)if(p.passport&&!/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(p.passport))W.push(`Số hộ chiếu ${p.passport} có vẻ sai định dạng (thường 1 chữ cái + 7–8 số)`);
+    for(const p of P)if(p.passport&&!passportTypical(p.passport))W.push('Số hộ chiếu có ký tự khác thường; đối chiếu bản gốc.');
     const noPP=P.filter(p=>!p.passport).map(p=>p.name);
     if(noPP.length&&noPP.length<P.length+1&&P.some(p=>p.passport))W.push('Thiếu số hộ chiếu: '+noPP.join(', '));
   }
@@ -549,7 +561,7 @@ const blank=()=>({hist:[],ages:[],to:[],transit:[],reg:null,dep:null,ret:null,da
 // Gộp các dòng xếp dọc (tên / ngày sinh / hộ chiếu mỗi thứ 1 dòng) thành 1 dòng
 function joinVertical(text){
   const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];
-  const isTok=s=>/^(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|[A-Za-z]\d{7,9})$/.test(s);
+  const isTok=s=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(s)||passportToken(s);
   for(let i=0;i<L.length;i++){
     if(/^[\p{L} ]{4,}$/u.test(L[i])&&isTok(L[i+1]||'')){let s=L[i];while(isTok(L[i+1]||''))s+=' '+L[++i];out.push(s)}else out.push(L[i])}
   return out.join('\n');
@@ -568,7 +580,8 @@ function mergeInto(b,o,text){
     if(q){for(const k in p)if(p[k]!=null&&q[k]==null)q[k]=p[k]}else b.people.push(p)}
   // số hộ chiếu / ngày sinh gửi lẻ -> điền cho người còn thiếu, theo thứ tự
   const known=new Set(b.people.map(p=>p.passport));
-  const loosePP=[...text.matchAll(/\b([A-Za-z]\d{7,9})\b/g)].map(x=>x[1].toUpperCase()).filter(x=>!known.has(x));
+  const onlyCodes=text.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const loosePP=[...new Set([...passportCandidates(sa(text)).map(x=>x.v),...(onlyCodes.every(x=>x.length>=4&&passportToken(x))?onlyCodes.map(passportText):[])])].filter(x=>!known.has(x));
   for(const pp of loosePP){const q=b.people.find(p=>!p.passport);if(q){q.passport=pp;known.add(pp)}}
   const ag=agesFrom(text);if(ag.length){b.ages=ag;if(!b.statedPax)b.statedPax=ag.length}
   contacts(b,text);
@@ -675,8 +688,6 @@ async function respond(){
     let extra='';
     if(b.budget&&!planOf(b)&&tripOK){const sg=suggestions(b);extra='\n\n'+sg.text;btns.unshift(...sg.btns)}
     btns.push(teach);
-    const shortPP=[...new Set(S.msgs.join(' ').match(/\b[A-Za-z]\d{5,6}\b/g)||[])];
-    if(shortPP.length&&miss.some(x=>x.k=='pp'))extra+=`\n\nSố hộ chiếu ${shortPP.join(', ')} chưa đúng định dạng (1 chữ cái + 7–8 số), anh/chị kiểm tra lại.`;
     return bot(`${head}${summary(b)?'Đã đọc:\n'+esc(summary(b))+'\n\n':''}Còn thiếu:\n• ${miss.map(x=>esc(x.t)).join('\n• ')}${extra}${esc(warn)}${dif}${quote?'\n\nTin báo giá gửi khách:':''}`,{client:quote,btns});
   }
   const hold=b.warnings.length||(b.diff&&b.diff.length);
@@ -697,7 +708,7 @@ function applyAliases(){
 }
 // Che số hộ chiếu trước khi lưu (giữ đúng định dạng để bot vẫn đọc được)
 function mask(t){let k=0;const map={};const f=x=>map[x]||(map[x]=x[0]+String(++k).padStart(7,'0'));
-  return t.replace(/(^[PFI]\/[A-Z]{3}\/)([A-Z0-9]{5,12})(?=\/)|\b([A-Za-z]\d{5,9})\b/gim,(m,a,p,q)=>a?a+f(p.toUpperCase()):f(q.toUpperCase()))}
+  return t.replace(/(^[PFI]\/[A-Z]{3}\/)([A-Z0-9.\-]{1,64})(?=\/)|\b([A-Za-z]\d{5,9})\b/gim,(m,a,p,q)=>a?a+f(p.toUpperCase()):f(q.toUpperCase()))}
 function saveLocal(){try{localStorage.setItem('bhdl-hoc',JSON.stringify({aliases:L.aliases,lessons:L.lessons}))}catch(e){}}
 async function saveAlias(word,country,reg,source='staff'){
   const id=word.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'tu';const doc={word,country,reg,source,at:Date.now()};
@@ -712,6 +723,8 @@ function hashStr(s){let h=5381;for(const c of s)h=(Math.imul(h,33)+c.codePointAt
 // Che tên khách + số hộ chiếu trước khi lưu (giữ đúng định dạng để bot vẫn tập đọc được)
 const KEEP=new Set([...STOP,'ba','me','con','vo','chong','anh','chi','em','ong','ve','mai','nam','tu','toi','den','bay','sang','qua','het','tuan','dem','mr','ms','mrs','miss','mstr','goi','plan','muc','dob','exp','ns','hc']);
 function maskAll(t,people){
+  // Che cả các số hộ chiếu quốc tế đã nhận diện trước khi lưu bài học.
+  let pi=0;for(const p of people||[]){const code=passportText(p.passport);if(!code)continue;const quoted=code.replace(/[.*+?^\u0024{}()|[\]\\]/g,'\\$&');t=t.replace(new RegExp('(?<![\\p{L}\\p{N}])'+quoted+'(?![\\p{L}\\p{N}])','giu'),'X'+String(++pi).padStart(7,'0'))}
   const words=new Set();for(const p of people||[])for(const w of (p.name||'').split(' '))if(w.length>=2)words.add(w);
   const pool='AN BINH CHAU DUNG GIANG HANH KHANH LINH MINH NGOC PHUONG QUANG SON THAO UYEN VY'.split(' ');let k=0;const map={};
   t=t.replace(/\p{L}+/gu,w=>{const u=sa(w).toUpperCase(),l=u.toLowerCase();
@@ -810,9 +823,9 @@ function combine(a,r){
   let dep=fromIso(a.depart);if(!okTrip(dep))dep=null;
   let ret=fromIso(a.return);if(!(ret&&dep&&ret>=dep&&dayDiff(ret,dep)<=400))ret=null;
   const people=(Array.isArray(a.people)?a.people:[]).slice(0,40).map(p=>{
-    const dob=fromIso(p&&p.dob),exp=fromIso(p&&p.passport_expiry),pp=String(p&&p.passport||'').toUpperCase().replace(/\s/g,'');
+    const dob=fromIso(p&&p.dob),exp=fromIso(p&&p.passport_expiry),pp=passportText(p&&p.passport);
     return{name:sa(String(p&&p.name||'')).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
-      dob:dob&&dob<=today&&dob.getFullYear()>=1900?dob:null,passport:/^[A-Z0-9]{5,12}$/.test(pp)?pp:null,expiry:exp,
+      dob:dob&&dob<=today&&dob.getFullYear()>=1900?dob:null,passport:pp,expiry:exp,
       sex:['M','F'].includes(p&&p.sex)?p.sex:null,relation:p&&p.relation?sa(String(p.relation)).slice(0,12):null}}).filter(p=>p.name);
   // bổ sung số hộ chiếu quy tắc đọc được mà AI bỏ sót (cùng tên)
   for(const p of people)if(!p.passport){const q=r.people.find(x=>x.name==p.name&&x.passport);if(q)p.passport=q.passport}
@@ -1133,7 +1146,7 @@ async function readPassport(blob){
 }
 function personFromPassport(a){
   const notes=[],un=Array.isArray(a.unclear)?a.unclear.filter(x=>typeof x=='string').slice(0,6):[];
-  let pp=String(a.passport_no||'').toUpperCase().replace(/[^A-Z0-9]/g,'')||null,dob=fromIso(a.dob),exp=fromIso(a.expiry),sex=a.sex=='M'||a.sex=='F'?a.sex:null;
+  let pp=passportText(a.passport_no),dob=fromIso(a.dob),exp=fromIso(a.expiry),sex=a.sex=='M'||a.sex=='F'?a.sex:null;
   let name=sa(a.surname||a.given_names?`${a.surname||''} ${a.given_names||''}`:(a.full_name||'')).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();
   const m=a.mrz2?parseMRZ(a.mrz1,a.mrz2):null;
   if(m&&m.valid){
@@ -1147,7 +1160,7 @@ function personFromPassport(a){
   if(a.checksum_valid)notes.push('MRZ đã qua kiểm tra checksum ✓ — đối chiếu lại họ tên/ngày sinh với hộ chiếu.');
   else notes.push((a.source=='pdf_text'?'PDF text':'Tesseract OCR')+' · chưa xác minh MRZ, phải đối chiếu với bản gốc.');
   if(un.length)notes.push('OCR chưa chắc: '+un.join(', '));
-  if(pp&&!/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(pp))notes.push('Số hộ chiếu có dạng lạ: '+pp);
+  if(pp&&!passportTypical(pp))notes.push('Số hộ chiếu có ký tự khác thường — đối chiếu bản gốc.');
   return{p:{name:name||null,dob,passport:pp,expiry:exp,sex,relation:null,src:'ảnh'},notes,vi:(a.surname||a.given_names?[a.surname,a.given_names].filter(Boolean).join(' '):a.full_name)||''};
 }
 // PDF và ảnh đọc bằng FastMRZ, PDF text hoặc Tesseract OCR.
@@ -1272,7 +1285,7 @@ function validate(b){
   if(left>0)add('Bắt buộc','err',`Thông tin ${left} người còn lại`+(b.ages&&b.ages.length?' (đã có tuổi, vẫn cần ngày sinh)':''));
   for(const p of b.people){const m=[!p.dob&&'ngày sinh',!p.passport&&'hộ chiếu'].filter(Boolean);add('Bắt buộc',m.length?'err':'ok',m.length?`${p.name}: thiếu ${m.join(', ')}`:`${p.name}: đủ thông tin`)}
   for(const p of b.people){
-    if(p.passport)add('Định dạng',/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(p.passport)?'ok':'err',`Hộ chiếu ${p.passport}`);
+    if(p.passport)add('Định dạng',passportTypical(p.passport)?'ok':'warn',`Hộ chiếu ${p.passport}`);
     if(p.dob)add('Định dạng',p.dob<=today?'ok':'err',`Ngày sinh ${p.name} ${fd(p.dob)}`);
   }
   if(b.c.em)add('Định dạng',/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(b.c.em)?'ok':'err','Email '+b.c.em);
