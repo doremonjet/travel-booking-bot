@@ -1,11 +1,13 @@
 {
  "version": 1,
- "saved_at": 1797700569,
+ "saved_at": 1797700661,
  "lessons": [
   {
-   "id": "m104rs7z",
+   "id": "m888c29",
    "data": {
-    "msg": "Sai rồi. Phân tích lại tinh nhắnChào PCV,\n\nTôi cần đăng ký bảo hiểm du lịch cho khách hàng với thông tin như sau:\n\n- Người mua bảo hiểm: AN BINH CHAU\n- Ngày sinh: 15/03/1988\n- Số CCCD: 079088001234\n- Số điện thoại: 0901234567\n- Email: CHAU@example.com\n- Quốc gia đến: Singapore\n- Ngày khởi hành: 25/12/2026\n- Ngày trở về: 30/12/2026\n- Số lượng người được bảo hiểm: 3 người\n+ AN BINH CHAU – 38 tuổi\n+ DUNG GIANG HANH – 35 tuổi\n+ AN CHAU Anh – 8 tuổi\n- Chương trình bảo hiểm: Standard\n- Loại chuyến đi: Du lịch gia đình\n\nNhờ PCV kiểm tra điều kiện tham gia, tính phí bảo hiểm và hỗ trợ tạo booking cho khách hàng.\n\nCảm ơn!",
+    "source": "staff",
+    "verified": true,
+    "msg": "Chào PCV,\n\nTôi cần đăng ký bảo hiểm du lịch cho khách hàng với thông tin như sau:\n\n- Người mua bảo hiểm: AN BINH CHAU\n- Ngày sinh: 15/03/1988\n- Số CCCD: 079088001234\n- Số điện thoại: 0901234567\n- Email: CHAU@example.com\n- Quốc gia đến: Singapore\n- Ngày khởi hành: 25/12/2026\n- Ngày trở về: 30/12/2026\n- Số lượng người được bảo hiểm: 3 người\n  + AN BINH CHAU – 38 tuổi\n  + Trần Thị Lan – 35 tuổi\n  + AN CHAU Anh – 8 tuổi\n- Chương trình bảo hiểm: Standard\n- Loại chuyến đi: Du lịch gia đình\n\nNhờ PCV kiểm tra điều kiện tham gia, tính phí bảo hiểm và hỗ trợ tạo booking cho khách hàng.\n\nCảm ơn!\nSai rồi. Trường hợp này nhớ học rồi mà",
     "expect": {
      "to": [
       "Singapore"
@@ -14,12 +16,10 @@
      "dep": "2026-12-25",
      "ret": "2026-12-30",
      "pax": 3,
-     "planCode": "CƠ BẢN"
+     "planCode": null
     },
     "today": "2026-12-20",
-    "at": 1797700514105,
-    "source": "claude",
-    "verified": false
+    "at": 1797700601209
    }
   },
   {
