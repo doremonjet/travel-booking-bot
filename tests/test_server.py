@@ -128,3 +128,89 @@ def test_ai_refusal_not_retried(monkeypatch):
     with pytest.raises(ai.ClaudeError) as err:
         ai.ask("test")
     assert err.value.code == "refused"
+
+
+def _make_zip(entries):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for name, value in entries:
+            z.writestr(name, value)
+    return buf.getvalue()
+
+
+def test_zip_expand_folders_and_nested_archive(server):
+    import base64
+    nested = _make_zip([("Other/Passport.JPG", b"nested-image"), ("notes.txt", b"hello")])
+    archive = _make_zip([("Family A/", b""), ("Family A/Subfolder/Passport.pdf", b"%PDF-example"),
+                         ("Family B/photo.png", b"png-example"), ("Family B/more.ZIP", nested),
+                         ("__MACOSX/._passport.pdf", b"ignore"), ("../bad.pdf", b"unsafe"), ("Family B/unknown.exe", b"unsupported")])
+    url = server + "/api/zip/expand"
+    headers = {"content-type": "application/zip"}
+    assert requests.post(url, data=archive, headers=headers).status_code == 401
+    s = login(server, "daily1", "daily-pass")
+    r = s.post(url, data=archive, headers=headers)
+    assert r.ok and r.headers["Cache-Control"] == "no-store", r.text
+    data = r.json()
+    files = {f["name"]: (f["type"], base64.b64decode(f["data"])) for f in data["files"]}
+    assert files == {"Family A/Subfolder/Passport.pdf": ("application/pdf", b"%PDF-example"),
+                     "Family B/photo.png": ("image/png", b"png-example"),
+                     "Family B/more.ZIP/Other/Passport.JPG": ("image/jpeg", b"nested-image"),
+                     "Family B/more.ZIP/notes.txt": ("text/plain", b"hello")}
+    assert {x["path"] for x in data["skipped"]} == {"../bad.pdf", "Family B/unknown.exe"}
+    assert s.post(url, data=b"not a zip", headers=headers).status_code == 400
+    assert s.post(url, data=archive, headers={"content-type": "text/plain"}).status_code == 415
+
+
+def test_zip_entries_and_size_limits(monkeypatch):
+    from app import server
+    monkeypatch.setattr(server, "_ZIP_FILE_LIMIT", 2)
+    monkeypatch.setattr(server.passport_ocr, "MAX_IMAGE_BYTES", 5)
+    archive = _make_zip([("big.png", b"x" * 10), ("one.png", b"xx"), ("two.png", b"yy"), ("three.png", b"zz")])
+    obj = server.expand_zip(archive)
+    assert [x["name"] for x in obj["files"]] == ["one.png", "two.png"]
+    assert {x["path"] for x in obj["skipped"]} == {"big.png", "three.png"}
+
+
+def test_zip_to_passport_ocr(server):
+    import base64
+    import pymupdf
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=750, height=450)
+        for i, line in enumerate(["PASSPORT", "Passport No. C7654321", "Full name NGUYEN VAN TEST", "Date of birth 02 JAN 1985", "Date of expiry 01 JAN 2031"]):
+            page.insert_text((30, 45 + 65*i), line, fontname="hebo", fontsize=23)
+        pdf = doc.tobytes()
+    archive = _make_zip([("Tour/Group 1/Passport.pdf", pdf)])
+    s = login(server, "daily1", "daily-pass")
+    r = s.post(server + "/api/zip/expand", data=archive, headers={"content-type": "application/zip"})
+    assert r.ok, r.text
+    f = r.json()["files"][0]
+    assert f["name"] == "Tour/Group 1/Passport.pdf"
+    ocr = s.post(server + "/api/ocr/passport", data=base64.b64decode(f["data"]), headers={"content-type": f["type"]})
+    assert ocr.ok and ocr.json()["results"][0]["passport"]["passport_no"] == "C7654321"
+
+
+def test_browser_zip_glue():
+    import pathlib
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("node"):
+        pytest.skip("Node.js not installed")
+    html = (pathlib.Path(__file__).parents[1] / "web" / "app.html").read_text(encoding="utf-8")
+    start = html.index("// ZIP được giải nén trên Render")
+    end = html.index("async function handleImages(files)", start)
+    js = html[start:end] + """
+const assert = require('node:assert/strict');
+const {File} = require('node:buffer');
+globalThis.fetch = async (url, opts) => {
+  assert.equal(url, '/api/zip/expand');
+  assert.equal(opts.method, 'POST');
+  assert.equal(opts.headers['Content-Type'], 'application/zip');
+  return {ok:true, status:200, json:async()=>({files:[{name:'Tour/Group A/a.pdf',type:'application/pdf',data:'JVBERg=='},{name:'Tour/Group B/a.JPG',type:'image/jpeg',data:'YWJj'}],skipped:[{path:'bad.exe',reason:'unsupported'}]})};
+};
+(async()=>{const out=await unzipFile(new File(['zip'],'tour.zip'));assert.equal(out.files.length,2);assert.equal(out.files[0].name,'Tour/Group A/a.pdf');assert.equal(await out.files[0].text(),'%PDF');assert.equal(out.files[1].type,'image/jpeg');assert.equal(out.skip[0],'bad.exe: unsupported');})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+    proc = subprocess.run(["node", "-"], input=js, text=True, capture_output=True, timeout=20)
+    assert proc.returncode == 0, proc.stderr
