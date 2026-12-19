@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797700661,
+ "saved_at": 1797700742,
  "lessons": [
+  {
+   "id": "mwfzltw",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Chào PCV,\n\nTôi muốn đăng ký bảo hiểm du lịch cho đoàn khách đi Thái Lan:\n\n1. Nguyễn Văn Hùng – 35 tuổi\n2. Trần Thị Mai – 33 tuổi\n3. Nguyễn Minh Khang – 10 tuổi\n4. Lê Văn Nam – 40 tuổi\n5. Phạm Thị Hoa – 38 tuổi\n\nThông tin chuyến đi:\n\n- Khởi hành: 28/12/2026\n- Trở về: 02/01/2027\n- Điểm đến: Thailand\n- Chương trình: Cao cấp\n\nNgười liên hệ: Nguyễn Văn Hùng\nSĐT: 0908888999\nEmail: hung@example.com\n\nVui lòng kiểm tra phí và tạo booking giúp tôi.",
+    "expect": {
+     "to": [
+      "Thái Lan"
+     ],
+     "reg": "SEA",
+     "dep": "2026-12-28",
+     "ret": "2027-01-02",
+     "pax": 5,
+     "planCode": "A",
+     "people": null
+    },
+    "today": "2026-12-20",
+    "at": 1797700683186
+   }
+  },
   {
    "id": "m888c29",
    "data": {
@@ -366,6 +387,31 @@
     "verified": true,
     "source": "chat",
     "at": 1797700227021
+   }
+  },
+  {
+   "id": "memo-mxuokjrq",
+   "data": {
+    "kind": "memo",
+    "text": "Cụm từ 'cao cấp' được hiểu là gói bảo hiểm A",
+    "example": "Sai rồi đã chọn gói cao cấp",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797700682006
+   }
+  },
+  {
+   "id": "plan-cao-cap",
+   "data": {
+    "kind": "planword",
+    "word": "cao cap",
+    "plan_code": "A",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797700682233,
+    "example": "Sai rồi đã chọn gói cao cấp"
    }
   }
  ]
