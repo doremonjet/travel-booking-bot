@@ -1738,7 +1738,7 @@ function detailHTML(r){
   const t=r.trip||{},row=(k,v)=>`<div><dt>${k}</dt><dd>${v||'<em class="no">chưa có</em>'}</dd></div>`;
   const acts=((FLOW[r.type]||{})[r.status]||[]);
   const form=A.act?`<form class="aform" id="aform"><b>${ACT[A.act]}</b>
-    ${A.act=='confirm'?`<label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" required value="${r.premium_final||r.premium_est||''}"></label><label>Link thanh toán<input id="a_link" type="url" required pattern="https://.*" value="${esc(payLinkFor(r))}"></label>`:''}
+    ${A.act=='confirm'?`<label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" required value="${r.premium_final||r.premium_est||''}"></label><label>Link thanh toán${payIsFake()?' (giả định, tự tạo)':''}<input id="a_link" type="url" required pattern="https://.*" value="${esc(payLinkFor(r))}"></label>`:''}
     ${A.act=='done'?`<label>Số giấy chứng nhận (tự cấp)<input id="a_cert" required value="${esc(nextCert())}"></label><label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" value="${r.premium_final||r.premium_est||''}"></label>`:''}
     ${['need','cancel','confirmCancel','rejectCancel','resolve'].includes(A.act)?`<label>${A.act=='need'?'Cần bổ sung gì':'Ghi chú'}<textarea id="a_note" rows="2" ${A.act=='need'?'required':''}></textarea></label>`:''}
     <div class="acts"><button class="pri">Xác nhận</button><button type="button" id="a_x">Thôi</button></div></form>`:'';
@@ -1758,7 +1758,11 @@ function detailHTML(r){
   </div>`;
 }
 // Link thanh toán GIẢ ĐỊNH (example.com là tên miền dành cho ví dụ) — bản thật thay bằng cổng thanh toán của PCV.
-const payLinkFor=r=>{const t=(window.__TB_USER||{}).payLink||'';return t?t.replace('{id}',encodeURIComponent(r.id)).replace('{amount}',String(r.premium_final||r.premium_est||0)):''};
+// Link thanh toán: dùng mẫu PAY_LINK_TEMPLATE nếu có; chưa có thì tự tạo link GIẢ ĐỊNH (example.com = tên miền dành cho ví dụ, bấm vào không thanh toán thật).
+const FAKE_PAY='https://pay.example.com/travel-flex/{id}?so-tien={amount}';
+const payTemplate=()=>(window.__TB_USER||{}).payLink||FAKE_PAY;
+const payIsFake=()=>!(window.__TB_USER||{}).payLink;
+const payLinkFor=r=>payTemplate().replace('{id}',encodeURIComponent(r.id)).replace('{amount}',String(r.premium_final||r.premium_est||0));
 // Số giấy chứng nhận tự chạy: TF + năm + số thứ tự 6 chữ số, nối tiếp số lớn nhất đã cấp.
 function nextCert(){
   const yy=String(todayD().getFullYear()).slice(2),re=new RegExp('^TF'+yy+'-(\\d{6})$');
