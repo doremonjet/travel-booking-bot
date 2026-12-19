@@ -2,14 +2,14 @@
 
 Nhân viên/đại lý chuyển tiếp tin booking (chữ, ảnh hoặc PDF hộ chiếu, file ZIP) vào **trang chat** hoặc **bot Zalo**. Bot đọc tin, tính phí theo biểu phí **Travel Flex** (brochure PCV 09/2025), hỏi một lần những gì còn thiếu, rồi tạo **Booking Request** vào hàng chờ. Nhân viên PCV xử lý trên **màn hình quản trị**: nhận xử lý → xác nhận và gửi link thanh toán → cấp số giấy chứng nhận (GCN). Mỗi lần đổi trạng thái, bot báo lại cho người gửi.
 
-Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0**, không gửi ảnh/PDF đến Claude và không cần khoá API. AI là tuỳ chọn cho đọc tin nhắn tự do: OpenAI trước, Claude dự phòng; nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
+Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0, PDF text và Tesseract**, không gửi ảnh/PDF đến AI cloud và không cần khoá API. AI là tuỳ chọn cho đọc tin nhắn tự do: OpenAI trước, Claude dự phòng; nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
 
 ## Thành phần
 
 | Thư mục | Nội dung |
 |---|---|
 | `app/server.py` | Máy chủ web (Starlette): đăng nhập, phân quyền, API dữ liệu, cầu nối AI, API OCR, webhook Zalo |
-| `app/passport_ocr.py` | FastMRZ TD3, kiểm tra MRZ, ảnh và PDF từng trang |
+| `app/passport_ocr.py` | FastMRZ TD3, PDF text, Tesseract VIZ, ảnh và PDF từng trang |
 | `web/app.html`, `web/bridge.js` | Trang chat + bảng báo giá + hàng chờ PCV. `bridge.js` nối trang với máy chủ |
 | `app/nhan_dien.py` | Bộ nhận diện tin nhắn (quy tắc + OpenAI/Claude khi cần) |
 | `app/pricing.py` | Gói và biểu phí Travel Flex |
@@ -78,9 +78,9 @@ uvicorn app.server:app --host 0.0.0.0 --port 8000
 
 ## OCR hộ chiếu và API nội bộ
 
-- Sử dụng FastMRZ 3.1.0 (CPU, không API key). Không cần đặt thêm biến môi trường OCR. Giữ nguyên `USERS` và `SECRET_KEY` của Render. Dùng dữ liệu giả để kiểm tra trước khi sử dụng dữ liệu khách hàng thật.
+- FastMRZ 3.1.0 ưu tiên; nếu MRZ không hợp lệ, dùng lớp chữ PDF hoặc Tesseract OCR tiếng Anh/Việt (CPU, không API key). Docker đã cài Tesseract; nếu chạy Python ngoài Docker, cài tesseract-ocr, tesseract-ocr-eng và tesseract-ocr-vie trước. Không cần đặt thêm biến môi trường OCR. Giữ nguyên `USERS` và `SECRET_KEY` của Render. Dùng dữ liệu giả để kiểm tra trước khi sử dụng dữ liệu khách hàng thật.
 - Trên web, chọn biểu tượng đính kèm rồi tải JPEG/PNG/WEBP/GIF hoặc PDF. Mỗi trang PDF tối đa một hộ chiếu; tối đa 10 trang, 5 MB/ảnh hoặc 10 MB/PDF, 40 tệp/giờ mỗi người dùng. Chỉ một tác vụ OCR xử lý tại một thời điểm.
-- Chỉ tự điền hộ chiếu TD3 có MRZ hợp lệ. Tên là dạng MRZ không dấu; không nhận diện hộ chiếu thiếu MRZ, thông tin ngày cấp hoặc tên có dấu. Đối chiếu tất cả trường với ảnh gốc trước khi gửi booking; checksum không xác minh danh tính hay tính xác thực của hộ chiếu.
+- Nếu MRZ không đọc được, OCR phần chữ in theo nhãn tiếng Anh/Việt, gồm họ tên, số hộ chiếu, ngày sinh, ngày cấp, hết hạn, giới tính và quốc tịch khi đọc rõ. Tên chuẩn hóa không dấu, thông tin mâu thuẫn hoặc không rõ để trống. Web yêu cầu xác nhận trước khi nhập; Zalo yêu cầu đối chiếu và gửi lại thông tin bằng tin nhắn, không tự gửi booking. Không suy đoán trường bị thiếu. Checksum không xác minh danh tính hay tính xác thực của hộ chiếu.
 - Render Free: sau khi commit, Deploy latest commit trên Render nếu chưa tự deploy. Dữ liệu SQLite có thể mất khi restart/redeploy (không có ổ đĩa bền vững); cần đánh giá RAM/tốc độ thực tế.
 - FastMRZ sử dụng giấy phép AGPL-3.0; xem https://github.com/sivakumar-mahalingam/fastmrz và rà soát giấy phép trước khi triển khai doanh nghiệp.
 
@@ -94,7 +94,7 @@ Ví dụ sau khi lấy cookie từ phiên đăng nhập của chính bạn (bả
 curl --cookie cookies.txt -H 'Content-Type: application/pdf' --data-binary @ho-chieu-mau.pdf https://YOUR-SERVICE.onrender.com/api/ocr/passport
 ```
 
-Kết quả JSON gồm `total_pages`, `processed_pages` và `results` (mỗi mục có `page`, `passport`; giá trị passport là null nếu MRZ không đạt). Passport hợp lệ có full_name, passport_no, dob, expiry, sex, nationality, checksum_valid. Không trả số cá nhân hay MRZ thô. Lỗi 401: chưa đăng nhập; 413: quá lớn; 415: sai loại; 429: quá lượt hoặc OCR đang bận; 503: chưa khởi tạo OCR.
+Kết quả JSON gồm `total_pages`, `processed_pages` và `results` (mỗi mục có `page`, `passport`; giá trị passport là null nếu cả MRZ và OCR chữ in không đủ trường). Passport hợp lệ có full_name, passport_no, dob, expiry, sex, nationality, checksum_valid, source, requires_review; OCR phần chữ có thể trả thêm issue_date và unclear. Không trả số cá nhân hay MRZ thô. Lỗi 401: chưa đăng nhập; 413: quá lớn; 415: sai loại; 429: quá lượt hoặc OCR đang bận; 503: chưa khởi tạo OCR.
 
 ## Kiểm thử
 
@@ -135,6 +135,6 @@ Trên Render, mở Web Service → Environment, thêm các biến (không commit
 
 Giữ nguyên USERS, SECRET_KEY và các biến đang sử dụng. Bấm Save Changes và deploy commit mới nếu Render chưa tự deploy. API OpenAI tính phí riêng với ChatGPT Plus; thiết lập billing và giới hạn chi phí trước khi dùng. Không chia sẻ key hoặc ghi key vào code.
 
-Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI lỗi, hết hạn mức, không kết nối hoặc trả kết quả không hợp lệ. Không tự chuyển provider nếu AI từ chối nội dung. POST /api/ai và /api/claude tương thích; phản hồi có trường provider. Zalo vẫn nhận diện bằng quy tắc trước, khi thiếu dữ liệu mới gọi AI; OCR hộ chiếu FastMRZ vẫn chạy cục bộ miễn phí.
+Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI lỗi, hết hạn mức, không kết nối hoặc trả kết quả không hợp lệ. Không tự chuyển provider nếu AI từ chối nội dung. POST /api/ai và /api/claude tương thích; phản hồi có trường provider. Zalo vẫn nhận diện bằng quy tắc trước, khi thiếu dữ liệu mới gọi AI; OCR hộ chiếu FastMRZ/Tesseract vẫn chạy cục bộ miễn phí.
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
