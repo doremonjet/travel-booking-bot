@@ -827,6 +827,7 @@ async function checkAI(){
   const lines=(d.providers||[]).map(p=>`${p.ok?'✅':'❌'} ${name[p.provider]||p.provider} · model ${esc(p.model||'?')}: ${esc(p.ok?'dùng được':p.message)}`);
   if(!(d.configured||[]).length)lines.push('❌ Máy chủ chưa đặt GEMINI_API_KEY / GROQ_API_KEY (Render → Environment).');
   if(d.keys)lines.push(`Khoá máy chủ đang thấy: Gemini: ${esc(d.keys.gemini)} · Groq: ${esc(d.keys.groq)}`);
+  if(d.keys)lines.push(`Tên biến liên quan trên máy chủ: ${(d.keys.names||[]).length?esc(d.keys.names.join(', ')):'không có biến nào chứa GEMINI / GROQ / API_KEY'}`);
   if(d.version)lines.push(`Phiên bản code đang chạy: ${esc(d.version)}`);
   if(d.note)lines.push('⚠ '+esc(d.note));
   const tips=[];

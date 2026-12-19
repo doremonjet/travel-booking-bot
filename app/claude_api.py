@@ -25,12 +25,24 @@ class ClaudeError(Exception):
 
 
 def _clean(v):
-    # bỏ khoảng trắng, xuống dòng, dấu nháy lỡ dán kèm trên Render
+    # bỏ khoảng trắng, xuống dòng, dấu nháy lỡ dán kèm trên Render; lỡ dán cả "GEMINI_API_KEY=..." vào ô Value cũng nhận
+    v = v.strip().strip('"').strip("'").strip()
+    v = re.sub(r"^(?:export\s+)?(?:GEMINI|GROQ)_API_KEY\s*[=:]\s*", "", v, flags=re.I)
     return v.strip().strip('"').strip("'").strip()
 
 
+def _env_key(name):
+    """Đọc khoá; nếu tên biến lỡ gõ thường / thừa khoảng trắng thì vẫn tìm ra."""
+    if os.environ.get(name, "").strip():
+        return _clean(os.environ[name])
+    for k, v in os.environ.items():
+        if re.sub(r"[\s\-]", "_", k.strip()).upper() == name and v.strip():
+            return _clean(v)
+    return ""
+
+
 def _key():
-    return _clean(os.environ.get("GEMINI_API_KEY", ""))
+    return _env_key("GEMINI_API_KEY")
 
 
 def key_info():
@@ -40,11 +52,12 @@ def key_info():
             return "chưa thấy biến"
         kind = "AQ. (khoá mới của AI Studio)" if v.startswith("AQ.") else "AIza (khoá cũ)" if v.startswith("AIza") else "gsk_ (Groq)" if v.startswith("gsk_") else "dạng lạ"
         return f"{kind}, dài {len(v)} ký tự, đuôi …{v[-4:]}"
-    return {"gemini": one(_key()), "groq": one(_groq_key())}
+    near = sorted(k for k in os.environ if re.search(r"gemini|groq|api_?key", k, re.I))   # chỉ tên biến, không lộ giá trị
+    return {"gemini": one(_key()), "groq": one(_groq_key()), "names": near[:10]}
 
 
 def _groq_key():
-    return _clean(os.environ.get("GROQ_API_KEY", ""))
+    return _env_key("GROQ_API_KEY")
 
 
 def groq_model():
