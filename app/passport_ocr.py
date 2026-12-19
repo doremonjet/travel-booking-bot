@@ -1,7 +1,10 @@
-"""OCR hộ chiếu TD3 cục bộ (FastMRZ 3.x). Không gọi API AI, không lưu tệp.
+"""OCR hộ chiếu cục bộ: FastMRZ (TD3), PDF text, Tesseract (VIZ). Không gọi API AI, không lưu tệp.
 FastMRZ: AGPL-3.0, https://github.com/sivakumar-mahalingam/fastmrz
 """
+import io
 import os
+import subprocess
+import unicodedata
 import re
 from datetime import date
 from threading import Lock
@@ -61,13 +64,158 @@ def passport_result(details):
             "checksum_valid": True, "unclear": []}
 
 
-def _scan_image(data):
-    reader = _get_reader()
+# Đọc phần chữ in (VIZ), không tự suy đoán trường bị thiếu.
+_LABELS = {
+    "passport_no": r"PASSPORT\s*(?:NO\.?|NUMBER)|SO\s+HO\s+CHIEU",
+    "full_name": r"FULL\s+NAME|HO\s+VA\s+TEN|NAME\s+AND\s+SURNAME",
+    "surname": r"SURNAME|FAMILY\s+NAME|LAST\s+NAME|HO(?=$|\s*[:/|])",
+    "given_names": r"GIVEN\s+NAMES?|FIRST\s+NAMES?|TEN\s+DEM\s+VA\s+TEN|TEN(?=$|\s*[:/|])",
+    "dob": r"DATE\s+OF\s+BIRTH|BIRTH\s+DATE|NGAY\s+SINH|DOB",
+    "expiry": r"DATE\s+OF\s+EXPIR(?:Y|ATION)|EXPIR(?:Y|ATION)\s+DATE|VALID\s+UNTIL|NGAY\s+HET\s+HAN|CO\s+GIA\s+TRI\s+DEN",
+    "issue_date": r"DATE\s+OF\s+ISSUE|ISSUE\s+DATE|NGAY\s+CAP",
+    "sex": r"SEX|GENDER|GIOI\s+TINH",
+    "nationality": r"NATIONALITY|QUOC\s+TICH",
+}
+_MONTHS = {m: i for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(), 1)}
+
+
+def _fold(text):
+    return "".join(c for c in unicodedata.normalize("NFD", text.upper().replace("Đ", "D").replace("đ", "d")) if not unicodedata.combining(c))
+
+
+def _row(line):
+    for field, pattern in _LABELS.items():
+        rx = r"^(?:" + pattern + r")(?=$|[\s:./|()\-])"
+        m = re.match(rx, line)
+        if not m:
+            continue
+        label = m.group(0)
+        rest = line[m.end():].lstrip(" :./|-\t")
+        # Hai nhãn cùng một trường: 'Ngày sinh / Date of birth'.
+        m2 = re.match(rx, rest)
+        if m2:
+            label += " " + m2.group(0)
+            rest = rest[m2.end():].lstrip(" :./|-\t")
+        # Chỉ nhận dạng ngày rõ ràng, dùng định dạng in trên tài liệu nếu có.
+        fmt = re.match(r"^\(?DD[/.-]MM[/.-]YYYY\)?\s*", rest)
+        if fmt:
+            label += " DD/MM/YYYY"
+            rest = rest[fmt.end():].lstrip(" :./|-\t")
+        return field, label, rest.strip()
+    return None
+
+
+def _printed_date(value, label=""):
+    value = value.strip()
+    m = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", value)
+    if m:
+        year, month, day = map(int, m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})[ .\-/]+([A-Z]{3})[ .\-/]+(\d{4})", value)
+        if m and m[2] in _MONTHS:
+            day, month, year = int(m[1]), _MONTHS[m[2]], int(m[3])
+        else:
+            m = re.fullmatch(r"(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4})", value)
+            if not m:
+                return None
+            a, b, year = map(int, m.groups())
+            if a > 12 or "NGAY" in label or "DD/MM/YYYY" in label or a == b:
+                day, month = a, b
+            elif b > 12:
+                day, month = b, a
+            else:
+                return None  # 03/04 có thể là MM/DD hoặc DD/MM.
     try:
-        return passport_result(reader.get_details(data, input_type="bytes"))
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _printed_name(value):
+    if not value or len(value) > 100 or (value not in ("HO", "TEN") and _row(value)) or not re.fullmatch(r"[A-Z][A-Z '\-]{0,99}", value):
+        return None
+    if re.search(r"\b(?:PASSPORT|REPUBLIC|NATIONALITY|BIRTH|EXPIRY|IDENTITY|CHIEU)\b", value):
+        return None
+    return " ".join(value.split())
+
+
+def visual_result(text, source="tesseract"):
+    """Chỉ lấy trường có nhãn rõ ràng, không coi VIZ là MRZ đã xác minh."""
+    lines = [" ".join(_fold(s).split()) for s in (text or "")[:30000].splitlines() if s.strip()]
+    if not any(re.search(r"\b(?:PASSPORT|HO CHIEU)\b", line) for line in lines):
+        return None
+    vals = {}
+    for i, line in enumerate(lines):
+        row = _row(line)
+        if not row:
+            continue
+        field, label, value = row
+        if not value and i + 1 < len(lines) and (lines[i + 1] in ("HO", "TEN") or not _row(lines[i + 1])):
+            value = lines[i + 1]
+        if field == "passport_no":
+            value = value.replace(" ", "")
+            value = value if re.fullmatch(r"[A-Z0-9]{6,12}", value) and any(c.isdigit() for c in value) else None
+        elif field in ("dob", "expiry", "issue_date"):
+            value = _printed_date(value, label)
+        elif field in ("surname", "given_names", "full_name", "nationality"):
+            value = _printed_name(value)
+        elif field == "sex":
+            value = {"M": "M", "MALE": "M", "NAM": "M", "F": "F", "FEMALE": "F", "NU": "F", "M / NAM": "M", "F / NU": "F", "NAM / M": "M", "NU / F": "F"}.get(value)
+        else:
+            value = None
+        if value:
+            if field in vals and vals[field] != value:
+                vals[field] = None  # Trường mâu thuẫn: không tự chọn.
+            else:
+                vals[field] = value
+    surname, given = vals.get("surname"), vals.get("given_names")
+    name = vals.get("full_name") or " ".join(v for v in (surname, given) if v) or None
+    pp, dob, exp, issued = (vals.get(k) for k in ("passport_no", "dob", "expiry", "issue_date"))
+    if dob and dob > date.today():
+        dob = None
+    if exp and dob and exp <= dob:
+        exp = None
+    if issued and ((dob and issued < dob) or (exp and issued >= exp) or issued > date.today()):
+        issued = None
+    # Tối thiểu hai trường định danh, tránh nhận nhầm trang thông tin khác.
+    if not ((name and pp) or ((name or pp) and dob and exp)):
+        return None
+    missing = [label for label, val in (("họ tên", name), ("số hộ chiếu", pp), ("ngày sinh", dob), ("ngày hết hạn", exp), ("giới tính", vals.get("sex")), ("quốc tịch", vals.get("nationality"))) if not val]
+    return {"is_passport": True, "full_name": name, "surname": surname, "given_names": given,
+            "passport_no": pp, "dob": dob.isoformat() if dob else None, "expiry": exp.isoformat() if exp else None,
+            "issue_date": issued.isoformat() if issued else None, "sex": vals.get("sex"), "nationality": vals.get("nationality"),
+            "source": source, "checksum_valid": False, "requires_review": True, "unclear": missing}
+
+
+def _tesseract_text(data):
+    """Chạy OCR bằng CLI (stdin/stdout), giới hạn ảnh và thời gian; không tạo file."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as img:
+            if img.width * img.height > 16000000:
+                return ""
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((2000, 2000))
+            with io.BytesIO() as buf:
+                img.convert("L").save(buf, format="PNG")
+                image = buf.getvalue()
+        env = dict(os.environ, OMP_THREAD_LIMIT="1")
+        result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng+vie", "--psm", "6"], input=image,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=12, check=False)
+        return result.stdout.decode("utf-8", errors="replace") if result.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _scan_image(data, text_layer=""):
+    try:
+        result = passport_result(_get_reader().get_details(data, input_type="bytes"))
+        if result:
+            return {**result, "source": "fastmrz", "requires_review": False}
     except Exception:
         # Không ghi ảnh, MRZ hay thông tin khách vào log lỗi.
-        return None
+        pass
+    return visual_result(text_layer, "pdf_text") or visual_result(_tesseract_text(data))
 
 
 def scan_document(data, media_type):
@@ -87,7 +235,6 @@ def scan_document(data, media_type):
     if not _lock.acquire(blocking=False):
         raise OCRError("ocr_busy", "OCR đang xử lý tệp khác, thử lại sau.", 429)
     try:
-        _get_reader()
         if not pdf:
             return {"total_pages": 1, "processed_pages": 1,
                     "results": [{"page": 1, "passport": _scan_image(data)}]}
@@ -108,7 +255,7 @@ def scan_document(data, media_type):
                     rect = page.rect
                     scale = min(3.0, 2200.0 / max(rect.width, rect.height))
                     pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csRGB, alpha=False)
-                    result = _scan_image(pix.tobytes("png"))
+                    result = _scan_image(pix.tobytes("png"), page.get_text("text"))
                     del pix
                 except OCRError:
                     raise
