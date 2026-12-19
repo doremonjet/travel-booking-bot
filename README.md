@@ -139,6 +139,16 @@ Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
 
+## AI hiểu lệnh, hỏi lại và ghi nhớ
+
+Khi bật "AI đọc tin trước" (mặc định khi máy chủ có khoá OpenAI/Anthropic), mọi tin nhắn đi qua AI trước (trừ lô nhiều nhóm "==="). AI nhận: tin mới, đơn đang làm, vài lượt chat gần nhất và danh sách **Bot ghi nhớ**, rồi trả về hành động (tạo/bổ sung booking, sửa đơn, tra trạng thái, huỷ, đã thanh toán, gặp nhân viên, hỏi sản phẩm, gửi PCV), dữ liệu, yêu cầu thêm (`requests`, PCV đọc trên đơn), câu hỏi lại khi chưa rõ và `learned`.
+
+- Chỗ chưa chắc: bot làm phần rõ, hỏi lại 1 câu và không tự gửi PCV.
+- Người dùng trả lời / giải thích ("đó là ngày sinh viết liền", "từ nay … nghĩa là …"): AI làm lại cho đúng và rút một quy tắc ngắn → lưu vào `aliases` (kind `memo`), đưa vào mọi lần đọc sau. Có nút "Quên điều này"; gõ "bot nhớ gì" để xem/quên/duyệt.
+- Ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho chính đại lý đó tới khi PCV duyệt (máy chủ ép `verified=false` cho đại lý).
+- Không ghi nhớ quy tắc về độ tuổi, điều kiện, quyền lợi, giảm/tăng phí; phí luôn tính theo biểu phí. Tên, số hộ chiếu trong ghi nhớ được che.
+- AI lỗi hoặc hết lượt: tự quay về quy tắc như trước.
+
 ## Đọc danh sách khách từ file Excel (rooming list)
 
 Đính kèm file .xlsx (hoặc để trong ZIP). Máy chủ đọc bằng openpyxl trong bộ nhớ, không lưu file (tối đa 5MB, 5 sheet, 400 dòng, 30 file/giờ/người dùng; API /api/sheet/parse). Trang tự tìm dòng tiêu đề (Họ tên / Họ + Tên, Giới tính, Ngày sinh, Số hộ chiếu, Ngày hết hạn…), dòng tiêu đề không cần nằm ở dòng 1. Mỗi khách được ghép thành một dòng rồi đọc như tin nhắn, gộp vào booking đang làm. File .xls đời cũ: lưu lại thành .xlsx.

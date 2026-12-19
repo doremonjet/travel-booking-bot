@@ -434,9 +434,62 @@ ATTR_NEXT = re.compile(r"^(?:dob|ns|ngay sinh|sinh ngay|nam sinh|birth|date of b
 TITLE_LINE = r"^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9/.\-]+){1,4})\s*$"
 
 
+# Ngày viết liền không dấu: 260690 = 26/06/1990, 26061990, 19900626
+COMPACT_ORDERS = ("ddmmyy", "ddmmyyyy", "yyyymmdd")
+_MONEY_AFTER = re.compile(r"^\s*(?:k\b|d\b|đ|dong|vnd|tr\b|/\s*(?:khach|nguoi|ng|pax))", re.I)
+_PERSON_HINT = re.compile(r"\b(?:dob|ns|sn|ngay sinh|sinh)\b", re.I)
+
+
+def compact_date(tok, order, today, kind="dob"):
+    """Đọc chuỗi số liền theo một thứ tự ngày; trả date hợp lý hoặc None."""
+    if not tok.isdigit() or len(tok) != len(order):
+        return None
+    pos = {k: order.index(k[0] * len(k)) for k in ("dd", "mm", "yy")}
+    d, m = int(tok[pos["dd"]:pos["dd"] + 2]), int(tok[pos["mm"]:pos["mm"] + 2])
+    if "yyyy" in order:
+        i = order.index("yyyy")
+        y = int(tok[i:i + 4])
+    else:
+        y = 2000 + int(tok[pos["yy"]:pos["yy"] + 2])
+        if kind == "dob" and y > today.year:
+            y -= 100
+    try:
+        dt = date(y, m, d)
+    except ValueError:
+        return None
+    if kind == "dob" and not (today.year - 110 <= dt.year and dt <= today):
+        return None
+    return dt
+
+
+def normalize_compact_dates(text, today, orders=COMPACT_ORDERS):
+    """Trên dòng có tên người (họ Việt / danh xưng) hoặc nhãn ngày sinh: đổi số 6/8 chữ số là ngày sinh hợp lệ thành dd/mm/yyyy.
+    Không đụng giá tiền (224000k, 260.690đ), số có chữ (hộ chiếu), số dài hơn (điện thoại, CCCD)."""
+    out = []
+    for line in text.splitlines():
+        low = strip_accents(line).lower()
+        words = re.findall(r"[a-z]+", low)
+        if not (any(w in SURNAMES for w in words) or any(w in TITLES for w in words) or _PERSON_HINT.search(low)):
+            out.append(line)
+            continue
+
+        def conv(m):
+            tok = m.group(0)
+            if _MONEY_AFTER.match(line[m.end():]):
+                return tok
+            for order in orders:
+                dt = compact_date(tok, order, today)
+                if dt:
+                    return dt.strftime("%d/%m/%Y")
+            return tok
+        out.append(re.sub(r"(?<![\w./\-])(?:\d{6}|\d{8})(?![\w./\-])", conv, line))
+    return "\n".join(out)
+
+
 def extract_people(text, today):
     """Tách hành khách. Trả về (danh sách người, phần chữ còn lại, phần chữ còn lại đã xoá thông tin người)."""
     people, rest = [], []
+    text = normalize_compact_dates(text, today)
 
     def add(**p):
         p["name"] = re.sub(r"\s+", " ", strip_accents(p.get("name", "")).upper()).strip()
@@ -982,6 +1035,8 @@ TESTS = [
 # Tin nhắn THẬT của đại lý (đã thay tên, số hộ chiếu, ngày sinh bằng dữ liệu giả). Hôm nay giả định 19/12/2026.
 TODAY_REAL = date(2026, 12, 19)
 REAL_TESTS = [
+    ("14/12 - 18/12/2027 TRUNG QUỐC\n224.000 / khách\nNGUYEN VAN AN 260690 C1234567\nTRAN THI BINH 05101988 C7654321",
+     dict(countries=["Trung Quốc"], region="ASIA", depart="2027-12-14", ret="2027-12-18", days=5, pax=2, price=224000, people=2)),
     ("BOOK GIÚP EM BẢO HIỂM ĐI PHÁP – TOÀN CẦU\nTRAN THI MAU\nADD: No. 10, Alley 10, Pho Mau Street, Ward 1, Province X\nLE VAN THU\nADD: NO. 9A99, Building C6, Toa Mau, 119 Pho Thu Street, Ward 2, Hanoi\nTHỜI GIAN: TỪ 07/01/2027 ĐẾN 20/01/2027\nPLAN  A2 854K",
      dict(countries=["Pháp"], region="WW", depart="2027-01-07", ret="2027-01-20", days=14, pax=2, plan="A2", price=854000, people=2)),
     ("SANTOS MARIA LUZ  MS  14/02/1970  P1234567A\nKAUR PREET MS  19/06/2001   AB123456\nTHAPA RAM MR  24/08/1980  123456789\nLE VAN MOT  MR  C1234567  09/08/1997\nSMITH ANNA  MS  987654321  29/04/1998",

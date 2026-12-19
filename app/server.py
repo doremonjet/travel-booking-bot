@@ -165,6 +165,12 @@ async def db_write(request):
     if not isinstance(body, dict) or len(json.dumps(body)) > 400_000:
         return _deny("Dữ liệu không hợp lệ hoặc quá lớn", 400)
     old = store.get(col, id_)
+    if col == "aliases" and user["role"] != "pcv" and (body.get("kind") == "memo" or (old or {}).get("kind") == "memo"):
+        # Ghi nhớ của đại lý: chỉ áp dụng cho chính đại lý đó, chờ PCV duyệt mới dùng chung
+        if old is not None and old.get("by") != user["name"]:
+            return _deny("Chỉ sửa được ghi nhớ của chính mình")
+        body["verified"] = False
+        body["by"] = user["name"]
     if col == "bookings":
         why = _booking_write_ok(user, old, body, request.method == "PATCH")
         if why:

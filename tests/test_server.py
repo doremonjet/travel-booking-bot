@@ -290,3 +290,18 @@ def test_sheet_parse_rooming_list(server):
     assert rows[2] == ["1", "NGUYEN VAN AN", "Nam", "12/03/1985", "C1234567"]
     assert s.post(url, data=b"not excel", headers={"content-type": xlsx}).status_code == 400
     assert s.post(url, data=buf.getvalue(), headers={"content-type": "text/plain"}).status_code == 415
+
+
+def test_memo_agent_needs_pcv_approval(server):
+    a = login(server, "daily1", "daily-pass")
+    b = login(server, "daily2", "daily2-pass")
+    pcv = login(server, "pcv1", "pcv-pass")
+    url = server + "/api/db/aliases/memo-t1"
+    assert a.put(url, json={"kind": "memo", "text": "Số 6 chữ số cạnh tên là ngày sinh", "verified": True, "by": "pcv1"}).ok
+    doc = next(d["data"] for d in pcv.get(server + "/api/db/aliases").json()["docs"] if d["id"] == "memo-t1")
+    assert doc["verified"] is False and doc["by"] == "daily1"
+    assert b.patch(url, json={"disabled": True}).status_code == 403
+    assert a.patch(url, json={"verified": True}).ok
+    doc = next(d["data"] for d in pcv.get(server + "/api/db/aliases").json()["docs"] if d["id"] == "memo-t1")
+    assert doc["verified"] is False
+    assert pcv.patch(url, json={"verified": True}).ok
