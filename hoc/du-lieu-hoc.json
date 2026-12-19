@@ -1,0 +1,47 @@
+{
+ "version": 1,
+ "saved_at": 1797698171,
+ "lessons": [
+  {
+   "id": "m1cpg9qd",
+   "data": {
+    "msg": "nước ngoài vì tôi không ở VN. tôi bay từ nước khác sang việt nam thôi",
+    "expect": {
+     "to": [
+      "Việt Nam"
+     ],
+     "reg": "SEA",
+     "dep": null,
+     "ret": null,
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-19",
+    "at": 1797698149934,
+    "source": "claude",
+    "verified": false
+   }
+  },
+  {
+   "id": "mepl8wu",
+   "data": {
+    "msg": "du lịch ở HCM HN 30 ngày",
+    "expect": {
+     "to": [
+      "Việt Nam"
+     ],
+     "reg": "SEA",
+     "dep": null,
+     "ret": null,
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-19",
+    "at": 1797698110534,
+    "source": "claude",
+    "verified": false
+   }
+  }
+ ],
+ "aliases": []
+}
