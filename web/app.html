@@ -689,13 +689,21 @@ async function approveMemo(id,btn){
 }
 async function showMemos(){
   const list=memos().concat(L.aliases.filter(a=>['phrase','planword'].includes(a.kind)&&!a.disabled));
-  if(!list.length)return bot('Bot chưa ghi nhớ điều gì. Khi bot hiểu sai, anh/chị cứ giải thích trong chat (ví dụ "260690 là ngày sinh viết liền"), bot sẽ ghi nhớ.');
+  // Tổng quan mọi thứ bot đã học
+  const words=L.aliases.filter(a=>!a.kind&&a.word&&a.country),notpp=L.aliases.filter(a=>a.kind=='notpp'&&a.word);
+  const ok=L.lessons.filter(isVerified).length,wait=L.lessons.length-ok;
+  const recent=L.lessons.filter(isVerified).slice(0,5).map(l=>{const e=l.expect||{};return `  · ${esc([(e.to||[]).join(', '),e.dep&&e.ret?fd(fromIso(e.dep))+'–'+fd(fromIso(e.ret)):'',e.pax?e.pax+' người':'',e.planCode?'gói '+e.planCode:''].filter(Boolean).join(' · ')||'(bài học)')} <small>${esc(l.source||'')}${l.at?' · '+new Date(l.at).toLocaleDateString('vi-VN'):''}</small>`});
+  const head=[`📚 Bài học (tin mẫu + đáp án đúng): ${ok} đã xác nhận${wait?`, ${wait} AI tự rút chờ duyệt`:''}`,...recent,
+    `🌏 Từ chỉ nước đã học: ${words.length?words.slice(0,15).map(a=>esc(`"${a.word}" = ${a.country}`)).join('; ')+(words.length>15?' …':''):'chưa có'}`,
+    `🚫 Chữ báo "không phải hộ chiếu": ${notpp.length?notpp.map(a=>esc(a.word)).join(', '):'chưa có'}`,
+    `⚙ Quy tắc lệnh / gói + 📝 ghi nhớ: ${list.length}`].join('\n');
+  if(!list.length)return bot(`<span class="src">Bot đã học gì</span>${head}\n\nKhi bot hiểu sai, anh/chị cứ giải thích trong chat (ví dụ "từ nay … nghĩa là …"), bot sẽ ghi nhớ hoặc tạo quy tắc mới.`);
   const btns=[];
   const txt=list.slice(0,30).map((m,i)=>{
     btns.push([`Quên ${i+1}`,b=>forgetMemo(m.id,b)]);
     if(!m.verified&&isPCV())btns.push([`Duyệt ${i+1}`,b=>approveMemo(m.id,b),1]);
     return `${i+1}. ${esc(ruleText(m))}${m.verified?'':` <small>(của ${esc(m.by||'?')}, chờ PCV duyệt)</small>`}`}).join('\n');
-  return bot(`<span class="src">Bot ghi nhớ (${list.length})</span>${txt}`,{btns});
+  return bot(`<span class="src">Bot đã học gì</span>${head}\n\n${txt}`,{btns});
 }
 const bookingJson=b=>b?JSON.stringify({id:S.editing||null,countries:b.to,transit:b.transit,region:b.reg,depart:iso(b.dep),return:iso(b.ret),days:b.days,travellers:b.pax||null,
   plan_code:b.planCode||null,price_per_person:b.price||null,invoice:!!b.invoice,per_person:!!b.perPerson,requests:b.requests||[],
@@ -946,7 +954,7 @@ async function route(raw){
   if(/^\s*khach moi\s*$/.test(n)){reset();clearDraft();resetForm();return bot('Đã mở booking mới. Anh/chị dán tin của khách mới nhé.')}
   if(S.stage=='confirm'&&/^\s*(ok|dong y|tao don|gui pcv|xac nhan|van gui|van tao don)\s*$/.test(n))return create();
   const blocks=splitBatch(raw);if(blocks.length>=2)return doBatch(blocks);
-  if(/^\s*(bot (da )?(nho|ghi nho) (gi|nhung gi)|xem ghi nho|ghi nho cua bot)\s*\??\s*$/.test(n))return showMemos();
+  if(/^\s*(bot (da )?(nho|ghi nho|hoc|hoc duoc) (gi|nhung gi)( roi)?|xem ghi nho|ghi nho cua bot|bot hoc gi|xem bot hoc|kiem tra (bot )?hoc)\s*\??\s*$/.test(n))return showMemos();
   if(/^\s*(kiem tra sao luu|sao luu (the nao|o dau|chua)|kiem tra backup|backup)\s*\??\s*$/.test(n))return checkBackup(false);
   if(/^\s*(sao luu ngay|backup ngay|luu len github)\s*$/.test(n))return checkBackup(true);
   if(/^\s*(kiem tra ai|ai con (dung duoc|chay) khong|check ai|test ai|kiem tra token|con token khong|het token chua)\s*\??\s*$/.test(n))return checkAI();
