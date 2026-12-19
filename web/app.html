@@ -1109,8 +1109,8 @@ $('lexp').addEventListener('click',async e=>{
   try{await navigator.clipboard.writeText(JSON.stringify(data,null,1));e.target.textContent='Đã sao chép, dán vào bai_hoc.json'}catch(err){e.target.textContent='Không sao chép được'}
   setTimeout(()=>{e.target.textContent='Xuất dữ liệu học'},4000);
 });
-// ===================== ĐỌC ẢNH HỘ CHIẾU (Claude đọc ảnh + kiểm tra số kiểm tra MRZ) =====================
-// Ảnh chỉ gửi cho Claude để đọc, không lưu ở đâu; chỉ họ tên, ngày sinh, số hộ chiếu, hạn được ghi vào booking.
+// ===================== ĐỌC HỘ CHIẾU (FastMRZ OCR + kiểm tra MRZ) =====================
+// Ảnh/PDF gửi đến máy chủ để OCR cục bộ, không gửi Claude và không lưu file.
 const MRZW={'<':0};for(let i=0;i<10;i++)MRZW[i]=i;for(let i=0;i<26;i++)MRZW[String.fromCharCode(65+i)]=10+i;
 const mrzCheck=s=>[...s].reduce((t,c,i)=>t+(MRZW[c]??0)*[7,3,1][i%3],0)%10;
 function parseMRZ(l1,l2){
@@ -1124,11 +1124,12 @@ function parseMRZ(l1,l2){
   return{passport:pp.replace(/</g,''),dob:d(dob,true),expiry:d(exp,false),sex:{M:'M',F:'F'}[l2[20]]||null,nat:l2.slice(10,13),sur,giv,ok,valid:ok.pp&&ok.dob&&ok.exp};
 }
 async function readPassport(blob){
-  const prompt=`Đây là ảnh trang thông tin hộ chiếu khách mua bảo hiểm du lịch (có thể chụp nghiêng, loá, bị che một phần). Đọc đúng những gì in trên ảnh, không đoán.
-Trả về DUY NHẤT một đối tượng JSON:
-{"is_passport":true|false,"full_name":"họ và tên đầy đủ đúng thứ tự in trên ảnh, giữ dấu","surname":"họ (nếu hộ chiếu in ô Họ riêng) hoặc null","given_names":"chữ đệm và tên (nếu in ô riêng) hoặc null","passport_no":"số hộ chiếu","dob":"YYYY-MM-DD","sex":"M"|"F"|null,"expiry":"YYYY-MM-DD","issue":"YYYY-MM-DD"|null,"nationality":"mã 3 chữ, vd VNM","mrz1":"dòng MRZ thứ nhất (44 ký tự) hoặc null","mrz2":"dòng MRZ thứ hai (44 ký tự) hoặc null","unclear":["tên trường đọc không chắc"]}
-Ngày trên hộ chiếu Việt Nam in dạng ngày/tháng/năm. Hộ chiếu mẫu cũ chỉ có một ô "Họ và tên / Full name" và có thể không có dòng MRZ: khi đó điền full_name, để surname/given_names null, mrz1/mrz2 null. Số CMND/CCCD (Số GCMND, ID No.) không phải số hộ chiếu. Ô nào không đọc được thì để null và ghi tên trường vào unclear. Ảnh không phải hộ chiếu thì is_passport=false.`;
-  return L.sample.json(prompt,{images:[blob],cache:false,modelTier:'default'});
+  const mediaType=isPdf(blob)?'application/pdf':(blob.type||'image/jpeg');
+  const r=await fetch('/api/ocr/passport',{method:'POST',headers:{'Content-Type':mediaType},body:blob,credentials:'same-origin'});
+  if(r.status===401){location.href='/login';throw {code:'not_granted',message:'Hết phiên đăng nhập'}}
+  let data;try{data=await r.json()}catch(e){throw {code:'bad_response',message:'Máy chủ chưa trả kết quả OCR'}}
+  if(!r.ok)throw {code:data.error?.code||('http_'+r.status),message:data.error?.message||'Không đọc được tệp'};
+  return data;
 }
 function personFromPassport(a){
   const notes=[],un=Array.isArray(a.unclear)?a.unclear.filter(x=>typeof x=='string').slice(0,6):[];
@@ -1143,25 +1144,13 @@ function personFromPassport(a){
     notes.push('MRZ khớp số kiểm tra ✓');
   }else if(m)notes.push('Dòng MRZ không khớp số kiểm tra ('+Object.entries(m.ok).filter(([,v])=>!v).map(([k])=>({pp:'số hộ chiếu',dob:'ngày sinh',exp:'hạn'}[k])).join(', ')+') — nhân viên đối chiếu lại ảnh');
   // không có / không thấy dòng MRZ: dùng phần chữ in trên hộ chiếu, không cần ghi chú
-  if(un.length)notes.push('Claude chưa chắc: '+un.join(', '));
+  if(a.checksum_valid)notes.push('MRZ đã qua kiểm tra checksum ✓ — đối chiếu lại họ tên/ngày sinh với hộ chiếu.');
+  if(un.length)notes.push('OCR chưa chắc: '+un.join(', '));
   if(pp&&!/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(pp))notes.push('Số hộ chiếu có dạng lạ: '+pp);
   return{p:{name:name||null,dob,passport:pp,expiry:exp,sex,relation:null,src:'ảnh'},notes,vi:(a.surname||a.given_names?[a.surname,a.given_names].filter(Boolean).join(' '):a.full_name)||''};
 }
-// PDF: mở bằng pdf.js (tải từ jsDelivr khi cần), mỗi trang thành 1 ảnh gửi Claude đọc.
-const PDFJS_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/build/';let PDFJS=null;
+// PDF và ảnh được đọc cục bộ trên máy chủ bằng FastMRZ.
 const isPdf=f=>f&&(f.type=='application/pdf'||/\.pdf$/i.test(f.name||'')),isImg=f=>f&&/^image\//.test(f.type);
-async function pdfLib(){if(!PDFJS){const m=await import(PDFJS_BASE+'pdf.min.mjs');m.GlobalWorkerOptions.workerSrc=PDFJS_BASE+'pdf.worker.min.mjs';PDFJS=m}return PDFJS}
-async function pdfToImages(file,maxPages=10){
-  const lib=await pdfLib(),doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,out=[];
-  for(let i=1;i<=Math.min(doc.numPages,maxPages);i++){
-    const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),sc=Math.min(3,2000/Math.max(v1.width,v1.height)),vp=pg.getViewport({scale:sc});
-    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
-    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-    await pg.render({canvasContext:ctx,canvas:c,viewport:vp}).promise;
-    out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',0.9)));
-  }
-  return{pages:out,total:doc.numPages};
-}
 // ZIP: giải nén ngay trên trình duyệt (JSZip từ cdnjs), đọc cả thư mục con. Ảnh, PDF -> đọc hộ chiếu; .txt -> như tin nhắn chuyển tiếp.
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';let JSZ=null;
 const isZip=f=>f&&(/zip/.test(f.type||'')||/\.zip$/i.test(f.name||'')),isTxt=f=>f&&(/^text\/(plain|csv)/.test(f.type||'')||/\.(txt|csv)$/i.test(f.name||''));
@@ -1213,28 +1202,30 @@ async function handleImages(files){
       if(isPdf(f))addMsg('me',`<span class="fw">↪ File PDF</span><span class="pdfchip">${esc(f.name||'tệp.pdf')}</span>`);
       else{const u=URL.createObjectURL(f);addMsg('me',`<span class="fw">↪ Ảnh hộ chiếu</span><img class="thumb" src="${u}" alt="Ảnh hộ chiếu đại lý gửi">`)}}
     const TYPE='\n\nTạm thời anh/chị gõ mỗi khách một dòng, ví dụ:\nNGUYEN VAN AN MR 12/03/1990 C1234567';
-    if(!L.sample){const t=typing('Đang kết nối Claude…');try{if(window.claude&&claude.use){const s=await Promise.race([claude.use('sample'),sleep(15000).then(()=>null)]);if(s)L.sample=s}}catch(e){}t.remove()}
-    if(!L.sample)return bot('<span class="src">Không đọc được ảnh</span>Máy chủ chưa bật Claude (thiếu ANTHROPIC_API_KEY). Báo quản trị viên đặt khoá Claude API trong file .env rồi khởi động lại.'+esc(TYPE));
-    let lim=null;try{lim=L.sample.limits?await L.sample.limits():null}catch(e){}
-    if(lim&&lim.images===false)return bot('<span class="src">Không đọc được ảnh</span>Tài khoản Claude đang mở trang không cho phép trang gửi ảnh cho Claude (giới hạn theo gói hoặc theo tổ chức của tài khoản). Đọc chữ vẫn dùng được.'+esc(TYPE));
-    // gom ảnh: ảnh giữ nguyên, PDF tách từng trang (tối đa 10 trang mỗi file)
+    // Đọc mỗi file một lượt qua API, giữ từng trang PDF thành mục riêng.
     const items=[],lines=[],skipped=[];let ni=0;
     for(const f of files){
-      if(isPdf(f)){const t=typing(`Đang mở ${f.name||'file PDF'}…`);
-        try{const r=await pdfToImages(f,10);r.pages.forEach((b,i)=>items.push({blob:b,label:`${f.name||'PDF'} trang ${i+1}`}));
-          if(r.total>10)lines.push(`${f.name}: file có ${r.total} trang, em đọc 10 trang đầu.`)}
-        catch(e){lines.push(`${f.name||'File PDF'}: không mở được (file hỏng, có mật khẩu, hoặc không tải được bộ đọc PDF).`)}
-        t.remove()}
-      else items.push({blob:f,label:fromZip.has(f)?f.name:files.length>1?`Ảnh ${++ni}`:'Ảnh'})}
+      const label=isPdf(f)?(f.name||'PDF'):(fromZip.has(f)?f.name:files.length>1?'Ảnh '+(++ni):'Ảnh');
+      const t=typing('FastMRZ đang đọc '+label+'…');
+      try{
+        const r=await readPassport(f);
+        if(r.total_pages>r.processed_pages)lines.push(label+': chỉ đọc '+r.processed_pages+' trang đầu trên '+r.total_pages+' trang.');
+        for(const entry of r.results||[]){
+          const pageLabel=isPdf(f)?label+' trang '+entry.page:label;
+          if(entry.passport)items.push({a:entry.passport,label:pageLabel});
+          else skipped.push(pageLabel);
+        }
+      }catch(e){
+        if(e&&e.code=='not_granted')return bot('Phiên đăng nhập đã hết. Đăng nhập lại rồi gửi lại ảnh.');
+        lines.push(label+': '+(e&&e.message?e.message:'OCR chưa đọc được, vui lòng gửi bản rõ hơn.'));
+      }finally{t.remove()}
+    }
+    if(skipped.length)lines.push(skipped.join(', ')+': không tìm thấy MRZ hộ chiếu hợp lệ; gửi ảnh rõ hai dòng MRZ hoặc nhập thủ công.');
     if(!items.length)return bot(esc(lines.join('\n'))+esc(TYPE));
     if(!S.batch&&(!S.b||S.stage=='sent')){S.b=blank();S.msgs=[];S.editing=null;resetForm();S.b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp từ ảnh hộ chiếu']})}
     const before=snapOf(S.b),allNotes=[],batchHits=[],multi=items.length>1;let got=0;
     for(let i=0;i<items.length;i++){
-      const it=items[i],t=typing(`Claude đang đọc ${it.label.toLowerCase().startsWith('ảnh')?'ảnh hộ chiếu':it.label}${multi?` (${i+1}/${items.length})`:''}…`);
-      let a=null;try{a=await readPassport(it.blob)}catch(e){t.remove();if(e&&e.code=='not_granted'){L.sample=null;return bot('<span class="src">Không đọc được ảnh</span>Phiên đăng nhập đã hết hoặc máy chủ từ chối. Đăng nhập lại rồi gửi lại ảnh.'+esc(TYPE))}
-        if(e&&e.code=='rate_limited')return bot('Claude đang quá giới hạn lượt gọi. Anh/chị thử lại sau ít phút.'+esc(TYPE));lines.push(`${it.label}: Claude chưa đọc được${e&&e.code?' (mã lỗi '+e.code+')':''}, anh/chị gửi bản rõ hơn.`);continue}
-      t.remove();
-      if(!a||a.is_passport===false){skipped.push(it.label);continue}
+      const it=items[i],a=it.a;
       const {p,notes,vi}=personFromPassport(a);
       if(!p.name&&!p.passport){lines.push(`${it.label}: không đọc được họ tên và số hộ chiếu.`);continue}
       const gi=S.batch&&p.name?findGroup(p.name):-1;
@@ -1245,14 +1236,13 @@ async function handleImages(files){
       lines.push(`${multi?it.label+': ':''}${gi>=0?`nhóm ${gi+1} · `:''}${p.name||'(chưa rõ tên)'}${vi?` (${vi})`:''} · ${p.dob?fd(p.dob):'?'} · ${p.passport||'?'} · hết hạn ${p.expiry?fd(p.expiry):'?'}${p.sex?' · '+(p.sex=='F'?'Nữ':'Nam'):''}`);
       allNotes.push(...notes.map(n=>(multi?`${it.label}: `:'')+n));
     }
-    if(skipped.length)lines.push(`${skipped.length==items.length?'':'Bỏ qua '}${skipped.join(', ')}: không phải trang thông tin hộ chiếu.`);
     if(!got)return bot(esc(lines.join('\n')));
     const head=`${esc(lines.join('\n'))}${allNotes.length?'\n\n'+esc(allNotes.join('\n')):''}`;
-    if(batchHits.length==got){S.src='Claude đọc hộ chiếu · ghép theo tên';return batchReport(`<span class="src">ảnh, PDF không được lưu</span>${head}\n`)}
+    if(batchHits.length==got){S.src='FastMRZ đọc hộ chiếu · ghép theo tên';return batchReport(`<span class="src">ảnh, PDF không được lưu</span>${head}\n`)}
     if(S.b.statedPax&&S.b.people.length>S.b.statedPax)S.b.statedPax=S.b.people.length;
-    finalize(S.b,todayD());track(S.b,before,'Claude (hộ chiếu)');S.stage='collect';
-    S.src='Claude đọc hộ chiếu';
-    await bot(`<span class="src">Claude đọc hộ chiếu · ảnh, PDF không được lưu</span>${head}`);
+    finalize(S.b,todayD());track(S.b,before,'FastMRZ (hộ chiếu)');S.stage='collect';
+    S.src='FastMRZ đọc hộ chiếu';
+    await bot(`<span class="src">FastMRZ đọc hộ chiếu · ảnh, PDF không được lưu</span>${head}`);
     return respond();
   }finally{busy=false;chips()}
 }
