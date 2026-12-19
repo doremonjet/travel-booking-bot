@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797702737,
+ "saved_at": 1797702831,
  "lessons": [
+  {
+   "id": "mfjt08w",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "BHDL Nhật 2 khách, gói C. Đi 25/12 VN320 SGN-NRT, về 02/01 VN319 KIX-SGN. A: 15/05/1990, PP E0000001; B: 20/08/1992, PP E0000002. Nhờ PCV check phí.",
+    "expect": {
+     "to": [
+      "Nhật Bản"
+     ],
+     "reg": "ASIA",
+     "dep": "2027-01-02",
+     "ret": "1991-05-15",
+     "pax": null,
+     "planCode": "C",
+     "people": null
+    },
+    "today": "2026-12-20",
+    "at": 1797702771458
+   }
+  },
   {
    "id": "m13jgxxx",
    "data": {
