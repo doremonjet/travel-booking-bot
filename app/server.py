@@ -10,11 +10,12 @@ import time
 from collections import defaultdict, deque
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from . import auth, claude_api, config, store
+from . import auth, claude_api, config, store, passport_ocr
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "web")
@@ -212,6 +213,37 @@ async def claude(request):
         return _deny("Dữ liệu gửi Claude không hợp lệ", 400)
 
 
+# ---------------------------------------------------------------- OCR hộ chiếu (không cần Claude API Key)
+_ocr_calls = defaultdict(deque)
+
+
+async def passport_ocr_api(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    is_pdf = media_type == "application/pdf"
+    if not is_pdf and media_type not in passport_ocr.IMAGE_TYPES:
+        return JSONResponse({"error": {"code": "bad_type", "message": "Gửi trực tiếp dữ liệu ảnh hoặc PDF."}}, status_code=415)
+    q, now = _ocr_calls[user["name"]], time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= 40:
+        return JSONResponse({"error": {"code": "rate_limited", "message": "Quá 40 tệp OCR mỗi giờ."}}, status_code=429)
+    q.append(now)
+    max_bytes = passport_ocr.MAX_PDF_BYTES if is_pdf else passport_ocr.MAX_IMAGE_BYTES
+    data = bytearray()
+    try:
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > max_bytes:
+                raise passport_ocr.OCRError("file_too_large", "Ảnh tối đa 5MB, PDF tối đa 10MB.", 413)
+            data.extend(chunk)
+        result = await run_in_threadpool(passport_ocr.scan_document, bytes(data), media_type)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    except passport_ocr.OCRError as exc:
+        return JSONResponse({"error": {"code": exc.code, "message": str(exc)}}, status_code=exc.status)
+
+
 # ---------------------------------------------------------------- Zalo
 async def zalo_webhook(request):
     from . import zalo
@@ -231,7 +263,7 @@ def _startup():
     if not auth.load_users():
         print("CẢNH BÁO: chưa có người dùng nào trong USERS – tạo bằng: python -m app.auth <mật_khẩu>")
     if not config.ANTHROPIC_API_KEY:
-        print("CẢNH BÁO: chưa đặt ANTHROPIC_API_KEY – bot chỉ dùng quy tắc, không đọc được ảnh hộ chiếu.")
+        print("CẢNH BÁO: chưa đặt ANTHROPIC_API_KEY – bot đọc tin bằng quy tắc; OCR hộ chiếu vẫn dùng FastMRZ.")
     store.conn()
     if config.ZALO_BOT_TOKEN and config.ZALO_MODE == "webhook":
         from . import zalo
@@ -255,5 +287,6 @@ app = Starlette(routes=[
     Route("/api/db/{col}", db_list),
     Route("/api/db/{col}/{id}", db_write, methods=["PUT", "PATCH", "DELETE"]),
     Route("/api/claude", claude, methods=["POST"]),
+    Route("/api/ocr/passport", passport_ocr_api, methods=["POST"]),
     Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
 ], lifespan=_lifespan)
