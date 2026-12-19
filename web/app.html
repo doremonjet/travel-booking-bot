@@ -424,11 +424,17 @@ function extractSegments(text,today){
     const up=line.toUpperCase();let m=new RegExp(`\\b(\\d{1,2})(${MONRE.toUpperCase()})\\s+([A-Z]{3})([A-Z]{3})\\b`).exec(up);
     if(m){const a=m[3],b=m[4];if((CD.AP[a]||VNA.has(a))&&(CD.AP[b]||VNA.has(b))){
       segs.push({day:+m[1],mon:MON[m[2].toLowerCase()],from:VNA.has(a)?'VN':CD.AP[a],to:VNA.has(b)?'VN':CD.AP[b],overnight:/#\d{3,4}|\+1\b/.test(up.slice(m.index+m[0].length))});used.add(i);return}}
+    // Chặng dạng "HAN - ICN 10/01/2027", "SGN-BKK 05/02", nhiều chặng trên 1 dòng cũng được
+    let found=false;
+    for(const x of up.matchAll(/\b([A-Z]{3})\s*(?:-|–|->|>|→)\s*([A-Z]{3})\b[^\d\n]{0,15}?(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?(?![\d\/])/g)){
+      const a=x[1],b=x[2];if((CD.AP[a]||VNA.has(a))&&(CD.AP[b]||VNA.has(b))&&+x[4]>=1&&+x[4]<=12){
+        segs.push({day:+x[3],mon:+x[4],year:x[5]?(x[5].length==2?2000+(+x[5]):+x[5]):null,from:VNA.has(a)?'VN':CD.AP[a],to:VNA.has(b)?'VN':CD.AP[b],overnight:false});found=true}}
+    if(found){used.add(i);return}
     m=new RegExp(`([a-z][a-z ]{2,24}?)\\s*(?:-|–|->|>|\\bden\\b|\\bto\\b)\\s*([a-z][a-z ]{2,24}?)\\s+(\\d{1,2})\\s*(${MONRE})\\b`).exec(sa(line));
     if(m){const a=place(m[1]),b=place(m[2]);if(a&&b&&a!=b){segs.push({day:+m[3],mon:MON[m[4]],from:a,to:b,overnight:false});used.add(i)}}
   });
   let prev=null;
-  for(const s of segs){let d=prev==null?parseDate(s.day,s.mon,null,today):mk(prev.getFullYear(),s.mon,s.day);if(prev&&d<prev)d=mk(d.getFullYear()+1,s.mon,s.day);s.date=prev=d}
+  for(const s of segs){if(s.year){const d0=mk(s.year,s.mon,s.day);if(d0){s.date=prev=d0;continue}}let d=prev==null?parseDate(s.day,s.mon,null,today):mk(prev.getFullYear(),s.mon,s.day);if(prev&&d<prev)d=mk(d.getFullYear()+1,s.mon,s.day);s.date=prev=d}
   return{segs,used};
 }
 function placeOf(p){
@@ -508,6 +514,9 @@ function extract(text,today=todayD()){
   if(!st&&ds.length>=2&&!hy[0]&&hy[1]){let d=mk(ds[1].getFullYear(),ds[0].getMonth()+1,ds[0].getDate());if(d>ds[1])d=mk(ds[1].getFullYear()-1,ds[0].getMonth()+1,ds[0].getDate());ds[0]=d}
   // chỉ có 1 ngày và ngày đó đứng sau "về": là ngày về, không phải ngày đi
   if(!st&&ds.length==1&&/\b(?:ve|quay ve|tro ve)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)&&!/\b(?:di|khoi hanh|bay|xuat phat|tu)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){o.ret=ds[0];ds=[]}
+  // Nhiều chặng (từ 3 ngày trở lên): xếp theo thời gian, ngày đi = đầu, ngày về = cuối
+  if(!(st&&st.depart)&&ds.length>=3){for(let k=1;k<ds.length;k++)if(ds[k]<ds[k-1]&&!hy[k])ds[k]=mk(ds[k].getFullYear()+1,ds[k].getMonth()+1,ds[k].getDate())||ds[k];
+    ds=[ds[0],new Date(Math.max(...ds))];hy=[hy[0],true];o.multiLeg=true}
   if(ds[0])o.dep=ds[0];
   if(ds.length>=2){let r=ds[1];if(r<o.dep)r=mk(r.getFullYear()+1,r.getMonth()+1,r.getDate());o.ret=r;
     // không ghi năm mà cả chuyến đã kết thúc -> chuyến năm sau
@@ -895,7 +904,9 @@ function ruleGap(o,n,raw){
   const got=o.to.length||o.reg||o.dep||o.people.length||o.statedPax||o.price||o.planCode||o.budget||o.intent||o.invoice||o.c&&(o.c.em||o.c.ph);
   const words=(n.match(/[a-z0-9]+/g)||[]).length;
   if(!got)return words>=3?'quy tắc chưa hiểu câu này':null;
-  if(/(?<![\d\/.])\d{1,2}[\/.\-]\d{1,2}(?![\d])/.test(n)&&!o.dep&&!o.people.some(p=>p.dob))return 'có ngày tháng quy tắc chưa đọc được';
+  if(/(?<![\d\/.])\d{1,2}[\/.\-]\d{1,2}(?![\d])/.test(n)&&!o.dep&&!o.ret&&!o.people.some(p=>p.dob))return 'có ngày tháng quy tắc chưa đọc được';
+  if(o.multiLeg)return 'hành trình nhiều chặng';
+  if(o.dep&&!o.to.length&&!o.reg)return 'có ngày đi nhưng chưa đọc được nước đến';
   if(/\b\d+(?:[.,]\d+)*\s*(k|tr|trieu|nghin|ngan|vnd|dong)\b/.test(n)&&!o.price&&!o.budget)return 'có số tiền quy tắc chưa đọc được';
   const caps=raw.split('\n').filter(l=>{const t=l.trim();return t.length>=6&&t==t.toUpperCase()&&/^[^\d]*[A-ZÀ-Ỹ]{2,}\s+[A-ZÀ-Ỹ]{2,}/.test(t)}).length;
   if(caps&&!o.people.length&&!o.to.length&&!o.reg)return 'có dòng chữ in hoa (tên?) quy tắc chưa đọc được';

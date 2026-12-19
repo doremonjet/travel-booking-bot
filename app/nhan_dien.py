@@ -579,6 +579,18 @@ def extract_segments(text, today):
                              "overnight": bool(re.search(r"#\d{3,4}|\+1\b", up[m.end():]))})
                 used.add(i)
                 continue
+        # Chặng dạng "HAN - ICN 10/01/2027", "SGN-BKK 05/02", nhiều chặng trên 1 dòng cũng được
+        found = False
+        for m in re.finditer(r"\b([A-Z]{3})\s*(?:-|–|->|>|→)\s*([A-Z]{3})\b[^\d\n]{0,15}?(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{4}|\d{2}))?(?![\d/])", up):
+            a, b = m.group(1), m.group(2)
+            if (a in AIRPORTS or a in VN_AIRPORTS) and (b in AIRPORTS or b in VN_AIRPORTS) and 1 <= int(m.group(4)) <= 12:
+                y = m.group(5)
+                segs.append({"day": int(m.group(3)), "mon": int(m.group(4)), "year": (int(y) + 2000 if len(y) == 2 else int(y)) if y else None,
+                             "from": "VN" if a in VN_AIRPORTS else AIRPORTS[a], "to": "VN" if b in VN_AIRPORTS else AIRPORTS[b], "overnight": False})
+                found = True
+        if found:
+            used.add(i)
+            continue
         n = strip_accents(line).lower()
         if m := re.search(rf"([a-z][a-z ]{{2,24}}?)\s*(?:-|–|->|>|\bden\b|\bto\b)\s*([a-z][a-z ]{{2,24}}?)\s+(\d{{1,2}})\s*({MON_RE})\b", n):
             def place(p):
@@ -594,6 +606,14 @@ def extract_segments(text, today):
     # gán năm: chặng đầu theo hôm nay, các chặng sau không lùi ngày
     prev = None
     for s in segs:
+        if s.get("year"):
+            try:
+                d = date(s["year"], s["mon"], s["day"])
+            except ValueError:
+                d = None
+            if d:
+                s["date"] = prev = d
+                continue
         d = _parse_date(s["day"], s["mon"], None, today) if prev is None else date(prev.year, s["mon"], s["day"])
         if prev and d < prev:
             d = d.replace(year=d.year + 1)
@@ -749,6 +769,17 @@ def extract_rules(text: str, today: date | None = None) -> dict:
     if ret_only:
         out["return"] = dates[0]
         dates = []
+    # Nhiều chặng (từ 3 ngày trở lên, không phải PNR): xếp theo thứ tự thời gian, ngày đi = đầu, ngày về = cuối
+    if not (seg_trip and seg_trip["depart"]) and len(dates) >= 3:
+        for k in range(1, len(dates)):
+            if dates[k] < dates[k - 1] and not has_year[k]:
+                try:
+                    dates[k] = dates[k].replace(year=dates[k].year + 1)
+                except ValueError:
+                    pass
+        dates = [dates[0], max(dates)]
+        has_year = [has_year[0], True]
+        out["multi_leg"] = True
     if dates:
         out["depart"] = dates[0]
     if len(dates) >= 2:
@@ -1042,6 +1073,12 @@ TESTS = [
 # Tin nhắn THẬT của đại lý (đã thay tên, số hộ chiếu, ngày sinh bằng dữ liệu giả). Hôm nay giả định 19/12/2026.
 TODAY_REAL = date(2026, 12, 19)
 REAL_TESTS = [
+    ("Hành trình: HAN - ICN 10/01/2027, ICN - NRT 15/01/2027, NRT - HAN 20/01/2027",
+     dict(countries=["Hàn Quốc", "Nhật Bản"], region="ASIA", depart="2027-01-10", ret="2027-01-20", days=11)),
+    ("chặng 1: SGN-BKK 05/02/2027\nchặng 2: BKK-SIN 08/02/2027\nchặng 3: SIN-SGN 12/02/2027",
+     dict(countries=["Thái Lan", "Singapore"], region="SEA", depart="2027-02-05", ret="2027-02-12", days=8)),
+    ("đi Pháp 07/01/2027, qua Ý 12/01/2027, Đức 16/01/2027, về 22/01/2027 2 người",
+     dict(countries=["Pháp", "Ý", "Đức"], region="WW", depart="2027-01-07", ret="2027-01-22", days=16, pax=2)),
     ("14/12 - 18/12/2027 TRUNG QUỐC\n224.000 / khách\nNGUYEN VAN AN 260690 C1234567\nTRAN THI BINH 05101988 C7654321",
      dict(countries=["Trung Quốc"], region="ASIA", depart="2027-12-14", ret="2027-12-18", days=5, pax=2, price=224000, people=2)),
     ("BOOK GIÚP EM BẢO HIỂM ĐI PHÁP – TOÀN CẦU\nTRAN THI MAU\nADD: No. 10, Alley 10, Pho Mau Street, Ward 1, Province X\nLE VAN THU\nADD: NO. 9A99, Building C6, Toa Mau, 119 Pho Thu Street, Ward 2, Hanoi\nTHỜI GIAN: TỪ 07/01/2027 ĐẾN 20/01/2027\nPLAN  A2 854K",
