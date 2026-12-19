@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797700953,
+ "saved_at": 1797701115,
  "lessons": [
+  {
+   "id": "m175tkzm",
+   "data": {
+    "msg": "Chào PCV,\n\nTôi có khách hàng muốn mua bảo hiểm du lịch cho gia đình với thông tin ban đầu như sau:\n\n- Người mua: AN BINH CHAU\n- Ngày sinh: 18/07/1985\n- Số hộ chiếu: X0000001\n- Điện thoại: 0912345678\n- Email: CHAU@example.com\n\nThông tin chuyến đi:\n\n- Khởi hành từ Việt Nam ngày 28/12/2026.\n- Đến Nhật Bản ngày 29/12/2026.\n- Sau đó bay sang Hàn Quốc ngày 03/01/2027.\n- Trở về Việt Nam ngày 08/01/2027.\n- Tổng cộng 4 người: 2 người lớn và 2 trẻ em.\n\nThông tin các thành viên:\n\n1. AN BINH CHAU – 41 tuổi.\n2. DUNG GIANG HANH – 39 tuổi.\n3. AN KHANH LINH – 12 tuổi.\n4. AN KHANH MINH – 6 tuổi.\n\nĐại lý muốn khách tham gia gói cao cấp nhất.\n\nLưu ý: Khách hàng chưa quyết định có mua bảo hiểm cho toàn bộ hành trình hay chỉ Nhật Bản. Ngoài ra, bé nhỏ nhất có tiền sử bệnh hen suyễn.\n\nNhờ PCV kiểm tra khả năng tham gia, tư vấn chương trình phù hợp và báo phí giúp tôi. Nếu cần thêm thông tin GIANG cứ hỏi lại.",
+    "expect": {
+     "to": [
+      "Nhật Bản",
+      "Hàn Quốc"
+     ],
+     "reg": "ASIA",
+     "dep": "2026-12-28",
+     "ret": "2027-01-08",
+     "pax": 4,
+     "planCode": "A"
+    },
+    "today": "2026-12-20",
+    "at": 1797701072833,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "miynqb9",
    "data": {
