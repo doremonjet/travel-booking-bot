@@ -132,7 +132,7 @@ Trên Render, mở Web Service → Environment, thêm các biến (không commit
 | GEMINI_MODEL | gemini-3.8-flash (mặc định) |
 | GEMINI_FALLBACK_MODEL | gemini-3.5-flash-lite (mặc định; dùng khi model chính hết lượt miễn phí; để trống nếu không cần) |
 | GROQ_API_KEY | Tuỳ chọn, dự phòng khi Gemini lỗi / hết lượt / sai khoá. Lấy tại https://console.groq.com/keys (gói miễn phí) |
-| GROQ_MODEL | llama-3.3-70b-versatile (mặc định) |
+| GROQ_MODEL | Để trống = thử lần lượt llama-3.3-70b-versatile, openai/gpt-oss-120b, llama-3.1-8b-instant; có thể ghi nhiều model cách nhau dấu phẩy |
 
 Bấm Save Changes để máy chủ khởi động lại. Có thể xoá các biến cũ OPENAI_API_KEY, OPENAI_MODEL, OPENAI_REASONING_EFFORT, ANTHROPIC_API_KEY, CLAUDE_MODEL: bản này không dùng nữa.
 

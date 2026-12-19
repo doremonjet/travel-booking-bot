@@ -60,8 +60,10 @@ def _groq_key():
     return _env_key("GROQ_API_KEY")
 
 
-def groq_model():
-    return os.environ.get("GROQ_MODEL", "").strip() or config.GROQ_MODEL
+def groq_models():
+    """GROQ_MODEL có thể ghi nhiều model, cách nhau dấu phẩy; thử lần lượt."""
+    raw = os.environ.get("GROQ_MODEL", "").strip() or config.GROQ_MODEL
+    return [m.strip() for m in raw.split(",") if m.strip()]
 
 
 def models():
@@ -80,7 +82,7 @@ def chain():
     """Thứ tự thử: (provider, model) — Gemini chính → Gemini dự phòng → Groq."""
     out = [("gemini", m) for m in models()] if _key() else []
     if _groq_key():
-        out.append(("groq", groq_model()))
+        out += [("groq", m) for m in groq_models()]
     return out
 
 
@@ -168,6 +170,8 @@ def _gemini_contents(messages, mask):
 def _post(url, headers, payload, timeout, provider):
     try:
         r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+    except requests.Timeout:
+        raise ClaudeError("network", f"{provider}: quá {timeout} giây chưa trả lời (model chậm hoặc đang quá tải)") from None
     except requests.RequestException:
         raise ClaudeError("network", f"{provider}: không kết nối được API") from None
     if r.status_code >= 400:
@@ -191,6 +195,14 @@ def _http_error(r, provider):
     msg = str(err.get("message") or "").lower()
     reasons = " ".join(str(d.get("reason", "")) for d in err.get("details") or [] if isinstance(d, dict)).upper()
     st = r.status_code
+    e = _http_error_core(r, provider, err, status, kind, msg, reasons, st)
+    detail = re.sub(r"\s+", " ", str(err.get("message") or "")).strip()[:160]
+    if detail:
+        e = ClaudeError(e.code, f"{e} Chi tiết: {detail}")
+    return e
+
+
+def _http_error_core(r, provider, err, status, kind, msg, reasons, st):
     if "invalid_api_key" in kind or "API_KEY_INVALID" in reasons or "api key not valid" in msg or "api key expired" in msg or st == 401 or \
             (st == 403 and ("permission" in status.lower() or "api key" in msg)):
         return ClaudeError("auth", f"{provider}: khoá API sai, hết hạn hoặc chưa bật Gemini API cho dự án (HTTP {st}). Tạo khoá mới ở aistudio.google.com.")
@@ -300,7 +312,18 @@ def ask_result(prompt=None, messages=None, images=None, pdfs=None, max_tokens=No
     raise ClaudeError(real[0][1].code, " | ".join(f"{m}: {e}" for m, e in real))
 
 
-def check_providers(timeout=20):
+def groq_available():
+    """Danh sách model Groq mà khoá này dùng được (để gợi ý khi GROQ_MODEL sai)."""
+    try:
+        r = requests.get(GROQ_API.rsplit("/chat/completions", 1)[0] + "/models",
+                         headers={"Authorization": "Bearer " + _groq_key()}, timeout=15)
+        ids = [m.get("id", "") for m in (r.json() or {}).get("data", []) if isinstance(m, dict)]
+        return sorted(i for i in ids if i and not re.search(r"whisper|tts|guard|prompt-guard|orpheus", i, re.I))[:20]
+    except (requests.RequestException, ValueError, AttributeError):
+        return []
+
+
+def check_providers(timeout=45):
     """Gửi 1 yêu cầu rất ngắn tới từng model (Gemini chính, dự phòng, Groq) để xem còn dùng được không."""
     out = []
     contents = [{"role": "user", "parts": [{"text": "Trả lời đúng một chữ: ok"}]}]
@@ -309,7 +332,10 @@ def check_providers(timeout=20):
             (_gemini if provider == "gemini" else _groq)(model, contents, 32, timeout, False)
             out.append({"provider": provider, "model": model, "ok": True, "code": None, "message": "Dùng được"})
         except ClaudeError as exc:
-            out.append({"provider": provider, "model": model, "ok": False, "code": exc.code, "message": str(exc)})
+            item = {"provider": provider, "model": model, "ok": False, "code": exc.code, "message": str(exc)}
+            if provider == "groq" and exc.code == "bad_model":
+                item["available"] = groq_available()
+            out.append(item)
     return out
 
 

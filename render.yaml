@@ -31,8 +31,6 @@ services:
         value: gemini-3.5-flash-lite
       - key: GROQ_API_KEY
         sync: false          # dán khoá Groq (console.groq.com/keys) – dự phòng khi Gemini lỗi / hết lượt
-      - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
       - key: CLAUDE_CALLS_PER_HOUR
         value: "200"
       - key: PAY_LINK_TEMPLATE
