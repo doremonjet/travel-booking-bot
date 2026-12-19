@@ -354,11 +354,14 @@ function normalizeSeps(t){
   t=t.replace(/(?<=\p{L})(?<!\dk)(?<!\dtr)\s*[\/;\-]\s*(?=\d)/giu,' ; ');
   return t.replace(new RegExp(`(?<=\\d)\\s*[/;\\-]\\s*(?=\\p{L})(?!${UNIT})`,'giu'),' ; ');
 }
+// dòng ngay sau tên là ngày sinh / hộ chiếu (khối dọc) -> không tách tên riêng
+const ATTR_NEXT=/^(?:dob|ns|ngay sinh|sinh ngay|nam sinh|birth|date of birth|passport|pp|hc|ho chieu|so hc|so ho chieu|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}\b|[a-z]\d{7}\b)/;
 function extractPeople(text,today){
   const people=[],rest=[];
   const add=p=>{p.name=sa(p.name||'').toUpperCase().replace(/\s+/g,' ').trim();
     const k=d=>d?+d:null;if(p.name&&!people.some(x=>x.name==p.name&&k(x.dob)===k(p.dob)))people.push(p)};
-  for(const line of text.split(/\r?\n/)){
+  const LINES=text.split(/\r?\n/);
+  for(const [li,line] of LINES.entries()){
     const s=line.trim();let m;
     // dòng địa chỉ (ADD:, Address, ĐC, Địa chỉ): không đọc tên / số hộ chiếu trong địa chỉ (vd "NO. 9A99")
     if(ADDRESS_LINE.test(sa(s)))continue;
@@ -382,7 +385,7 @@ function extractPeople(text,today){
       if(ds.length||pp.length){add({name:m[1],title:m[2],sex:TITLE_SEX[m[2].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
     // dòng chỉ có họ tên viết hoa, chưa kèm ngày sinh / hộ chiếu: "TRAN THI MAU"
     {const w=sa(s).split(/\s+/).filter(Boolean);
-      if(s&&s==s.toUpperCase()&&w.length>=2&&w.length<=5&&SURNAMES.has(w[0])&&w.every(x=>/^[a-z]+$/.test(x))&&!w.slice(1).some(x=>NAME_STOP.has(x))&&!CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(w.join(' ')))){add({name:w.join(' ').toUpperCase()});continue}}
+      if(s&&s==s.toUpperCase()&&w.length>=2&&w.length<=5&&SURNAMES.has(w[0])&&w.every(x=>/^[a-z]+$/.test(x))&&!w.slice(1).some(x=>NAME_STOP.has(x))&&!CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(w.join(' ')))&&!ATTR_NEXT.test(sa((LINES.slice(li+1).find(x=>x.trim())||'').trim()).toLowerCase())){add({name:w.join(' ').toUpperCase()});continue}}
     rest.push(line);
   }
   const restText=normalizeSeps(rest.join('\n'));let fr=findFreePeople(sa(rest.join('\n')),today);
@@ -479,6 +482,8 @@ function extract(text,today=todayD()){
   if(!ds.length){if(/\b(?:tu|ngay|sang|toi|chieu|trua)\s+mai\b|\bmai\s+(?:di|bay|khoi hanh|xuat phat)\b/.test(n))ds=[addDays(today,1)];
     else if(/\bngay mot\b/.test(n))ds=[addDays(today,2)];else if(/\b(?:tu|di|bay)\s+hom nay\b|\bhom nay\s+(?:di|bay)\b/.test(n))ds=[new Date(today)]}
   if(st&&st.depart)ds=[st.depart].concat(st.ret?[st.ret]:[]);
+  // "14/12 - 18/12/2027": ngày đi không ghi năm -> lấy năm của ngày về (lùi 1 năm nếu ngày đi rơi sau ngày về)
+  if(!st&&ds.length>=2&&!hy[0]&&hy[1]){let d=mk(ds[1].getFullYear(),ds[0].getMonth()+1,ds[0].getDate());if(d>ds[1])d=mk(ds[1].getFullYear()-1,ds[0].getMonth()+1,ds[0].getDate());ds[0]=d}
   if(ds[0])o.dep=ds[0];
   if(ds.length>=2){let r=ds[1];if(r<o.dep)r=mk(r.getFullYear()+1,r.getMonth()+1,r.getDate());o.ret=r;
     // không ghi năm mà cả chuyến đã kết thúc -> chuyến năm sau
@@ -625,6 +630,7 @@ function summary(b){
   if(p&&b.days&&b.reg)L.push(`${planLabel(p)} → phí: ${money(premium(b))}`);
   if(b.people.length)L.push(...b.people.map((x,i)=>`${i+1}. ${x.name}${x.dob?' · '+fd(x.dob):''}${x.passport?' · '+x.passport:''}${x.age!=null?` · ${x.age} tuổi`:''}`).slice(0,8),...(b.people.length>8?[`… và ${b.people.length-8} người nữa`]:[]));
   if(b.invoice)L.push('Có xuất hoá đơn');
+  if(b.perPerson)L.push('Xuất giấy chứng nhận riêng từng người');
   return L.join('\n');
 }
 async function route(raw){
@@ -634,6 +640,10 @@ async function route(raw){
   if(S.stage=='confirm'&&/^\s*(ok|dong y|tao don|gui pcv|xac nhan|van gui|van tao don)\s*$/.test(n))return create();
   const blocks=splitBatch(raw);if(blocks.length>=2)return doBatch(blocks);
   if(S.b){const cmd=parseEditCmd(raw);if(cmd)return applyEdit(cmd.fn,cmd.label)}
+  const perPerson=PER_PERSON.test(n);
+  if(perPerson){const o=extract(joinVertical(raw));const info=o.to.length||o.reg||o.dep||o.people.length||o.statedPax||o.price;
+    if(!info){if(!S.b||S.stage=='sent'&&!canEditNow()){S.perPersonPending=true;return bot('Dạ được ạ. Em ghi nhận xuất giấy chứng nhận riêng cho từng người, sẽ áp dụng cho booking anh/chị gửi tiếp theo.')}
+      return applyEdit(b=>{b.perPerson=true},'Xuất giấy chứng nhận riêng từng người (mỗi người 1 file)')}}
   // Agent 1: ý định
   const it=intentOf(raw,n);S.intent=it.k;
   if(it.k=='status')return doStatus(it.id);
@@ -684,6 +694,7 @@ async function route(raw){
   S.src=(S.editing?'Ý định: Sửa booking '+S.editing+' · ':'')+src;
   S.msgs.push(raw);
   const b=mergeInto(S.b,o,text);b.diff=o.diff||[];S.stage='collect';
+  if(perPerson||S.perPersonPending){b.perPerson=true;S.perPersonPending=false}
   if(before)track(b,before,fromClaude?'AI':'Quy tắc');else b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp']});
   if(fromClaude){const got=await autoLearn(text,r,o);if(got.length)S.src+=' · đã dạy bot: '+got.join(', ')}
   return respond();
@@ -1129,6 +1140,7 @@ $('qbody').addEventListener('click',e=>{
     return applyEdit(b=>{b.people.splice(i,1);if(b.statedPax&&b.statedPax>b.people.length)b.statedPax=Math.max(b.people.length,b.statedPax-1)},'Bỏ hành khách '+(nm||i+1))}
   if(e.target.closest('[data-addp]'))return applyEdit(b=>{b.people.push({name:'KHACH '+(b.people.length+1),dob:null,passport:null,expiry:null});if(b.statedPax&&b.statedPax<b.people.length)b.statedPax=b.people.length},'Thêm hành khách');
   if(e.target.closest('[data-undo]'))return undoEdit();
+  if(e.target.closest('[data-perp]'))return applyEdit(b=>{b.perPerson=false},'Xuất 1 giấy chứng nhận chung');
 });
 $('qbody').addEventListener('keydown',e=>{const c=e.target.closest&&e.target.closest('[data-edit]');if(c&&(e.key=='Enter'||e.key==' ')&&e.target===c){e.preventDefault();openCellEditor(c)}});
 // ---- PCV hoàn tất booking = bài học đã xác nhận (dữ liệu chuẩn nhất)
@@ -1215,6 +1227,7 @@ function renderQuote(){
     ${row('Số ngày',b.days,'days')}
     ${row('Số người',b.pax?`${b.pax}${b.kids?` <small>${b.kids} trẻ em</small>`:''}${b.family?' <small>hợp đồng gia đình</small>':''}`:'','pax')}
   </dl>
+  ${b.perPerson?`<p class="agent">Xuất <b>giấy chứng nhận riêng từng người</b> (${b.pax||b.people.length||'?'} file)${ed?' <button type="button" class="addp" data-perp="0">Gộp 1 GCN</button>':''}</p>`:''}
   ${b.planCode||b.price?`<p class="agent">Đại lý chọn ${b.planCode?'<b>gói '+esc(b.planCode)+'</b>':''}${b.price?` · báo <b>${money(b.price)}</b>/người`:''}</p>`:''}
   <h3>Gói bảo hiểm${locked?'':' <small>bấm để chọn</small>'}</h3>
   <div class="scroll"><table class="plans"><thead><tr><th>Gói</th><th class="d">Y tế</th><th class="d">Tai nạn</th><th class="d">Sự cố bất ngờ</th><th class="num">Phí / ${U}</th></tr></thead><tbody>${plans.map(prow).join('')}</tbody></table></div>
@@ -1359,21 +1372,92 @@ async function unzipFile(f){
   }
   return{files:out,skip:(data.skipped||[]).map(x=>x.path+': '+x.reason)};
 }
+// ===================== FILE EXCEL (rooming list / danh sách khách) =====================
+// Máy chủ đọc .xlsx (openpyxl, không lưu file) -> trang tìm dòng tiêu đề, ghép mỗi khách thành 1 dòng "HỌ/TÊN MR 12/03/1985 C1234567"
+// rồi đọc như tin nhắn chuyển tiếp: tự gộp vào booking đang làm / ghép đúng nhóm theo tên.
+const XLSX_TYPE='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const isXlsx=f=>f&&(/spreadsheetml/.test(f.type||'')||/\.xlsx$/i.test(f.name||''));
+const isOldXls=f=>f&&/\.xls$/i.test(f.name||'');
+async function readSheet(f){
+  if(f.size>5*1024*1024)throw {code:'file_too_large',message:'File Excel tối đa 5MB.'};
+  const r=await fetch('/api/sheet/parse',{method:'POST',headers:{'Content-Type':XLSX_TYPE},body:f,credentials:'same-origin'});
+  if(r.status===401){location.href='/login';throw {code:'not_granted',message:'Phiên đăng nhập đã hết.'}}
+  let d;try{d=await r.json()}catch(e){throw {code:'bad_response',message:'Máy chủ chưa đọc được file Excel. Kiểm tra bản cập nhật trên Render.'}}
+  if(!r.ok)throw {code:d.error?.code||'http_'+r.status,message:d.error?.message||'Không đọc được file Excel.'};
+  return d;
+}
+const SHEET_COLS=[ // thứ tự kiểm tra quan trọng: "hạn hộ chiếu" phải là hạn, không phải số hộ chiếu
+  ['exp',/(het han|ngay het|expiry|expiration|date of exp|valid (until|to)|han (ho chieu|hc))/],
+  ['dob',/(ngay sinh|nam sinh|date of birth|birth ?date|^dob$|^ns$|^d\.?o\.?b)/],
+  ['pp',/(so ho chieu|ho chieu|passport|^pp( no\.?)?$|^so hc$|^hc$|ppt)/],
+  ['sex',/^(gioi tinh|sex|gender|title|danh xung|mr ?\/ ?ms|mr\/mrs)$/],
+  ['nat',/(quoc tich|nationality)/],
+  ['sur',/^(ho|surname|last ?name|family ?name)$/],
+  ['giv',/^(ten|ten dem va ten|given ?names?|first ?name|middle (and|&) first name)$/],
+  ['name',/(ho (va )?ten|full ?name|^name$|passenger|ten khach|^khach( hang)?$|guest|traveller|ho ten khach)/],
+];
+function sheetHeader(rows){
+  for(let i=0;i<Math.min(rows.length,15);i++){
+    const map={};rows[i].forEach((c,j)=>{const t=sa(String(c||'')).replace(/[^a-z0-9\/&.' ]/g,' ').replace(/\s+/g,' ').trim();if(!t)return;
+      for(const [k,re] of SHEET_COLS)if(re.test(t)&&map[k]==null){map[k]=j;break}});
+    if((map.name!=null||map.sur!=null)&&(map.dob!=null||map.pp!=null))return{i,map};
+  }
+  return null;
+}
+const sheetDate=v=>{v=String(v||'').trim();let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v);if(m)return `${m[3].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[1]}`;
+  return /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(v)||/^\d{1,2}[A-Z]{3}\d{2,4}$/i.test(v)?v:''};
+function sheetPeopleText(d){
+  const lines=[];let found=0,used=[];
+  for(const sh of d.sheets||[]){
+    const rows=sh.rows||[],h=sheetHeader(rows);
+    if(!h){if(rows.length&&!found)lines.push(...rows.map(r=>r.filter(Boolean).join(' ')));continue}
+    used.push(sh.name);
+    for(const r of rows.slice(h.i+1)){
+      const g=k=>h.map[k]!=null?String(r[h.map[k]]??'').trim():'';
+      let name=(g('name')||[g('sur'),g('giv')].filter(Boolean).join(' ')).replace(/\s+/g,' ').trim();
+      if(!name||/\d/.test(name)||name.length>80)continue;
+      const w=sa(name).toUpperCase().replace(/[^A-Z' \-]/g,' ').split(/\s+/).filter(Boolean);if(w.length<2)continue;
+      const sx=sa(g('sex'));const title=/^(m|male|nam|mr|mstr)\b/.test(sx)?'MR':/^(f|female|nu|ms|mrs|miss)\b/.test(sx)?'MS':'';
+      const pp=g('pp').toUpperCase().replace(/\s+/g,''),dob=sheetDate(g('dob')),exp=sheetDate(g('exp'));
+      lines.push(`${w[0]}/${w.slice(1).join(' ')}${title?' '+title:''}${dob?' '+dob:''}${pp?' '+pp:''}${exp?' '+exp:''}`);found++;
+    }
+  }
+  return{text:lines.join('\n'),count:found,sheets:used};
+}
+// ===================== XUẤT GCN RIÊNG TỪNG NGƯỜI =====================
+const PER_PERSON=/\b(?:moi|tung)\s+(?:nguoi|ng|khach|pax)\s*(?:mot|1)?\s*(?:file|gcn|giay|don|hop dong|cert|ban)\b|\b(?:xuat|in|tach|lam|cap)\s+(?:gcn\s+|file\s+|don\s+)?(?:rieng|le|tung nguoi|tung ng)\b|\bmoi\s+(?:nguoi|ng|khach)\s+(?:mot|1)\s+(?:file|gcn|giay|don)\b/;
+function nextCerts(n){
+  const yy=String(todayD().getFullYear()).slice(2),re=new RegExp('^TF'+yy+'-(\\d{6})$');
+  let max=0;for(const r of BK.list){for(const c of [r.cert,...(r.certs||[]).map(x=>x.cert)]){const x=re.exec(c||'');if(x)max=Math.max(max,+x[1])}}
+  return Array.from({length:n},(_,i)=>`TF${yy}-${String(max+1+i).padStart(6,'0')}`);
+}
+
 async function handleImages(files){
-  files=[...files];const zips=files.filter(isZip),txts=files.filter(f=>isTxt(f)&&!isZip(f));
+  files=[...files];const zips=files.filter(isZip),txts=files.filter(f=>isTxt(f)&&!isZip(f)),sheets=files.filter(isXlsx),oldXls=files.filter(isOldXls);
   files=files.filter(f=>isImg(f)||isPdf(f));
-  if((!files.length&&!zips.length&&!txts.length)||busy)return;busy=true;$('chips').innerHTML='';
+  if((!files.length&&!zips.length&&!txts.length&&!sheets.length&&!oldXls.length)||busy)return;busy=true;$('chips').innerHTML='';
   try{
     const fromZip=new Set();
+    for(const f of oldXls){addMsg('me',`<span class="fw">↪ File Excel</span><span class="pdfchip">${esc(f.name)}</span>`);await bot('File .xls (Excel đời cũ) em chưa đọc được. Anh/chị mở bằng Excel, chọn Lưu thành (Save As) định dạng .xlsx rồi gửi lại nhé.')}
     for(const z of zips){
       addMsg('me',`<span class="fw">↪ File ZIP</span><span class="pdfchip">${esc(z.name||'tệp.zip')}</span>`);
       const t=typing(`Đang giải nén ${z.name||'file ZIP'}…`);
       try{const r=await unzipFile(z);t.remove();
-        const im=r.files.filter(isImg),pd=r.files.filter(isPdf),tx=r.files.filter(isTxt);
+        const im=r.files.filter(isImg),pd=r.files.filter(isPdf),tx=r.files.filter(isTxt);sheets.push(...r.files.filter(isXlsx));
         im.concat(pd).forEach(x=>fromZip.add(x));files.push(...im,...pd);txts.push(...tx);
         const list=r.files.map(x=>x.name).slice(0,12).join('\n• ');
         await bot(`<span class="src">Giải nén ${esc(z.name||'ZIP')} · file không được lưu</span>Có ${r.files.length} file đọc được: ${im.length} ảnh, ${pd.length} PDF, ${tx.length} file chữ${r.files.length?':\n• '+esc(list)+(r.files.length>12?'\n…':''):''}${r.skip.length?`\n\nBỏ qua ${r.skip.length} file không đọc được: ${esc(r.skip.slice(0,6).join(', '))}${r.skip.length>6?'…':''}`:''}`)}
       catch(e){t.remove();if(e&&e.code=='not_granted')return;await bot(`${esc(z.name||'File ZIP')}: ${esc(e?.message||'Không giải nén được ZIP, vui lòng kiểm tra lại file.')}`)}
+    }
+    // file Excel: danh sách khách
+    for(const f of sheets){
+      addMsg('me',`<span class="fw">↪ File Excel</span><span class="pdfchip">${esc(f.name||'danh-sach.xlsx')}</span>`);
+      const t=typing(`Đang đọc ${f.name||'file Excel'}…`);let d=null;
+      try{d=await readSheet(f)}catch(e){t.remove();await bot(`${esc(f.name||'File Excel')}: ${esc(e?.message||'Không đọc được file Excel.')}`);continue}
+      t.remove();const s=sheetPeopleText(d);
+      if(!s.text.trim()){await bot(`${esc(f.name)}: file không có dữ liệu.`);continue}
+      await bot(`<span class="src">Đọc ${esc(f.name||'file Excel')} · file không được lưu</span>${s.count?`Tìm thấy ${s.count} khách${s.sheets.length?` (sheet ${esc(s.sheets.join(', '))})`:''}, em ghép vào booking:`:'Không thấy dòng tiêu đề (Họ tên, Ngày sinh, Hộ chiếu…), em đọc từng dòng như tin nhắn:'}`);
+      S.src=null;await route(s.text);
     }
     // file chữ: đọc như tin nhắn đại lý chuyển tiếp
     for(const f of txts){
@@ -1488,6 +1572,7 @@ function validate(b){
   }
   for(const p of b.people)if(p.expiry&&b.ret&&p.expiry<b.ret)add('Nghiệp vụ','warn',`Hộ chiếu ${p.name} hết hạn trước ngày về`);
   if(b.batchWarn)add('Nghiệp vụ','warn',b.batchWarn);
+  if(b.perPerson)add('Nghiệp vụ','warn',`Đại lý yêu cầu xuất GCN riêng từng người (${b.pax||b.people.length} file)`);
   for(const p of b.people)if(p.dob&&dayDiff(b.dep||today,p.dob)<RULES.minWeeks*7)add('Nghiệp vụ','err',`${p.name}: chưa đủ ${RULES.minWeeks} tuần tuổi`);
   if(b.price&&b.reg&&b.days){const pl=planOf(b),x=pl&&parts(b,pl),m=priceMatches(b);
     if(x&&Math.abs(x.unit-b.price)<1000)add('Nghiệp vụ','ok',`Giá đại lý báo ${money(b.price)}/${unitLabel(b)} khớp biểu phí (${planLabel(pl)})`);
@@ -1547,7 +1632,7 @@ async function updateBooking(id,patch,by,text){
 }
 function toRecord(b,v){
   return{trip:{to:b.to,transit:b.transit,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),days:b.days||null,pax:b.pax||null,kids:b.kids||0,family:!!b.family,inbound:b.inbound||null},
-    plan:{code:b.planCode||null,label:planLabel(planOf(b)||SUGG)},premium_est:premium(b),price_quoted:b.price||null,invoice:!!b.invoice,
+    plan:{code:b.planCode||null,label:planLabel(planOf(b)||SUGG)},premium_est:premium(b),price_quoted:b.price||null,invoice:!!b.invoice,per_person:!!b.perPerson,
     contact:{em:b.c.em||null,ph:b.c.ph||null,addr:b.c.addr||null},
     people:b.people.map(p=>({name:p.name,dob:iso(p.dob),passport:p.passport||null,expiry:iso(p.expiry),age:p.age??null,relation:p.relation||null,sex:p.sex||null})),
     ages:b.ages||[],checks:{errors:v.errors,warns:v.warns},msgs:S.msgs.slice(-20).map(m=>m.slice(0,4000)),changes:(b.hist||[]).slice(-30),draft:enc(b),source:S.src||''};
@@ -1774,7 +1859,7 @@ function detailHTML(r){
   const acts=((FLOW[r.type]||{})[r.status]||[]);
   const form=A.act?`<form class="aform" id="aform"><b>${ACT[A.act]}</b>
     ${A.act=='confirm'?`<label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" required value="${r.premium_final||r.premium_est||''}"></label><label>Link thanh toán${payIsFake()?' (giả định, tự tạo)':''}<input id="a_link" type="url" required pattern="https://.*" value="${esc(payLinkFor(r))}"></label>`:''}
-    ${A.act=='done'?`<label>Số giấy chứng nhận (tự cấp)<input id="a_cert" required value="${esc(nextCert())}"></label><label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" value="${r.premium_final||r.premium_est||''}"></label>`:''}
+    ${A.act=='done'?(r.per_person&&(r.people||[]).length>1?`<label>Số GCN từng người (tự cấp, mỗi dòng: HỌ TÊN: số GCN)<textarea id="a_certs" rows="${Math.min(10,(r.people||[]).length)}" required>${esc(nextCerts((r.people||[]).length).map((c,i)=>`${r.people[i].name}: ${c}`).join('\n'))}</textarea></label><input id="a_cert" type="hidden" value="x">`:`<label>Số giấy chứng nhận (tự cấp)<input id="a_cert" required value="${esc(nextCert())}"></label>`)+`<label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" value="${r.premium_final||r.premium_est||''}"></label>`:''}
     ${['need','cancel','confirmCancel','rejectCancel','resolve'].includes(A.act)?`<label>${A.act=='need'?'Cần bổ sung gì':'Ghi chú'}<textarea id="a_note" rows="2" ${A.act=='need'?'required':''}></textarea></label>`:''}
     <div class="acts"><button class="pri">Xác nhận</button><button type="button" id="a_x">Thôi</button></div></form>`:'';
   const checks=r.checks?[...(r.checks.errors||[]).map(x=>`<li class="e">${esc(x)}</li>`),...(r.checks.warns||[]).map(x=>`<li class="w">${esc(x)}</li>`)].join(''):'';
@@ -1783,7 +1868,7 @@ function detailHTML(r){
   ${acts.length?`<div class="acts">${acts.map(a=>`<button type="button" data-act="${a}" class="${a=='take'||a=='done'||a=='resolve'?'pri':''}">${ACT[a]}</button>`).join('')}</div>`:''}
   ${form}
   ${r.type=='booking'?`<dl class="trip">${row('Nơi đến',esc((t.to||[]).join(', '))+(t.transit&&t.transit.length?`<small>quá cảnh ${esc(t.transit.join(', '))}</small>`:''))}${row('Vùng',REG[t.reg])}${row('Ngày đi',fd(fromIso(t.dep)))}${row('Ngày về',fd(fromIso(t.ret)))}${row('Số ngày',t.days)}${row('Số người',t.pax?t.pax+(t.kids?` <small>${t.kids} trẻ em</small>`:'')+(t.family?' <small>hợp đồng gia đình</small>':''):'')}</dl>
-  <dl class="trip two">${row('Gói',esc((r.plan&&r.plan.code?'Gói '+r.plan.code+' · ':'')+(r.plan&&r.plan.label||'')))}${row('Phí theo biểu phí',r.premium_est?money(r.premium_est):'')}${row('Đại lý báo',r.price_quoted?money(r.price_quoted)+'/người':'')}${row('Hoá đơn',r.invoice?'Có xuất hoá đơn':'Không')}${r.cert?row('Số GCN',esc(r.cert)):''}${r.premium_final?row('Phí chính thức',money(r.premium_final)):''}${r.pay_link?row('Link thanh toán',/^https:\/\//.test(r.pay_link)?`<a href="${esc(r.pay_link)}" target="_blank" rel="noopener noreferrer">${esc(r.pay_link)}</a>`:esc(r.pay_link)):''}${r.status=='Chờ thanh toán'?row('Thanh toán',r.paid_claim?'<b>Đại lý báo khách đã thanh toán</b> — kiểm tra tiền về':'Chờ khách thanh toán'):''}</dl>
+  <dl class="trip two">${row('Gói',esc((r.plan&&r.plan.code?'Gói '+r.plan.code+' · ':'')+(r.plan&&r.plan.label||'')))}${row('Phí theo biểu phí',r.premium_est?money(r.premium_est):'')}${row('Đại lý báo',r.price_quoted?money(r.price_quoted)+'/người':'')}${row('Hoá đơn',r.invoice?'Có xuất hoá đơn':'Không')}${row('Xuất GCN',r.per_person?`<b>Riêng từng người</b> (${(r.people||[]).length} file)`:'Một GCN chung')}${r.cert?row('Số GCN',esc(r.cert)):''}${r.premium_final?row('Phí chính thức',money(r.premium_final)):''}${r.pay_link?row('Link thanh toán',/^https:\/\//.test(r.pay_link)?`<a href="${esc(r.pay_link)}" target="_blank" rel="noopener noreferrer">${esc(r.pay_link)}</a>`:esc(r.pay_link)):''}${r.status=='Chờ thanh toán'?row('Thanh toán',r.paid_claim?'<b>Đại lý báo khách đã thanh toán</b> — kiểm tra tiền về':'Chờ khách thanh toán'):''}</dl>
   <h3>Hành khách</h3><div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th><th>Hạn HC</th></tr></thead><tbody>${(r.people||[]).map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}${p.age!=null?`<small>${p.age} tuổi${p.relation?' · '+esc(p.relation):''}</small>`:''}</td><td>${fd(fromIso(p.dob))}</td><td>${esc(p.passport||'')}</td><td>${fd(fromIso(p.expiry))}</td></tr>`).join('')}</tbody></table></div>
   ${checks?`<h3>PCV cần kiểm tra</h3><ul class="chk">${checks}</ul>`:''}`:`<h3>Nội dung</h3><p>${esc(r.context||'')}</p>`}
   <h3>Ghi chú nội bộ</h3><div class="note"><textarea id="a_notes" rows="2">${esc(r.notes||'')}</textarea><button type="button" id="a_savenote">Lưu ghi chú</button></div>
@@ -1809,7 +1894,7 @@ async function adminAct(id,a,vals){
   const P={take:[{status:'Đang xử lý'},'Nhân viên PCV nhận xử lý'],
     confirm:[{status:'Chờ thanh toán',premium_final:vals.fee||null,pay_link:/^https:\/\//.test(vals.link||'')?vals.link:null,paid_claim:false},`Xác nhận${vals.fee?' phí '+money(vals.fee):''} · gửi link thanh toán`],
     need:[{status:'Cần bổ sung',notes:vals.note},'Cần bổ sung: '+vals.note],
-    done:[{status:'Hoàn tất',cert:vals.cert,premium_final:vals.fee||r.premium_final||null,paid:true},`Đã thanh toán · GCN ${vals.cert}${vals.fee?' · phí '+money(vals.fee):''}`],
+    done:[{status:'Hoàn tất',cert:vals.certs&&vals.certs.length?vals.certs.map(x=>x.cert).join(', '):vals.cert,certs:vals.certs&&vals.certs.length?vals.certs:undefined,premium_final:vals.fee||r.premium_final||null,paid:true},`Đã thanh toán · GCN ${vals.certs&&vals.certs.length?vals.certs.length+' file riêng':vals.cert}${vals.fee?' · phí '+money(vals.fee):''}`],
     cancel:[{status:'Đã huỷ'},'Huỷ booking'+(vals.note?': '+vals.note:'')],
     confirmCancel:[{status:'Đã huỷ'},'Xác nhận huỷ'+(vals.note?': '+vals.note:'')],
     rejectCancel:[{status:'Đang xử lý'},'Từ chối huỷ'+(vals.note?': '+vals.note:'')],
@@ -1826,7 +1911,7 @@ $('vadmin').addEventListener('click',async e=>{
   if(t.id=='a_savenote'){const r=findBK(A.sel);try{await updateBooking(A.sel,{notes:$('a_notes').value.slice(0,1000)},'PCV','Cập nhật ghi chú');t.textContent='Đã lưu ✓'}catch(err){t.textContent='Không lưu được'}}
 });
 $('vadmin').addEventListener('submit',async e=>{
-  e.preventDefault();const vals={link:$('a_link')?.value.trim(),cert:$('a_cert')?.value.trim(),fee:+String($('a_fee')?.value||'').replace(/\D/g,'')||null,note:$('a_note')?.value.trim()};
+  e.preventDefault();const vals={link:$('a_link')?.value.trim(),cert:$('a_cert')?.value.trim(),certs:$('a_certs')?.value.split('\n').map(l=>{const m=/^(.*?):\s*(\S+)\s*$/.exec(l.trim());return m?{name:m[1].trim(),cert:m[2]}:null}).filter(Boolean),fee:+String($('a_fee')?.value||'').replace(/\D/g,'')||null,note:$('a_note')?.value.trim()};
   const a=A.act;A.act=null;try{await adminAct(A.sel,a,vals)}catch(err){alertMsg('Không cập nhật được (cần tài khoản nhân viên PCV).')}renderAdmin();
 });
 $('vadmin').addEventListener('input',e=>{if(e.target.id=='aq'){A.q=e.target.value;const pos=e.target.selectionStart;renderAdmin();const i=$('aq');i.focus();i.setSelectionRange(pos,pos)}});

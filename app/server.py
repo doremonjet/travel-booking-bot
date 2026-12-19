@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "web")
 
 # Booking: các trường chỉ nhân viên PCV được đổi, và trạng thái đại lý được tự đặt
-PCV_ONLY_FIELDS = {"cert", "premium_final", "pay_link", "paid", "notes"}
+PCV_ONLY_FIELDS = {"cert", "certs", "premium_final", "pay_link", "paid", "notes"}
 AGENT_STATUSES = {"Mới", "Đã cập nhật", "Đã bổ sung", "Yêu cầu huỷ"}
 _calls = defaultdict(deque)
 
@@ -256,7 +256,8 @@ _ZIP_DEPTH = 3
 _zip_lock = Lock()
 _zip_calls = defaultdict(deque)
 _ZIP_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
-              "gif": "image/gif", "pdf": "application/pdf", "txt": "text/plain", "csv": "text/csv"}
+              "gif": "image/gif", "pdf": "application/pdf", "txt": "text/plain", "csv": "text/csv",
+              "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
 
 
 def expand_zip(raw):
@@ -371,6 +372,70 @@ async def zip_expand_api(request):
         _zip_lock.release()
 
 
+# ---------------------------------------------------------------- Excel (rooming list, danh sách khách)
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_SHEET_MAX = 5 * 1024 * 1024
+_sheet_calls = defaultdict(deque)
+
+
+def _cell_text(v):
+    import datetime as _dt
+    if v is None:
+        return ""
+    if isinstance(v, (_dt.datetime, _dt.date)):
+        return v.strftime("%d/%m/%Y")
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()[:200]
+
+
+def parse_sheet(raw):
+    """Đọc file .xlsx trong bộ nhớ: tối đa 5 sheet, 400 dòng, 30 cột; trả chữ của từng ô (ngày -> dd/mm/yyyy)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    try:
+        sheets = []
+        for ws in wb.worksheets[:5]:
+            rows = []
+            for row in ws.iter_rows(max_row=400, max_col=30, values_only=True):
+                cells = [_cell_text(c) for c in row]
+                while cells and not cells[-1]:
+                    cells.pop()
+                if any(cells):
+                    rows.append(cells)
+            sheets.append({"name": str(ws.title)[:60], "rows": rows})
+        return {"sheets": sheets}
+    finally:
+        wb.close()
+
+
+async def sheet_parse_api(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media not in (XLSX_TYPE, "application/octet-stream"):
+        return JSONResponse({"error": {"code": "bad_type", "message": "Chỉ đọc được file Excel .xlsx (file .xls cũ: mở bằng Excel rồi lưu lại thành .xlsx)."}}, status_code=415)
+    q, now = _sheet_calls[user["name"]], time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= 30:
+        return JSONResponse({"error": {"code": "rate_limited", "message": "Tối đa 30 file Excel mỗi giờ."}}, status_code=429)
+    q.append(now)
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > _SHEET_MAX:
+            return JSONResponse({"error": {"code": "file_too_large", "message": "File Excel tối đa 5MB."}}, status_code=413)
+        data.extend(chunk)
+    if not bytes(data[:2]) == b"PK":
+        return JSONResponse({"error": {"code": "bad_sheet", "message": "Không phải file .xlsx hợp lệ."}}, status_code=400)
+    try:
+        result = await run_in_threadpool(parse_sheet, bytes(data))
+    except Exception:
+        return JSONResponse({"error": {"code": "bad_sheet", "message": "Không đọc được file Excel (hỏng hoặc có mật khẩu)."}}, status_code=400)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 # ---------------------------------------------------------------- Zalo
 async def zalo_webhook(request):
     from . import zalo
@@ -417,5 +482,6 @@ app = Starlette(routes=[
     Route("/api/claude", claude, methods=["POST"]),
     Route("/api/ocr/passport", passport_ocr_api, methods=["POST"]),
     Route("/api/zip/expand", zip_expand_api, methods=["POST"]),
+    Route("/api/sheet/parse", sheet_parse_api, methods=["POST"]),
     Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
 ], lifespan=_lifespan)

@@ -429,6 +429,8 @@ SLASH_NAME = r"^([A-Z][A-Z'\-]+)\s*/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|M
 
 
 ADDRESS_LINE = re.compile(r"^(?:add|addr|address|dc|d/c|dia chi|cho o|noi o)\b\s*[:.]?")
+# Dòng ngay sau tên là ngày sinh / hộ chiếu (khối dọc) -> để bước 7 ghép cả khối, không tách tên riêng
+ATTR_NEXT = re.compile(r"^(?:dob|ns|ngay sinh|sinh ngay|nam sinh|birth|date of birth|passport|pp|hc|ho chieu|so hc|so ho chieu|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}\b|[a-z]\d{7}\b)")
 TITLE_LINE = r"^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9/.\-]+){1,4})\s*$"
 
 
@@ -441,7 +443,8 @@ def extract_people(text, today):
         if p["name"] and not any(x["name"] == p["name"] and x.get("dob") == p.get("dob") for x in people):
             people.append(p)
 
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for li, line in enumerate(lines):
         s = line.strip()
         # 0) Dòng địa chỉ (ADD:, Address, ĐC, Địa chỉ): không đọc tên / số hộ chiếu trong địa chỉ (vd "NO. 9A99")
         if ADDRESS_LINE.match(strip_accents(s).lower()):
@@ -491,7 +494,8 @@ def extract_people(text, today):
         # 6) Dòng chỉ có họ tên viết hoa, chưa kèm ngày sinh / hộ chiếu: "TRAN THI MAU"
         w = strip_accents(s).lower().split()
         if s and s == s.upper() and 2 <= len(w) <= 5 and w[0] in SURNAMES and all(re.fullmatch(r"[a-z]+", x) for x in w) \
-                and not any(x in NAME_STOP for x in w[1:]) and not any(re.search(rf"\b{v}\b", " ".join(w)) for v in VN_PLACES):
+                and not any(x in NAME_STOP for x in w[1:]) and not any(re.search(rf"\b{v}\b", " ".join(w)) for v in VN_PLACES) \
+                and not ATTR_NEXT.match(strip_accents(next((x.strip() for x in lines[li + 1:] if x.strip()), "")).lower()):
             add(name=" ".join(w).upper())
             continue
         rest.append(line)
@@ -676,6 +680,15 @@ def extract_rules(text: str, today: date | None = None) -> dict:
             dates = [today]
     if seg_trip and seg_trip["depart"]:
         dates = [seg_trip["depart"]] + ([seg_trip["return"]] if seg_trip["return"] else [])
+    # "14/12 - 18/12/2027": ngày đi không ghi năm -> lấy năm của ngày về (lùi 1 năm nếu rơi sau ngày về)
+    if not (seg_trip and seg_trip["depart"]) and len(dates) >= 2 and not has_year[0] and has_year[1]:
+        try:
+            d0 = dates[0].replace(year=dates[1].year)
+            if d0 > dates[1]:
+                d0 = d0.replace(year=d0.year - 1)
+            dates[0] = d0
+        except ValueError:
+            pass
     if dates:
         out["depart"] = dates[0]
     if len(dates) >= 2:

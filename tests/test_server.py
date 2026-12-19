@@ -265,3 +265,28 @@ assert.equal(passportCandidates('5n4d 1500k 20DEC2026').length,0);
 """
     proc = subprocess.run(["node", "-"], input=js, text=True, capture_output=True, timeout=20)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_sheet_parse_rooming_list(server):
+    """Rooming list Excel (dữ liệu giả): dòng tiêu đề không ở dòng 1, ô ngày kiểu date -> dd/mm/yyyy."""
+    import datetime
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "ROOMING"
+    ws.append(["ROOMING LIST TOUR"])
+    ws.append(["STT", "HỌ VÀ TÊN", "GIỚI TÍNH", "NGÀY SINH", "SỐ HỘ CHIẾU"])
+    ws.append([1, "NGUYEN VAN AN", "Nam", datetime.date(1985, 3, 12), "C1234567"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    url = server + "/api/sheet/parse"
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert requests.post(url, data=buf.getvalue(), headers={"content-type": xlsx}).status_code == 401
+    s = login(server, "daily1", "daily-pass")
+    r = s.post(url, data=buf.getvalue(), headers={"content-type": xlsx})
+    assert r.ok and r.headers["Cache-Control"] == "no-store", r.text
+    rows = r.json()["sheets"][0]["rows"]
+    assert rows[2] == ["1", "NGUYEN VAN AN", "Nam", "12/03/1985", "C1234567"]
+    assert s.post(url, data=b"not excel", headers={"content-type": xlsx}).status_code == 400
+    assert s.post(url, data=buf.getvalue(), headers={"content-type": "text/plain"}).status_code == 415

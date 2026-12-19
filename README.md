@@ -139,8 +139,16 @@ Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
 
+## Đọc danh sách khách từ file Excel (rooming list)
+
+Đính kèm file .xlsx (hoặc để trong ZIP). Máy chủ đọc bằng openpyxl trong bộ nhớ, không lưu file (tối đa 5MB, 5 sheet, 400 dòng, 30 file/giờ/người dùng; API /api/sheet/parse). Trang tự tìm dòng tiêu đề (Họ tên / Họ + Tên, Giới tính, Ngày sinh, Số hộ chiếu, Ngày hết hạn…), dòng tiêu đề không cần nằm ở dòng 1. Mỗi khách được ghép thành một dòng rồi đọc như tin nhắn, gộp vào booking đang làm. File .xls đời cũ: lưu lại thành .xlsx.
+
+## Xuất giấy chứng nhận riêng từng người
+
+Tin kiểu "xuất mỗi người 1 file", "xuất riêng từng người" bật cờ **GCN riêng từng người** (gửi trước hay sau tin booking đều được; nút "Gộp 1 GCN" để bỏ). PCV thấy cờ này trên màn hình quản trị; khi hoàn tất, form tự điền mỗi khách một số GCN nối tiếp, lưu vào trường `certs`.
+
 ## Đọc thư mục trong file ZIP trên web
 
 Chọn biểu tượng đính kèm hoặc kéo thả file .zip vào chat. Bot giải nén trên máy chủ bằng thư viện zipfile của Python (không cần tải JSZip/CDN), duyệt thư mục con và ZIP lồng tối đa 3 cấp. Từng JPEG/JPG/PNG/WEBP/GIF/PDF được chuyển sang FastMRZ/Tesseract/PDF text; TXT và CSV được đọc như tin nhắn. Đường dẫn tương đối và tên file được giữ lại để theo dõi kết quả.
 
-Giới hạn Render Free: tệp ZIP đầu vào tối đa 20MB, tổng dữ liệu giải nén (kể cả ZIP lồng) 25MB, tối đa 30 tệp hỗ trợ, 500 mục và 15 ZIP/giờ/người dùng. Tệp hỏng, mã hóa, đường dẫn nguy hiểm hoặc chưa hỗ trợ (ví dụ Word, Excel, HEIC, RAR) được bỏ qua và báo lý do; hãy chia ZIP lớn thành nhiều tệp. Không giải nén ra ổ đĩa, không gửi nội dung ZIP sang AI chỉ để giải nén. Ảnh/PDF OCR cục bộ; TXT/CSV có thể dùng AI cloud theo cấu hình của chat. ZIP API /api/zip/expand chỉ cho người dùng đã đăng nhập, phản hồi không cache. Giữ nguyên bước xác nhận OCR không có MRZ trước khi nhập booking. ZIP được hỗ trợ trên website; webhook Zalo không hỗ trợ ZIP ở phiên bản này.
+Giới hạn Render Free: tệp ZIP đầu vào tối đa 20MB, tổng dữ liệu giải nén (kể cả ZIP lồng) 25MB, tối đa 30 tệp hỗ trợ, 500 mục và 15 ZIP/giờ/người dùng. Tệp hỏng, mã hóa, đường dẫn nguy hiểm hoặc chưa hỗ trợ (ví dụ Word, .xls đời cũ, HEIC, RAR) được bỏ qua và báo lý do; hãy chia ZIP lớn thành nhiều tệp. Không giải nén ra ổ đĩa, không gửi nội dung ZIP sang AI chỉ để giải nén. Ảnh/PDF OCR cục bộ; TXT/CSV có thể dùng AI cloud theo cấu hình của chat. ZIP API /api/zip/expand chỉ cho người dùng đã đăng nhập, phản hồi không cache. Giữ nguyên bước xác nhận OCR không có MRZ trước khi nhập booking. ZIP được hỗ trợ trên website; webhook Zalo không hỗ trợ ZIP ở phiên bản này.
