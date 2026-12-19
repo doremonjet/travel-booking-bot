@@ -1,0 +1,41 @@
+# Render Blueprint: Render đọc file này để tự tạo dịch vụ web từ repo (Dashboard → New → Blueprint).
+services:
+  - type: web
+    name: travel-booking-bot
+    runtime: docker
+    plan: starter            # cần gói có ổ đĩa để giữ dữ liệu booking (gói free không có disk)
+    region: singapore        # gần Việt Nam nhất
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true         # mỗi lần code trên GitHub đổi thì tự cập nhật
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: DATA_DIR
+        value: /data
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true  # Render tự tạo chuỗi bí mật
+      - key: USERS
+        sync: false          # dán chuỗi tài khoản khi tạo
+      - key: ANTHROPIC_API_KEY
+        sync: false          # dán khoá Claude API khi tạo
+      - key: CLAUDE_MODEL
+        value: claude-sonnet-5-5
+      - key: CLAUDE_CALLS_PER_HOUR
+        value: "200"
+      - key: PAY_LINK_TEMPLATE
+        sync: false
+      - key: ZALO_BOT_TOKEN
+        sync: false
+      - key: ZALO_WEBHOOK_SECRET
+        generateValue: true
+      - key: ZALO_MODE
+        value: webhook
+      - key: ZALO_AUTO_SEND
+        value: "1"

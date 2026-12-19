@@ -40,6 +40,14 @@ docker compose up -d --build
 
 Có tên miền: điền `DOMAIN=` trong `.env` rồi chạy `docker compose --profile https up -d` – Caddy tự xin chứng chỉ HTTPS, mở `https://<tên-miền>`. Chạy thử trên máy: đặt `COOKIE_SECURE=0` rồi mở `http://localhost:8000`.
 
+## Triển khai nhanh trên Render.com (không cần dòng lệnh)
+
+1. Đăng nhập https://dashboard.render.com bằng tài khoản GitHub, cho phép Render đọc repo này.
+2. **New → Blueprint** → chọn repo `travel-booking-bot` → Render đọc `render.yaml`.
+3. Điền các ô Render hỏi: `USERS` (chuỗi tài khoản đã băm), `ANTHROPIC_API_KEY`, có thể để trống `PAY_LINK_TEMPLATE`, `ZALO_BOT_TOKEN`.
+4. Bấm **Apply**, thanh toán gói có ổ đĩa (Starter). Render tự build, cấp HTTPS và cho địa chỉ dạng `https://travel-booking-bot-xxxx.onrender.com`.
+5. Thêm tài khoản sau này: sửa biến `USERS` trong mục Environment rồi lưu (Render tự khởi động lại).
+
 ## Chuẩn bị máy chủ (VPS Ubuntu)
 
 1. Thuê VPS Ubuntu 22.04/24.04, tối thiểu 1 CPU, 2 GB RAM, 20 GB ổ đĩa. Ghi lại địa chỉ IP và mật khẩu/khoá SSH.
