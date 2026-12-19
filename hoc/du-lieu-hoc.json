@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797702027,
+ "saved_at": 1797702473,
  "lessons": [
+  {
+   "id": "m1bh85je",
+   "data": {
+    "msg": "PCV book BHDL gói A cho 2 khách:\nĐi 25/12/26: VN320 SGN-NRT\nVề 02/01/27: VN319 KIX-SGN\nAN BINH A, DOB 15/05/1990, PP X0000001.\nCHAU DUNG B, DOB 20/08/1992, PP X0000002.",
+    "expect": {
+     "to": [
+      "Nhật Bản"
+     ],
+     "reg": "ASIA",
+     "dep": "2026-12-25",
+     "ret": "2027-01-02",
+     "pax": 2,
+     "planCode": "A"
+    },
+    "today": "2026-12-20",
+    "at": 1797702413613,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "mp5ioot",
    "data": {
