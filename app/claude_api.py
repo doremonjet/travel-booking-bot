@@ -46,14 +46,39 @@ def _post(url, headers, payload, timeout, provider):
         r = requests.post(url, headers=headers, json=payload, timeout=timeout)
     except requests.RequestException:
         raise ClaudeError("network", f"{provider}: không kết nối được API") from None
-    if r.status_code == 429:
-        raise ClaudeError("rate_limited", f"{provider}: quá giới hạn hoặc hết hạn mức API")
     if r.status_code >= 400:
-        raise ClaudeError("api_error", f"{provider}: API lỗi HTTP {r.status_code}")
+        raise _http_error(r, provider)
     try:
         return r.json()
     except ValueError:
         raise ClaudeError("bad_response", f"{provider}: phản hồi API không hợp lệ") from None
+
+
+def _http_error(r, provider):
+    """Đổi lỗi HTTP của OpenAI / Anthropic thành mã dễ hiểu. Chỉ đọc mã lỗi + vài cụm từ, không ghi nội dung trả về."""
+    try:
+        err = (r.json() or {}).get("error") or {}
+    except ValueError:
+        err = {}
+    if not isinstance(err, dict):
+        err = {}
+    kind = f"{err.get('code') or ''} {err.get('type') or ''}".lower()
+    msg = str(err.get("message") or "").lower()
+    st = r.status_code
+    if "insufficient_quota" in kind or "billing" in kind or "credit balance" in msg or "quota" in msg or st == 402:
+        return ClaudeError("quota", f"{provider}: tài khoản API hết tiền / hết hạn mức (HTTP {st}). Nạp thêm tiền hoặc kiểm tra Billing.")
+    if st in (401, 403) or "invalid_api_key" in kind or "authentication" in kind or "permission" in kind:
+        return ClaudeError("auth", f"{provider}: khoá API sai, hết hạn hoặc không có quyền (HTTP {st}).")
+    if st == 404 or "model_not_found" in kind or ("model" in msg and ("not found" in msg or "does not exist" in msg)):
+        return ClaudeError("bad_model", f"{provider}: không có model đang cấu hình (HTTP {st}). Kiểm tra OPENAI_MODEL / CLAUDE_MODEL.")
+    if st == 429:
+        return ClaudeError("rate_limited", f"{provider}: gửi quá nhanh, vượt giới hạn tốc độ của tài khoản API (HTTP 429). Thử lại sau ít phút.")
+    if st in (500, 502, 503, 504, 529) or "overloaded" in kind:
+        return ClaudeError("overloaded", f"{provider}: máy chủ AI đang quá tải / lỗi tạm thời (HTTP {st}).")
+    return ClaudeError("api_error", f"{provider}: API lỗi HTTP {st}{(' (' + kind.strip() + ')') if kind.strip() else ''}.")
+
+
+FAILOVER = ("network", "rate_limited", "api_error", "bad_response", "bad_json", "quota", "auth", "bad_model", "overloaded")
 
 
 def _anthropic(messages, max_tokens, timeout):
@@ -151,7 +176,7 @@ def ask_result(prompt=None, messages=None, images=None, pdfs=None, max_tokens=No
         messages = [{"role": "user", "content": content}]
     elif json_output:
         messages = list(messages) + [{"role": "user", "content": suffix.strip()}]
-    last = None
+    errors = []
     for provider in available:
         try:
             text = (_openai(messages, max_tokens, timeout, json_output) if provider == "openai"
@@ -161,10 +186,27 @@ def ask_result(prompt=None, messages=None, images=None, pdfs=None, max_tokens=No
                 raise ClaudeError("bad_json", "AI không trả về đối tượng JSON")
             return result, provider
         except ClaudeError as exc:
-            if exc.code not in ("network", "rate_limited", "api_error", "bad_response", "bad_json"):
+            if exc.code not in FAILOVER:
                 raise
-            last = exc
-    raise last
+            errors.append(exc)
+    if len(errors) == 1:
+        raise errors[0]
+    # Cả hai đều lỗi: báo đủ lý do của từng bên; mã lỗi lấy của bên đầu
+    raise ClaudeError(errors[0].code, " | ".join(str(e) for e in errors))
+
+
+def check_providers(timeout=20):
+    """Gửi 1 yêu cầu rất ngắn tới từng provider để xem còn dùng được không (tốn rất ít token)."""
+    out = []
+    msgs = [{"role": "user", "content": "Trả lời đúng một chữ: ok"}]
+    for provider in providers():
+        model = (os.environ.get("OPENAI_MODEL", "gpt-6.1-terra").strip() or "gpt-6.1-terra") if provider == "openai" else config.CLAUDE_MODEL
+        try:
+            (_openai(msgs, 16, timeout, False) if provider == "openai" else _anthropic(msgs, 16, timeout))
+            out.append({"provider": provider, "model": model, "ok": True, "code": None, "message": "Dùng được"})
+        except ClaudeError as exc:
+            out.append({"provider": provider, "model": model, "ok": False, "code": exc.code, "message": str(exc)})
+    return out
 
 
 def ask(prompt=None, **kw):

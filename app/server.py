@@ -204,7 +204,7 @@ async def claude(request):
     if not claude_api.providers():
         return JSONResponse({"error": {"code": "not_configured", "message": "Máy chủ chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY"}}, status_code=503)
     if not _rate_ok(user["name"]):
-        return JSONResponse({"error": {"code": "rate_limited", "message": "Quá số lượt AI trong giờ"}}, status_code=429)
+        return JSONResponse({"error": {"code": "local_limit", "message": f"Đã dùng hết {config.CLAUDE_CALLS_PER_HOUR} lượt AI trong 1 giờ của tài khoản này trên web (giới hạn CLAUDE_CALLS_PER_HOUR). Chờ ít phút hoặc tăng giới hạn trên Render."}}, status_code=429)
     try:
         body = await request.json()
         images = [(base64.b64decode(i["data"]), i.get("type", "image/jpeg")) for i in (body.get("images") or [])[:10]]
@@ -214,7 +214,7 @@ async def claude(request):
         value, provider = await run_in_threadpool(claude_api.ask_result, prompt, messages=messages, images=images, json_output=bool(body.get("json")))
         return JSONResponse({"value" if body.get("json") else "text": value, "provider": provider}, headers={"Cache-Control": "no-store"})
     except claude_api.ClaudeError as e:
-        status = {"rate_limited": 429, "not_configured": 503}.get(e.code, 502 if e.code in ("network", "api_error", "bad_response", "bad_json") else 400)
+        status = {"rate_limited": 429, "quota": 429, "not_configured": 503}.get(e.code, 502 if e.code in claude_api.FAILOVER else 400)
         return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=status)
     except (ValueError, KeyError, TypeError):
         return _deny("Dữ liệu gửi AI không hợp lệ", 400)
@@ -378,6 +378,25 @@ async def zip_expand_api(request):
         _zip_lock.release()
 
 
+async def ai_status(request):
+    """Kiểm tra AI: từng provider còn dùng được không (hết tiền, sai khoá, sai model...) và số lượt còn lại trong giờ."""
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    q, now = _calls[user["name"]], time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    used = len(q)
+    checks = []
+    if claude_api.providers():
+        if not _rate_ok(user["name"]):
+            return JSONResponse({"providers": [], "used": used, "limit": config.CLAUDE_CALLS_PER_HOUR,
+                                 "note": "Đã hết lượt AI trong giờ của tài khoản này trên web."}, headers={"Cache-Control": "no-store"})
+        checks = await run_in_threadpool(claude_api.check_providers)
+    return JSONResponse({"providers": checks, "used": used, "limit": config.CLAUDE_CALLS_PER_HOUR,
+                         "configured": claude_api.providers()}, headers={"Cache-Control": "no-store"})
+
+
 # ---------------------------------------------------------------- Excel (rooming list, danh sách khách)
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _SHEET_MAX = 5 * 1024 * 1024
@@ -489,5 +508,6 @@ app = Starlette(routes=[
     Route("/api/ocr/passport", passport_ocr_api, methods=["POST"]),
     Route("/api/zip/expand", zip_expand_api, methods=["POST"]),
     Route("/api/sheet/parse", sheet_parse_api, methods=["POST"]),
+    Route("/api/ai/status", ai_status, methods=["GET"]),
     Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
 ], lifespan=_lifespan)

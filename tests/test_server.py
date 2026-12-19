@@ -305,3 +305,22 @@ def test_memo_agent_needs_pcv_approval(server):
     doc = next(d["data"] for d in pcv.get(server + "/api/db/aliases").json()["docs"] if d["id"] == "memo-t1")
     assert doc["verified"] is False
     assert pcv.patch(url, json={"verified": True}).ok
+
+
+def test_ai_error_reasons():
+    from app import claude_api
+
+    class R:
+        def __init__(self, st, body):
+            self.status_code, self._b = st, body
+
+        def json(self):
+            return self._b
+    cases = [(429, {"error": {"code": "insufficient_quota", "type": "insufficient_quota"}}, "quota"),
+             (400, {"error": {"type": "invalid_request_error", "message": "Your credit balance is too low"}}, "quota"),
+             (401, {"error": {"code": "invalid_api_key"}}, "auth"),
+             (404, {"error": {"code": "model_not_found"}}, "bad_model"),
+             (429, {"error": {"code": "rate_limit_exceeded"}}, "rate_limited"),
+             (529, {"error": {"type": "overloaded_error"}}, "overloaded")]
+    for st, body, code in cases:
+        assert claude_api._http_error(R(st, body), "X").code == code, (st, body)

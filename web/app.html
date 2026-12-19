@@ -808,22 +808,48 @@ async function runCommand(c,raw){
   return bot(esc(reply||'Dạ em đã nhận.')+learnedNote+ask,{btns:learnedBtns});
 }
 
+// Lý do AI không chạy (lấy từ máy chủ): hết tiền, sai khoá, sai model, quá nhanh, hết lượt trong giờ...
+function aiWhy(e){
+  const code=e&&e.code||'',msg=String(e&&e.message||'').slice(0,400);
+  const short={quota:' (AI hết tiền / hết hạn mức)',auth:' (khoá AI sai)',bad_model:' (sai tên model AI)',rate_limited:' (AI đang quá giới hạn)',
+    local_limit:' (hết lượt AI trong giờ)',overloaded:' (AI đang quá tải)',network:' (không kết nối được AI)',not_configured:' (máy chủ chưa đặt khoá AI)'}[code]||' (AI chưa đọc được)';
+  const s=new String(short);s.short=short;s.long=msg||short.replace(/[()]/g,'').trim();return s;
+}
+async function checkAI(){
+  const t=typing('Đang kiểm tra AI…');let d=null,err='';
+  try{const r=await fetch('/api/ai/status',{credentials:'same-origin',cache:'no-store'});
+    if(r.status===401){location.href='/login';return}
+    d=await r.json();if(!r.ok)err=(d.error&&d.error.message)||('HTTP '+r.status)}
+  catch(e){err='Trang chưa kết nối máy chủ (bản demo không có máy chủ AI).'}
+  t.remove();
+  if(!d||err)return bot('Không kiểm tra được AI: '+esc(err||'không rõ lỗi'));
+  const name={openai:'ChatGPT (OpenAI)',anthropic:'Claude (Anthropic)'};
+  const lines=(d.providers||[]).map(p=>`${p.ok?'✅':'❌'} ${name[p.provider]||p.provider} · model ${esc(p.model||'?')}: ${esc(p.ok?'dùng được':p.message)}`);
+  if(!(d.configured||[]).length)lines.push('❌ Máy chủ chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY (Render → Environment).');
+  if(d.note)lines.push('⚠ '+esc(d.note));
+  const tips=[];
+  if((d.providers||[]).some(p=>p.code=='quota'))tips.push('Hết tiền: nạp thêm ở platform.openai.com → Settings → Billing hoặc console.anthropic.com → Billing (gói ChatGPT Plus / Claude Pro KHÔNG dùng cho API).');
+  if((d.providers||[]).some(p=>p.code=='auth'))tips.push('Khoá sai: tạo khoá mới rồi dán vào Render → Environment, lưu lại để máy chủ khởi động lại.');
+  if((d.providers||[]).some(p=>p.code=='bad_model'))tips.push('Sai model: sửa OPENAI_MODEL / CLAUDE_MODEL trên Render thành tên model tài khoản anh dùng được.');
+  return bot(`<span class="src">Kiểm tra AI</span>${lines.join('\n')}\nLượt AI trên web của tài khoản này: đã dùng ${d.used}/${d.limit} trong 1 giờ.${tips.length?'\n\n'+tips.map(esc).join('\n'):''}`);
+}
 async function route(raw){
-  pushTurn('u',raw);
+  pushTurn('u',raw);S.aiFail='';
   const n=norm(raw);
   if(/^\s*(huy|lam lai|reset)\s*$/.test(n)){S.batch=null;reset();clearDraft();resetForm();return bot('Đã xoá booking nháp. Anh/chị chuyển tiếp yêu cầu mới nhé.')}
   if(/^\s*khach moi\s*$/.test(n)){reset();clearDraft();resetForm();return bot('Đã mở booking mới. Anh/chị dán tin của khách mới nhé.')}
   if(S.stage=='confirm'&&/^\s*(ok|dong y|tao don|gui pcv|xac nhan|van gui|van tao don)\s*$/.test(n))return create();
   const blocks=splitBatch(raw);if(blocks.length>=2)return doBatch(blocks);
   if(/^\s*(bot (da )?(nho|ghi nho) (gi|nhung gi)|xem ghi nho|ghi nho cua bot)\s*\??\s*$/.test(n))return showMemos();
+  if(/^\s*(kiem tra ai|ai con (dung duoc|chay) khong|check ai|test ai|kiem tra token|con token khong|het token chua)\s*\??\s*$/.test(n))return checkAI();
   // AI hiểu lệnh: bật "AI đọc tin" thì mọi tin (trừ lô nhiều nhóm) qua AI trước; AI lỗi thì dùng quy tắc như cũ
   if(L.sample&&$('aimode').checked&&!S.batch){
     const t=typing('AI đang hiểu lệnh…');let c=null,why='';
     S.lastText=joinVertical(raw.replace(IDRE,' '));
-    try{c=await aiCommand(raw)}catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}why=e&&e.code=='rate_limited'?' (AI đang quá giới hạn)':' (AI chưa đọc được)'}
+    try{c=await aiCommand(raw)}catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}why=aiWhy(e)}
     t.remove();
     if(c)return runCommand(c,raw);
-    S.aiFail=why;
+    S.aiFail=why;S.aiFailAt=Date.now();
   }
   if(S.b){const cmd=parseEditCmd(raw);if(cmd)return applyEdit(cmd.fn,cmd.label)}
   const perPerson=PER_PERSON.test(n);
@@ -867,13 +893,13 @@ async function route(raw){
   // Agent 2: trích xuất
   const text=joinVertical(raw.replace(IDRE,' '));let o=extract(text),src='Quy tắc đọc tin',fromClaude=false;const r=o;
   if(it.k=='inquiry'&&!o.to.length&&!o.reg&&!o.dep&&!o.people.length&&!S.editing)return doInquiry(raw);
-  if(L.sample&&$('aimode').checked){
+  if(L.sample&&$('aimode').checked&&!S.aiFail){
     const t=typing('AI đang đọc tin…');
     S.lastText=text;try{const a=await aiExtract(text);if(a){o=combine(a,o);src='AI đọc tin';fromClaude=true}}
-    catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src=e&&e.code=='rate_limited'?'Quy tắc đọc tin (AI đang quá giới hạn)':'Quy tắc đọc tin (AI chưa đọc được)'}
+    catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src='Quy tắc đọc tin'+aiWhy(e).short;S.aiReason=aiWhy(e).long}
     t.remove();
   }
-  if(S.aiFail){src+=S.aiFail;S.aiFail=''}
+  if(S.aiFail){src+=S.aiFail.short;S.aiReason=S.aiFail.long;S.aiFail=''}
   return ingestCore(raw,text,o,r,src,fromClaude,perPerson?{per_person:true}:null,[]);
 }
 // AI hiểu lệnh -> đơn: AI đọc, quy tắc đọc song song để đối chiếu, rồi gộp như tin thường
@@ -897,6 +923,7 @@ async function ingestCore(raw,text,o,r,src,fromClaude,flags,reqs){
   if(before)track(b,before,fromClaude?'AI':'Quy tắc');else b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp']});
   if(fromClaude){const got=await autoLearn(text,r,o);if(got.length)S.src+=' · đã dạy bot: '+got.join(', ')}
   await respond();
+  if(S.aiReason){const why=S.aiReason;S.aiReason=null;if(why!==S.aiReasonShown){S.aiReasonShown=why;await bot(`<span class="diff">⚠ AI không chạy: ${esc(why)}</span>`,{btns:[['Kiểm tra AI',()=>checkAI(),1]]})}}
   const nt=S.aiNote;S.aiNote=null;
   if(nt&&(nt.learnedNote||nt.ask))await bot(nt.learnedNote.replace(/^\n\n/,'')+nt.ask,{btns:nt.learnedBtns});
 }

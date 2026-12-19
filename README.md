@@ -147,7 +147,8 @@ Khi bật "AI đọc tin trước" (mặc định khi máy chủ có khoá OpenA
 - Người dùng trả lời / giải thích ("đó là ngày sinh viết liền", "từ nay … nghĩa là …"): AI làm lại cho đúng và rút một quy tắc ngắn → lưu vào `aliases` (kind `memo`), đưa vào mọi lần đọc sau. Có nút "Quên điều này"; gõ "bot nhớ gì" để xem/quên/duyệt.
 - Ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho chính đại lý đó tới khi PCV duyệt (máy chủ ép `verified=false` cho đại lý).
 - Không ghi nhớ quy tắc về độ tuổi, điều kiện, quyền lợi, giảm/tăng phí; phí luôn tính theo biểu phí. Tên, số hộ chiếu trong ghi nhớ được che.
-- AI lỗi hoặc hết lượt: tự quay về quy tắc như trước.
+- AI lỗi hoặc hết lượt: tự quay về quy tắc như trước, và báo đúng lý do (hết tiền API, khoá sai, sai model, gửi quá nhanh, hết lượt trong giờ của web).
+- Gõ "kiểm tra AI" trong chat (API `/api/ai/status`): gửi 1 yêu cầu rất ngắn tới từng provider, báo bên nào dùng được, bên nào hết tiền / sai khoá / sai model, và số lượt đã dùng trong giờ. Lưu ý: gói ChatGPT Plus / Claude Pro không dùng cho API; tiền API nạp riêng ở platform.openai.com và console.anthropic.com.
 
 ## Đọc danh sách khách từ file Excel (rooming list)
 
