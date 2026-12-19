@@ -1,7 +1,25 @@
 {
  "version": 1,
- "saved_at": 1797699194,
+ "saved_at": 1797699365,
  "lessons": [
+  {
+   "id": "m1l9hum6",
+   "data": {
+    "msg": "Đi từ ngày đầu tiên của tháng sau. Dự kiến đi 2 tháng liên tục",
+    "expect": {
+     "to": [],
+     "reg": null,
+     "dep": "2027-01-01",
+     "ret": "2027-03-01",
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-19",
+    "at": 1797699304608,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m4wuo9z",
    "data": {
