@@ -86,7 +86,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,textarea:focus-visible,i
       <label id="aiw" hidden><input type="checkbox" id="aimode" checked> AI đọc tin trước</label>
       <label><input type="checkbox" id="auto" checked> Đủ thông tin thì gửi PCV ngay</label>
     </div>
-    <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh hoặc PDF hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
+    <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh, PDF hoặc ZIP hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
   </div>
 </section>
 
@@ -1152,26 +1152,22 @@ function personFromPassport(a){
 }
 // PDF và ảnh đọc bằng FastMRZ, PDF text hoặc Tesseract OCR.
 const isPdf=f=>f&&(f.type=='application/pdf'||/\.pdf$/i.test(f.name||'')),isImg=f=>f&&/^image\//.test(f.type);
-// ZIP: giải nén ngay trên trình duyệt (JSZip từ cdnjs), đọc cả thư mục con. Ảnh, PDF -> đọc hộ chiếu; .txt -> như tin nhắn chuyển tiếp.
-const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';let JSZ=null;
-const isZip=f=>f&&(/zip/.test(f.type||'')||/\.zip$/i.test(f.name||'')),isTxt=f=>f&&(/^text\/(plain|csv)/.test(f.type||'')||/\.(txt|csv)$/i.test(f.name||''));
-const ZMIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',pdf:'application/pdf',txt:'text/plain',csv:'text/csv'};
-function zipLib(){
-  if(window.JSZip)return Promise.resolve(window.JSZip);
-  if(!JSZ)JSZ=new Promise((ok,no)=>{const s=document.createElement('script');s.src=JSZIP_URL;s.onload=()=>window.JSZip?ok(window.JSZip):no(new Error('jszip'));s.onerror=()=>{JSZ=null;no(new Error('load'))};document.head.append(s)});
-  return JSZ;
-}
-async function unzipFile(f,depth=0){
-  const Z=await zipLib(),z=await Z.loadAsync(f),out=[],skip=[];
-  for(const e of Object.values(z.files)){
-    if(e.dir)continue;const path=e.name,base=path.split('/').pop();
-    if(!base||base.startsWith('.')||/(^|\/)__MACOSX\//.test(path))continue;
-    const ext=(base.split('.').pop()||'').toLowerCase();
-    if(ext=='zip'&&depth<1){try{const r=await unzipFile(await e.async('blob'),depth+1);out.push(...r.files.map(x=>new File([x],path+'/'+x.name,{type:x.type})));skip.push(...r.skip.map(x=>path+'/'+x))}catch(err){skip.push(path)}continue}
-    const type=ZMIME[ext];if(!type||out.length>=30){skip.push(path);continue}
-    out.push(new File([await e.async('blob')],path,{type}));
+// ZIP được giải nén trên Render bằng Python, không tải JSZip từ CDN.
+const isZip=f=>f&&(/(?:^|[\/-])zip(?:$|[-;])/.test(f.type||'')||/\.zip$/i.test(f.name||'')),isTxt=f=>f&&(/^text\/(plain|csv)/.test(f.type||'')||/\.(txt|csv)$/i.test(f.name||''));
+async function unzipFile(f){
+  if(f.size>20*1024*1024)throw {code:'file_too_large',message:'ZIP tối đa 20MB, chia thành các tệp nhỏ.'};
+  const r=await fetch('/api/zip/expand',{method:'POST',headers:{'Content-Type':'application/zip'},body:f,credentials:'same-origin'});
+  if(r.status===401){location.href='/login';throw {code:'not_granted',message:'Phiên đăng nhập đã hết.'}}
+  let data;try{data=await r.json()}catch(e){throw {code:'bad_response',message:'Máy chủ chưa trả kết quả ZIP. Kiểm tra deploy mới.'}}
+  if(!r.ok)throw {code:data.error?.code||('http_'+r.status),message:data.error?.message||'Không giải nén được ZIP'};
+  const out=[];
+  for(const entry of data.files||[]){
+    const binary=atob(entry.data),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const file=new File([bytes],entry.name,{type:entry.type});
+    out.push(file);
   }
-  return{files:out,skip};
+  return{files:out,skip:(data.skipped||[]).map(x=>x.path+': '+x.reason)};
 }
 async function handleImages(files){
   files=[...files];const zips=files.filter(isZip),txts=files.filter(f=>isTxt(f)&&!isZip(f));
@@ -1186,8 +1182,8 @@ async function handleImages(files){
         const im=r.files.filter(isImg),pd=r.files.filter(isPdf),tx=r.files.filter(isTxt);
         im.concat(pd).forEach(x=>fromZip.add(x));files.push(...im,...pd);txts.push(...tx);
         const list=r.files.map(x=>x.name).slice(0,12).join('\n• ');
-        await bot(`<span class="src">Giải nén ${esc(z.name||'ZIP')} · file không được lưu</span>Có ${r.files.length} file đọc được: ${im.length} ảnh, ${pd.length} PDF, ${tx.length} file chữ${r.files.length?':\n• '+esc(list)+(r.files.length>12?'\n…':''):''}${r.skip.length?`\n\nBỏ qua ${r.skip.length} file chưa đọc được định dạng: ${esc(r.skip.slice(0,6).join(', '))}${r.skip.length>6?'…':''}`:''}`)}
-      catch(e){t.remove();await bot(`${esc(z.name||'File ZIP')}: không giải nén được (file hỏng, có mật khẩu, hoặc không tải được bộ giải nén).`)}
+        await bot(`<span class="src">Giải nén ${esc(z.name||'ZIP')} · file không được lưu</span>Có ${r.files.length} file đọc được: ${im.length} ảnh, ${pd.length} PDF, ${tx.length} file chữ${r.files.length?':\n• '+esc(list)+(r.files.length>12?'\n…':''):''}${r.skip.length?`\n\nBỏ qua ${r.skip.length} file không đọc được: ${esc(r.skip.slice(0,6).join(', '))}${r.skip.length>6?'…':''}`:''}`)}
+      catch(e){t.remove();if(e&&e.code=='not_granted')return;await bot(`${esc(z.name||'File ZIP')}: ${esc(e?.message||'Không giải nén được ZIP, vui lòng kiểm tra lại file.')}`)}
     }
     // file chữ: đọc như tin nhắn đại lý chuyển tiếp
     for(const f of txts){
@@ -1196,7 +1192,7 @@ async function handleImages(files){
       addMsg('me',`<span class="fw">↪ ${esc(f.name||'file chữ')}</span>${esc(text.slice(0,1500))}${text.length>1500?'…':''}`);S.src=null;
       await route(text);
     }
-    files=files.slice(0,30);
+    if(files.length>30){await bot('Chỉ OCR 30 ảnh/PDF đầu tiên trong mỗi lượt. Hãy gửi các tệp còn lại ở lượt sau.');files=files.slice(0,30)}
     if(!files.length)return;
     for(const f of files){
       if(fromZip.has(f))continue;
@@ -1207,7 +1203,7 @@ async function handleImages(files){
     const items=[],lines=[],skipped=[];let ni=0;
     for(const f of files){
       const label=isPdf(f)?(f.name||'PDF'):(fromZip.has(f)?f.name:files.length>1?'Ảnh '+(++ni):'Ảnh');
-      const t=typing('OCR đang đọc '+label+'…');
+      const t=typing('OCR '+(files.indexOf(f)+1)+'/'+files.length+' · '+label+'…');
       try{
         const r=await readPassport(f);
         if(r.total_pages>r.processed_pages)lines.push(label+': chỉ đọc '+r.processed_pages+' trang đầu trên '+r.total_pages+' trang.');
