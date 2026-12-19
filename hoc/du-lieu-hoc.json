@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797701759,
+ "saved_at": 1797702027,
  "lessons": [
   {
    "id": "mp5ioot",
@@ -568,6 +568,32 @@
     "verified": true,
     "source": "chat",
     "at": 1797701616034
+   }
+  },
+  {
+   "id": "memo-mxupc3fu",
+   "data": {
+    "kind": "memo",
+    "text": "Số 6 chữ số đứng cạnh tên khách và hộ chiếu là ngày sinh viết liền ddmmyy",
+    "example": "Lê AN BINH mai, 290854, C0000001. Nhớ ghi nhớ lại cách quét OCR này",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797701967212
+   }
+  },
+  {
+   "id": "phrase-nho-ghi-nho-lai-cach-quet-ocr-nay",
+   "data": {
+    "kind": "phrase",
+    "phrase": "nho ghi nho lai cach quet ocr nay",
+    "action": "request",
+    "value": "ghi nhớ cách quét OCR",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797701967500,
+    "example": "Lê AN BINH mai, 290854, C0000001. Nhớ ghi nhớ lại cách quét OCR này"
    }
   }
  ]
