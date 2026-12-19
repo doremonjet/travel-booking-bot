@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797699506,
+ "saved_at": 1797699567,
  "lessons": [
+  {
+   "id": "mnmlz7u",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "[Hộ chiếu từ Ảnh] AN BINH CHAU DUNG 20/09/1979 X0000001 hạn 03/12/2036\nĐi từ ngày đầu tiên của tháng sau. Dự kiến đi 2 tháng liên tục\nĐi dunedin và thêm 1 người lớn nữa. Bà AN GIANG HANH - 26/02/1955 - X0000002\nĐi Dunedin\nSai rồi Dunedin là tên thành phố\nĐổi sang đi thượng hải đi. Tôi mua gói 2 tỷ quyền lợi",
+    "expect": {
+     "to": [
+      "Trung Quốc"
+     ],
+     "reg": "ASIA",
+     "dep": "2027-01-01",
+     "ret": "2027-03-01",
+     "pax": 2,
+     "planCode": "A2",
+     "people": 2
+    },
+    "today": "2026-12-19",
+    "at": 1797699506897
+   }
+  },
   {
    "id": "m8x9dje",
    "data": {
@@ -202,6 +223,19 @@
     "reg": "ASIA",
     "source": "staff",
     "at": 1797699445983
+   }
+  },
+  {
+   "id": "plan-goi-2-ty",
+   "data": {
+    "kind": "planword",
+    "word": "goi 2 ty",
+    "plan_code": "A2",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797699505934,
+    "example": "Sai rồi người ta chọn gói 2 tỷ quyền lợi"
    }
   }
  ]
