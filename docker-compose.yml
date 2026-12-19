@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+
+  # Chỉ bật khi ZALO_MODE=poll (không có tên miền HTTPS cho webhook):  docker compose --profile poll up -d
+  zalo-poll:
+    build: .
+    env_file: .env
+    command: ["python", "-m", "scripts.zalo_poll"]
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    profiles: ["poll"]

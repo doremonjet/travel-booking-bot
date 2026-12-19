@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot báo giá bảo hiểm du lịch</title>
+<meta name="claude:search" content="Công cụ chat đặt bảo hiểm du lịch kèm hàng chờ xử lý cho nhân viên PCV: dán tin nhắn booking của khách hoặc đại lý vào khung chat, bot đọc nơi đến, ngày đi về, hành khách và gói, rồi tự điền bảng báo giá bên cạnh. Chọn gói ngay trên bảng, sao chép báo giá hoặc tạo đơn. Giống một trợ lý báo giá cho đại lý bảo hiểm.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--paper:light-dark(#ffffff,#111b1e);--soft:light-dark(#f3f5f6,#16232a);--ink:light-dark(#14161a,#e6eded);--mute:light-dark(#5d656d,#9db0b3);--teal:light-dark(#0b5d63,#5fc0c5);--tealbg:light-dark(#e4f0f0,#12343a);--rule:light-dark(#dfe3e6,#24383c);--warn:light-dark(#9a4300,#ffb27d);--warnbg:light-dark(#fff4ea,#2e2016);--ok:light-dark(#11703d,#7ad8a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}button:focus-visible,textarea:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:12px;padding:14px clamp(16px,3vw,32px);background:var(--paper);border-bottom:1px solid var(--rule)}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--teal);color:#fff;display:grid;place-items:center;font:700 17px "Libre Caslon Text",Georgia,serif;flex:none}
+.top h1{font:600 17px/1.2 Inter,sans-serif;margin:0}
+.top p{margin:0;font-size:13px;color:var(--mute)}
+.top .r{margin-left:auto;text-align:right}
+.lk{border:0;background:none;color:var(--teal);font-size:13px;padding:0;text-decoration:underline;min-height:0}
+</style>
+<header class="top">
+  <div class="logo">B</div>
+  <div><h1>Bot báo giá bảo hiểm du lịch</h1><p>Chat → Booking Request → PCV xử lý</p></div>
+  <nav class="tabs" aria-label="Chế độ xem"><button type="button" data-view="chat" class="on">Chat báo giá</button><button type="button" data-view="admin">Hàng chờ PCV <span id="qcount"></span></button></nav>
+  <div class="r"><p id="lstat">Đang tải bài học…</p><p>Travel Flex · biểu phí 09/2025 · <button type="button" id="lexp" class="lk" hidden>Xuất dữ liệu học</button></p></div>
+</header>
+
+<style>
+.app{display:grid;gap:18px;padding:18px clamp(12px,3vw,32px) 24px;max-width:1360px;margin:0 auto}
+@media(min-width:960px){.app{grid-template-columns:minmax(0,5fr) minmax(0,6fr);height:calc(100dvh - 64px)}.app>section{min-height:0}}
+.panel{background:var(--paper);border:1px solid var(--rule);border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+/* chat */
+.chead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--rule)}
+.av{width:38px;height:38px;border-radius:50%;background:var(--tealbg);color:var(--teal);display:grid;place-items:center;font-weight:700;flex:none;position:relative}
+.av::after{content:"";position:absolute;right:0;bottom:0;width:10px;height:10px;border-radius:50%;background:var(--ok);border:2px solid var(--paper)}
+.chead b{display:block;font-weight:600}.chead small{color:var(--mute);font-size:12px}
+#chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--soft);height:62vh;min-height:360px}
+@media(min-width:960px){#chat{height:auto;min-height:0}}
+@media(max-width:600px){.top .r p+p{display:none}.top p{font-size:12px}.m{max-width:92%}}
+.m{max-width:86%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:5px}
+.bot{align-self:flex-start;background:var(--paper);border:1px solid var(--rule);border-bottom-left-radius:5px}
+.fw{display:block;font-size:12px;opacity:.85;margin-bottom:2px}
+.src{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.diff{display:block;margin-top:8px;color:var(--warn)}
+.client{display:block;margin-top:8px;padding:9px 11px;border-left:3px solid var(--teal);background:var(--tealbg);border-radius:8px}
+.qr{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.qr button{border:1px solid var(--teal);color:var(--teal);background:transparent;border-radius:99px;padding:7px 13px;font-size:14px;min-height:40px}
+.qr button.solid{background:var(--teal);color:#fff}
+.qr button:disabled{opacity:.5}
+.typing{align-self:flex-start;display:flex;gap:4px;padding:12px 14px;background:var(--paper);border:1px solid var(--rule);border-radius:16px;color:var(--mute);font-size:13px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:b 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+.cfoot{border-top:1px solid var(--rule);padding:10px 12px 12px;display:grid;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+.chips button{flex:none;border:1px dashed var(--rule);background:transparent;color:var(--mute);border-radius:99px;padding:6px 12px;font-size:13px;min-height:34px}
+.chips button:hover{color:var(--teal);border-color:var(--teal)}
+.opts{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
+.opts label{display:flex;align-items:center;gap:7px}.opts input{width:17px;height:17px;accent-color:var(--teal)}
+#aiw[hidden]{display:none}
+.inp{display:flex;gap:8px}
+.att{flex:none;display:grid;place-items:center;width:50px;min-height:50px;border:1px solid var(--rule);border-radius:12px;color:var(--teal);cursor:pointer;background:var(--soft)}.att:hover{border-color:var(--teal)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pdfchip{display:inline-block;margin-top:6px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.18);font-weight:600}
+.thumb{display:block;max-width:220px;max-height:160px;margin-top:6px;border-radius:8px;object-fit:cover}
+.panel.chat.drop{outline:2px dashed var(--teal);outline-offset:-6px}
+.m a.pay{color:inherit;font-weight:600;word-break:break-all}
+.inp textarea{flex:1;font:16px/1.4 Inter,sans-serif;padding:11px 13px;border:1px solid var(--rule);border-radius:12px;background:var(--soft);color:var(--ink);resize:none;height:50px}
+.inp button{background:var(--teal);color:#fff;border:0;border-radius:12px;padding:0 20px;min-height:50px;font-weight:600}
+</style>
+<main class="app" id="vchat">
+<section class="panel chat" aria-label="Chat với bot">
+  <div class="chead"><div class="av">B</div><div><b>Bot báo giá</b><small>Đọc tin khách lẻ, chuỗi hộ chiếu, mã đặt chỗ PNR</small></div></div>
+  <div id="chat" aria-live="polite"></div>
+  <div class="cfoot">
+    <div class="chips" id="chips"></div>
+    <div class="opts">
+      <label id="aiw" hidden><input type="checkbox" id="aimode" checked> Claude đọc tin trước</label>
+      <label><input type="checkbox" id="auto" checked> Đủ thông tin thì gửi PCV ngay</label>
+    </div>
+    <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh hoặc PDF hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
+  </div>
+</section>
+
+<style>
+.quote{overflow:hidden}
+.qhead{display:flex;align-items:flex-start;gap:12px;padding:20px 24px 14px;border-bottom:1px solid var(--rule)}
+.qhead h2{font:400 clamp(26px,3vw,34px)/1.08 "Libre Caslon Text",Georgia,serif;margin:0}
+.qhead p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.pill{margin-left:auto;flex:none;font-size:13px;font-weight:600;padding:5px 12px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.pill.ok{background:light-dark(#e6f4ec,#123224);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.info{background:var(--tealbg);color:var(--teal)}
+#qbody{flex:1;overflow-y:auto;padding:18px 24px 22px}
+.empty{display:grid;gap:6px;place-content:center;text-align:center;min-height:300px;color:var(--mute);max-width:40ch;margin:0 auto}
+.empty b{color:var(--ink);font:400 22px "Libre Caslon Text",Georgia,serif}
+.trip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+@media(max-width:560px){.trip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.trip div{padding:11px 14px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-right:-1px;margin-bottom:-1px}
+.trip dt{font-size:12px;color:var(--mute)}.trip dd{margin:2px 0 0;font-weight:600;font-size:16px}
+.trip small,.pax small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.no{font-style:normal;font-weight:400;color:var(--warn);font-size:14px}
+.agent{margin:12px 0 0;font-size:14px;color:var(--mute)}.agent b{color:var(--ink)}
+#qbody h3{font-size:14px;font-weight:600;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}
+#qbody h3 small{font-weight:400;color:var(--mute);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12px;font-weight:500;color:var(--mute);text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule)}
+td{padding:10px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.plans tr[data-plan]{cursor:pointer}.plans tbody tr:hover{background:var(--soft)}
+.plans tr.on{background:var(--tealbg)}.plans tr.on td{font-weight:600}.plans tr.on td:first-child{box-shadow:inset 3px 0 var(--teal)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid var(--rule);margin-right:8px;vertical-align:-1px}
+.plans tr.on .dot{border-color:var(--teal);background:radial-gradient(var(--teal) 45%,transparent 50%)}
+.pax tr.ghost td{color:var(--mute)}
+.sub{display:none;font-size:12px;color:var(--mute);font-weight:400;margin:2px 0 0 20px}
+@media(max-width:600px){.plans .d{display:none}.sub{display:block}#qbody{padding:16px}.qhead{padding:16px}}
+.muted{color:var(--mute);font-size:14px;margin:0}
+.warns{list-style:none;margin:16px 0 0;padding:12px 14px;background:var(--warnbg);border-radius:12px;color:var(--warn);font-size:14px;display:grid;gap:6px}
+.warns li::before{content:"⚠ "}
+.total{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:20px;padding-top:16px;border-top:2px solid var(--ink)}
+.total span{font-weight:600}.total small{display:block;color:var(--mute);font-size:13px}
+.total b{font:400 clamp(30px,4vw,40px)/1 "Libre Caslon Text",Georgia,serif;color:var(--teal);white-space:nowrap}
+.order{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px;padding:12px 14px;border:1px solid var(--teal);border-radius:12px}
+.order span{display:block;font-size:12px;color:var(--mute)}.order b{overflow-wrap:anywhere}
+.acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.acts button{flex:1 1 160px;min-height:48px;border-radius:12px;border:1px solid var(--teal);background:transparent;color:var(--teal);font-weight:600}
+.acts .pri{background:var(--teal);color:#fff}
+.acts button:disabled{opacity:.4;cursor:not-allowed}
+.pa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 2px}.pa span{min-width:118px}.grp{display:flex;gap:6px;overflow-x:auto;margin:-4px 0 14px;padding-bottom:4px}.grp button{flex:none;text-align:left;border:1px solid var(--rule);background:transparent;border-radius:10px;padding:6px 10px;cursor:pointer;color:var(--ink)}.grp button small{display:block;font-size:11.5px;color:var(--mute)}.grp button.on{border-color:var(--teal);background:var(--tealbg)}.grp button.sent small{color:var(--teal)}.grp button.miss small{color:#a15c00}
+.brk{font-size:13px;color:var(--mute);margin:10px 0 0}.brk b{color:var(--ink)}.pa span{font-size:13px;color:var(--mute);margin-right:4px}.pa button{border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:99px;padding:5px 12px;font-size:13px;min-height:32px;cursor:pointer}.pa button.on{background:var(--teal);border-color:var(--teal);color:#fff}.pa button:disabled{opacity:.5;cursor:default}.pa small{flex-basis:100%;font-size:12px;color:var(--mute)}
+.fine{margin:0;padding:10px 24px;border-top:1px solid var(--rule);font-size:12px;color:var(--mute)}
+</style>
+<section class="panel quote" aria-label="Bảng báo giá">
+  <div class="qhead"><div><h2>Báo giá bảo hiểm du lịch</h2><p>Tự cập nhật theo từng tin nhắn</p></div><span class="pill" id="qstatus">Chưa có yêu cầu</span></div>
+  <div id="qbody"></div>
+  <p class="fine">Gói, điều kiện và biểu phí theo brochure Travel Flex (PCV, 09/2025). Phí chính thức do PCV xác nhận.</p>
+</section>
+</main>
+<section id="vadmin" hidden aria-label="Màn hình quản trị PCV"></section>
+
+<style>
+#ov{position:fixed;inset:0;background:rgba(10,20,22,.55);display:grid;place-items:center;padding:16px;z-index:50}
+#ov[hidden]{display:none}
+#ov .card{background:var(--paper);color:var(--ink);border-radius:16px;padding:22px;max-width:720px;width:100%;max-height:90vh;overflow:auto}
+#ov h3{margin:0 0 4px;font:400 24px "Libre Caslon Text",Georgia,serif}#ov h4{margin:16px 0 6px;font-size:15px}#ov p{margin:0 0 12px;color:var(--mute);font-size:14px}
+#ov .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+#ov label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+#ov input,#ov select{font:16px Inter,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:9px;background:var(--paper);color:var(--ink);min-height:44px}
+#ov .note2{margin-top:12px;font-size:13px}
+#ov .aifix{display:grid;gap:8px;margin:4px 0 14px;padding:12px;border-radius:12px;background:var(--tealbg)}
+#ov textarea{font:15px Inter,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:9px;background:var(--paper);color:var(--ink);resize:vertical}
+#ov #t_ai{justify-self:start;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--teal);color:#fff;font-weight:600}
+#ov #t_aiout{margin:0;color:var(--ink)}
+#ov .acts{display:flex;gap:8px;margin-top:14px}#ov .acts button{flex:none;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--teal);background:transparent;color:var(--teal);font-weight:600}
+#ov .acts .pri{background:var(--teal);color:#fff}
+</style>
+
+<style>
+.tabs{display:flex;gap:4px;margin-left:24px;background:var(--soft);padding:4px;border-radius:12px}
+.tabs button{border:0;background:transparent;color:var(--mute);font-weight:600;font-size:14px;padding:8px 14px;border-radius:9px;min-height:38px}
+.tabs button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+#qcount:not(:empty){display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:99px;background:var(--teal);color:#fff;font-size:12px;line-height:20px}
+@media(max-width:700px){.top{flex-wrap:wrap}.tabs{order:3;margin:8px 0 0;width:100%}.tabs button{flex:1}}
+#vchat[hidden],#vadmin[hidden]{display:none}
+.admin{display:grid;gap:18px;padding:18px clamp(12px,3vw,32px) 24px;max-width:1360px;margin:0 auto}
+@media(min-width:960px){.admin{grid-template-columns:minmax(0,4fr) minmax(0,7fr);height:calc(100dvh - 64px)}.admin>*{min-height:0}}
+.ahead,.dhead{padding:18px 20px 12px;border-bottom:1px solid var(--rule)}
+.ahead h2,.dhead h2{font:400 26px/1.1 "Libre Caslon Text",Georgia,serif;margin:0}.ahead p,.dhead p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.dhead{display:flex;gap:12px;align-items:flex-start}
+.fbar{display:flex;gap:6px;overflow-x:auto;padding:12px 16px 0}
+.fbar button{flex:none;border:1px solid var(--rule);background:transparent;color:var(--mute);border-radius:99px;padding:6px 12px;font-size:13px;min-height:34px}
+.fbar button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+#aq{margin:10px 16px;font:16px Inter,sans-serif;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--soft);color:var(--ink)}
+.items{overflow-y:auto;flex:1;padding:0 10px 12px;display:grid;align-content:start;gap:6px;max-height:60vh}
+@media(min-width:960px){.items{max-height:none}}
+.bk{display:grid;gap:3px;text-align:left;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:12px;padding:10px 12px}
+.bk.on{border-color:var(--teal);box-shadow:inset 3px 0 var(--teal);background:var(--tealbg)}
+.bk div{display:flex;justify-content:space-between;align-items:center;gap:8px}.bk span{font-size:14px}.bk small{font-size:12px;color:var(--mute)}
+.bk .pill{margin:0;font-size:12px;padding:2px 9px}
+.pad{padding:16px}
+.adetail .dbody{overflow-y:auto;padding:16px 20px 24px;flex:1}
+.dbody h3{font-size:14px;font-weight:600;margin:20px 0 8px}
+.trip.two{margin-top:10px}
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}.chk li{padding:8px 12px;border-radius:10px;background:var(--warnbg);color:var(--warn)}.chk li.e::before{content:"✗ "}.chk li.w::before{content:"! "}
+.note{display:grid;gap:8px}.note textarea,.aform textarea,.aform input{font:15px Inter,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:9px;background:var(--paper);color:var(--ink);min-height:44px}
+.note button{justify-self:start;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--teal);background:transparent;color:var(--teal);font-weight:600}
+.aform{display:grid;gap:10px;margin-top:12px;padding:14px;border-radius:12px;background:var(--tealbg)}.aform label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:13px;color:var(--mute)}.hist li{border-left:2px solid var(--rule);padding-left:10px}.hist b{color:var(--ink);font-weight:600}.hist span{display:block;color:var(--ink);font-size:14px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;font-size:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;background:var(--soft);padding:12px;border-radius:10px}
+.valid{border:1px solid var(--rule);border-radius:12px;padding:10px 14px}.valid summary span{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}.valid em{font-style:normal}.valid em.e{color:var(--warn);font-weight:600}.valid em.w{color:var(--warn)}
+.vg{margin-top:10px}.vg b{font-size:13px}.vg ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:3px;font-size:14px}
+.vg li i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font-style:normal;font-size:11px;font-weight:700;margin-right:8px;vertical-align:-3px}
+.vg li.ok i{background:light-dark(#e6f4ec,#123224);color:var(--ok)}.vg li.err{color:var(--warn)}.vg li.err i{background:var(--warnbg);color:var(--warn)}.vg li.warn i{background:var(--warnbg);color:var(--warn)}
+.src2{font-size:12px;color:var(--mute);margin:10px 0 0}
+#qbody .hist{margin-bottom:4px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:14px;z-index:60}
+</style>
+<div id="ov" hidden></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const chat=$('chat'),T=$('t');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sa=s=>s.replace(/đ/g,'d').replace(/Đ/g,'D').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const norm=s=>' '+sa(s)+' ';
+const money=n=>Math.round(n).toLocaleString('vi-VN')+' đ';
+const fd=d=>d?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear():'';
+const REG={SEA:'Đông Nam Á',ASIA:'Châu Á',WW:'Toàn cầu'},RANK={SEA:1,ASIA:2,WW:3};
+// Dữ liệu nước, biệt danh, mã sân bay: xuất từ nhan_dien.py (giống hệt bản Python của bot)
+const CD={"C":{"Thái Lan":["SEA",["thai lan","thailand","bangkok","phuket","pattaya","chiang mai","di thai","sang thai","qua thai","bkk"]],"Singapore":["SEA",["singapore","sing","sin","sg","singapo"]],"Malaysia":["SEA",["malaysia","malay","kuala lumpur","penang","ma lai"]],"Indonesia":["SEA",["indonesia","indo","bali","jakarta"]],"Philippines":["SEA",["philippines","philippine","phi","manila","boracay","cebu"]],"Campuchia":["SEA",["campuchia","cambodia","cam pu chia","siem reap","phnom penh","nam vang"]],"Lào":["SEA",["lao","laos","vientiane","luang prabang"]],"Brunei":["SEA",["brunei"]],"Myanmar":["SEA",["myanmar","yangon","mien dien"]],"Nhật Bản":["ASIA",["nhat ban","nhat","japan","jp","tokyo","osaka","kyoto","hokkaido","fukuoka"]],"Hàn Quốc":["ASIA",["han quoc","korea","hq","seoul","busan","jeju","xu han","di han","sang han","qua han"]],"Trung Quốc":["ASIA",["trung quoc","china","tq","bac kinh","thuong hai","truong gia gioi","phuong hoang co tran","quang chau","di trung","sang trung"]],"Đài Loan":["ASIA",["dai loan","taiwan","dai bac","taipei"]],"Hồng Kông":["ASIA",["hong kong","hongkong","hk","macau","ma cao"]],"Ấn Độ":["ASIA",["an do","india"]],"Sri Lanka":["ASIA",["sri lanka","colombo"]],"Nepal/Bhutan":["WW",["nepal","bhutan","kathmandu"]],"Mông Cổ":["ASIA",["mong co","mongolia"]],"Dubai/UAE":["WW",["dubai","uae","abu dhabi"]],"Thổ Nhĩ Kỳ":["WW",["tho nhi ky","turkey","istanbul","tho"]],"Pháp":["WW",["phap","france","paris"]],"Đức":["WW",["duc","germany","berlin","munich"]],"Ý":["WW",["italia","italy","nuoc y","rome","roma","milan","venice"]],"Tây Ban Nha":["WW",["tay ban nha","spain","barcelona","madrid"]],"Thụy Sĩ":["WW",["thuy si","switzerland","swiss","zurich"]],"Hà Lan":["WW",["ha lan","netherlands","amsterdam"]],"Bỉ":["WW",["nuoc bi","belgium","brussels"]],"Áo":["WW",["nuoc ao","austria","vienna"]],"Séc":["WW",["czech","cong hoa sec","praha","prague"]],"Đan Mạch":["WW",["dan mach","denmark","copenhagen"]],"Na Uy":["WW",["na uy","norway","oslo"]],"Thụy Điển":["WW",["thuy dien","sweden","stockholm"]],"Phần Lan":["WW",["phan lan","finland","helsinki"]],"Bắc Âu":["WW",["bac au","iceland"]],"Qatar":["WW",["qatar","doha"]],"Đông Âu":["WW",["dong au","hungary","ba lan","poland","croatia"]],"Châu Âu":["WW",["chau au","europe","eu","schengen","au chau"]],"Anh":["WW",["anh quoc","nuoc anh","uk","england","london","scotland"]],"Nga":["WW",["nga","russia","moscow","mat xco va"]],"Mỹ":["WW",["my","hoa ky","usa","us","america","new york","california","los angeles","las vegas","san francisco","miami","chicago","houston","seattle","boston"]],"Bahrain":["WW",["bahrain","manama"]],"Canada":["WW",["canada","toronto","vancouver"]],"Úc":["ASIA",["uc","australia","sydney","melbourne","uc chau"]],"New Zealand":["ASIA",["new zealand","nz","tan tay lan","auckland"]],"Ai Cập":["WW",["ai cap","egypt"]]},"NC":["duc","eu","hk","hq","jp","lao","my","nga","nhat","nz","phi","sg","sin","tho","tq","uc","us"],"AP":{"BKK":"Thái Lan","DMK":"Thái Lan","HKT":"Thái Lan","CNX":"Thái Lan","USM":"Thái Lan","KBV":"Thái Lan","SIN":"Singapore","KUL":"Malaysia","PEN":"Malaysia","BKI":"Malaysia","LGK":"Malaysia","CGK":"Indonesia","DPS":"Indonesia","SUB":"Indonesia","MNL":"Philippines","CEB":"Philippines","CRK":"Philippines","PNH":"Campuchia","REP":"Campuchia","KTI":"Campuchia","VTE":"Lào","LPQ":"Lào","RGN":"Myanmar","NRT":"Nhật Bản","HND":"Nhật Bản","KIX":"Nhật Bản","NGO":"Nhật Bản","FUK":"Nhật Bản","CTS":"Nhật Bản","OKA":"Nhật Bản","ICN":"Hàn Quốc","GMP":"Hàn Quốc","PUS":"Hàn Quốc","CJU":"Hàn Quốc","PEK":"Trung Quốc","PKX":"Trung Quốc","PVG":"Trung Quốc","SHA":"Trung Quốc","CAN":"Trung Quốc","SZX":"Trung Quốc","CTU":"Trung Quốc","KMG":"Trung Quốc","XIY":"Trung Quốc","DYG":"Trung Quốc","NNG":"Trung Quốc","TPE":"Đài Loan","TSA":"Đài Loan","KHH":"Đài Loan","RMQ":"Đài Loan","HKG":"Hồng Kông","MFM":"Hồng Kông","DEL":"Ấn Độ","BOM":"Ấn Độ","BLR":"Ấn Độ","DXB":"Dubai/UAE","AUH":"Dubai/UAE","DOH":"Qatar","BAH":"Bahrain","IST":"Thổ Nhĩ Kỳ","SAW":"Thổ Nhĩ Kỳ","CDG":"Pháp","ORY":"Pháp","NCE":"Pháp","FRA":"Đức","MUC":"Đức","BER":"Đức","FCO":"Ý","MXP":"Ý","VCE":"Ý","MAD":"Tây Ban Nha","BCN":"Tây Ban Nha","ZRH":"Thụy Sĩ","GVA":"Thụy Sĩ","AMS":"Hà Lan","BRU":"Bỉ","VIE":"Áo","PRG":"Séc","CPH":"Đan Mạch","OSL":"Na Uy","ARN":"Thụy Điển","HEL":"Phần Lan","BUD":"Đông Âu","WAW":"Đông Âu","LHR":"Anh","LGW":"Anh","MAN":"Anh","SVO":"Nga","DME":"Nga","LAX":"Mỹ","SFO":"Mỹ","JFK":"Mỹ","EWR":"Mỹ","ORD":"Mỹ","SEA":"Mỹ","IAD":"Mỹ","IAH":"Mỹ","DFW":"Mỹ","ATL":"Mỹ","BOS":"Mỹ","LAS":"Mỹ","YVR":"Canada","YYZ":"Canada","YUL":"Canada","SYD":"Úc","MEL":"Úc","BNE":"Úc","PER":"Úc","ADL":"Úc","AKL":"New Zealand","CHC":"New Zealand","CAI":"Ai Cập"},"VNA":["BMV","CXR","DAD","DLI","HAN","HPH","HUI","PQC","SGN","THD","UIH","VCA","VDO","VII"],"VNP":["saigon","sai gon","tphcm","tp hcm","hcm","ho chi minh","ha noi","hanoi","da nang","danang","viet nam","vietnam","nha trang","phu quoc","hai phong"]};
+const MONS='jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),MON=Object.fromEntries(MONS.map((m,i)=>[m,i+1])),MONRE=MONS.join('|');
+let ALIASES=Object.entries(CD.C).flatMap(([name,[r,al]])=>al.map(a=>[a,name,r])).sort((a,b)=>b[0].length-a[0].length);
+const NC=new Set(CD.NC),VNA=new Set(CD.VNA),NUMW={mot:1,hai:2,ba:3,bon:4,nam:5,sau:6,bay:7,tam:8,chin:9,muoi:10};
+const STOP=new Set(['bao','hiem','du','lich','nguoi','ngay','thang','chi','anh','em','oi','cho','mua','goi','khach','can','muon','di']);
+const TITLE_SEX={mr:'M',mstr:'M',ms:'F',mrs:'F',miss:'F'};
+const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c.push(Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1])));p=c}return 1-p[b.length]/Math.max(a.length,b.length,1)}
+const todayD=()=>{const t=new Date();t.setHours(0,0,0,0);return t};
+const mk=(y,m,d)=>{const x=new Date(y,m-1,d);return x.getFullYear()==y&&x.getMonth()==m-1&&x.getDate()==d?x:null};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const dayDiff=(a,b)=>Math.round((a-b)/864e5);
+
+// ===================== BỘ NHẬN DIỆN (cùng logic với nhan_dien.py) =====================
+function parseDate(d,m,y,today){
+  let year=y?+y:today.getFullYear();if(year<100)year+=2000;
+  let r=mk(year,+m,+d);if(!r)return null;
+  if(!y&&r<today&&dayDiff(today,r)>60)r=mk(year+1,+m,+d);
+  if(y&&dayDiff(today,r)>60)return null;
+  return r;
+}
+function ddmmm(s,today,kind='dob'){
+  const m=/^(\d{1,2})([a-z]{3})(\d{2}|\d{4})?$/.exec(s.toLowerCase());if(!m||!MON[m[2]])return null;
+  if(m[3]==null)return parseDate(m[1],MON[m[2]],null,today);
+  let y=m[3].length==4?+m[3]:2000+ +m[3];if(kind=='dob'&&y>today.getFullYear())y-=100;
+  return mk(y,MON[m[2]],+m[1]);
+}
+function anyDate(tok,today,kind='dob'){
+  tok=tok.replace(/^[ .,;:]+|[ .,;:]+$/g,'');
+  const m=/^(\d{1,2})([\/.\-])(\d{1,2})\2(\d{2}|\d{4})$/.exec(tok);
+  if(m){let y=m[4].length==4?+m[4]:2000+ +m[4];if(kind=='dob'&&m[4].length==2&&y>today.getFullYear())y-=100;return mk(y,+m[3],+m[1])}
+  return ddmmm(tok,today,kind);
+}
+function prepare(text){
+  let n=norm(text);
+  n=n.replace(new RegExp(`\\b(${Object.keys(NUMW).join('|')})\\s+(nguoi|ngay|dem|tuan|be|chau|tre|khach|nguoi lon|thang)\\b`,'g'),(m,a,b)=>NUMW[a]+' '+b);
+  n=n.replace(/(?:ngay|mung|mong)?\s*\b(\d{1,2})\s*thang\s*(\d{1,2})(?:\s*nam\s*(\d{4}))?/g,(m,d,mo,y)=>` ${d}/${mo}`+(y?`/${y}`:''));
+  n=n.replace(/\b(?:mung|mong)\s+(\d{1,2}[\/.])/g,'$1');
+  n=n.replace(/(\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4})\s*[-–~]\s*(?=\d{1,2}[\/.]\d{1,2})/g,'$1 - ');
+  n=n.replace(/(?<![\d\/.])(\d{1,2})\s*(?:-|–|~|->|>|den|toi|\bve\b)\s*(\d{1,2})\s*[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\/.]?\d)/g,(m,a,b,mo,y)=>` ${a}/${mo} - ${b}/${mo}`+(y?`/${y}`:''));
+  n=n.replace(new RegExp(`\\b(\\d{1,2})\\s*(${MONRE})\\b(?:\\s*(\\d{4}))?`,'g'),(m,d,mo,y)=>` ${d}/${MON[mo]}`+(y?`/${y}`:''));
+  return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem');
+}
+function findCountries(n){
+  const found=[],pos={};let reg=null,taken=n;
+  const add=(name,at=1e6)=>{pos[name]=Math.min(pos[name]??at,at);if(!found.includes(name)){found.push(name);const r=CD.C[name][0];if(!reg||RANK[r]>RANK[reg])reg=r}};
+  for(const [a,name] of ALIASES){
+    const pat=NC.has(a)?new RegExp(`(?:^\\s*|\\b(?:di|sang|qua|toi|den|bay|ve|bh|bhdl)\\s+|,\\s*|\\bva\\s+|\\+\\s*)${rx(a)}\\b`):new RegExp(`\\b${rx(a)}\\b`);
+    const m=pat.exec(taken);if(m){add(name,m.index);taken=taken.replace(new RegExp(`\\b${rx(a)}\\b`,'g'),' ')}}
+  const y=/(?:,|\bva|\bdi|\bsang|\bqua)\s+y\b(?!\s*te)/.exec(n);if(y)add('Ý',y.index);
+  const w=taken.match(/[a-z]+/g)||[];
+  for(const size of[3,2,1])for(let i=0;i+size<=w.length;i++){
+    const part=w.slice(i,i+size),chunk=part.join(' ');if(chunk.length<5||part.some(x=>STOP.has(x)))continue;
+    for(const [a,name] of ALIASES)if(a.length>=5&&Math.abs(a.length-chunk.length)<=2&&lev(chunk,a)>=0.84){add(name,n.indexOf(w[i]));break}}
+  return{to:found.sort((a,b)=>pos[a]-pos[b]),reg};
+}
+function parseBudget(n){
+  const pre='(duoi|toi da|khong qua|khoang|tam|tren|tu|hon|ngan sach|budget)',per='((?:\\/|1|mot|moi)\\s*(?:nguoi|ng|pax)\\b)?';
+  let m=new RegExp(`\\b${pre}\\s*(\\d+(?:[.,]\\d+)?)\\s*(trieu|tr|cu|k|nghin|ngan)\\b\\s*${per}`).exec(n),v;
+  if(m)v=parseFloat(m[2].replace(',','.'))*(/^(trieu|tr|cu)$/.test(m[3])?1e6:1e3);
+  else{m=new RegExp(`\\b${pre}\\s*(\\d{1,3}(?:\\.\\d{3}){1,2})\\s*(d|dong|vnd)?\\b\\s*${per}`).exec(n);if(!m)return null;v=+m[2].replace(/\./g,'')}
+  return{v:Math.trunc(v),min:['tren','tu','hon'].includes(m[1]),total:/tong|ca nha|tat ca|ca doan/.test(n)&&!m[4],raw:m[0]};
+}
+function parsePrice(n){
+  for(const m of n.matchAll(/(?<![\d\/.,])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d)?)\s*(k|tr|trieu|nghin|ngan|d|dong|vnd)?\b/g)){
+    const num=m[1],u=m[2],before=n.slice(Math.max(0,m.index-18),m.index);
+    if(/(duoi|toi da|khong qua|khoang|tam|tren|\btu|hon|ngan sach|budget)\s*$/.test(before))continue;
+    let v;if(['k','nghin','ngan'].includes(u))v=parseFloat(num.replace(',','.'))*1e3;
+    else if(['tr','trieu'].includes(u))v=parseFloat(num.replace(',','.'))*1e6;
+    else if(/^\d{1,3}(?:[.,]\d{3})+$/.test(num))v=+num.replace(/[.,]/g,'');else continue;
+    if(v>=30000&&v<=1e8)return Math.trunc(v);
+  }
+  return null;
+}
+// Hành khách: chuỗi hộ chiếu hãng bay, danh sách tên PNR, dòng tự do có ngày sinh/hộ chiếu/quan hệ
+// Nhận dạng người ở bất kỳ đâu trong đoạn chữ (không cần mỗi dòng một người) — cùng logic với nhan_dien.py
+const SURNAMES=new Set(('nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly dinh doan trinh lam mai cao ta '+
+  'giap lai chau to ha luong thai kieu quach trieu vuong luu tang la au phung than khuc tieu dam diep tong luc mac nghiem ton thach quan kha ong').split(' '));
+const NAME_STOP=new Set(('di ve den toi ngay thang nguoi khach goi mua bh bhdl bao hiem du lich cho va voi cung chi anh em oi nhe '+
+  'sinh sn dob ns hc exp het han passport so chieu mr mrs ms miss mstr con vo chong me nha tre be khoang tam duoi tren phi ty trieu tong ngay plan muc loai').split(' '));
+const TITLES=new Set(['mr','mrs','ms','miss','mstr']);
+function classifyDate(tok,before,today){
+  if(/(?:dob|ngay sinh|\bns|\bsinh|\bsn)\W*$/.test(before))return['dob',anyDate(tok,today,'dob')];
+  if(/(?:\bexp|het han|\bhan)\W*$/.test(before))return['exp',anyDate(tok,today,'exp')];
+  const m=/(\d{4}|\d{2})$/.exec(tok);
+  if(!m||!/[\/.\-]\d{1,2}[\/.\-]|\d[a-z]{3}\d/.test(tok))return null;
+  const y=m[1],full=y.length==4?+y:2000+ +y;
+  if(full<=today.getFullYear()-2||(y.length==2&&full>today.getFullYear()+2))return['dob',anyDate(tok,today,'dob')];
+  return null;
+}
+function findFreePeople(n,today){
+  const ents=[];
+  for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/.\-a-z])/g)){
+    const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today);if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
+  for(const m of n.matchAll(/\b([a-z]\d{7,9})\b/g))ents.push({k:'pp',v:m[1].toUpperCase(),s:m.index,e:m.index+m[0].length});
+  ents.sort((a,b)=>a.s-b.s);
+  const words=[...n.matchAll(/(?<![a-z0-9])[a-z]+(?![a-z0-9])/g)].map(m=>({w:m[0],s:m.index,e:m.index+m[0].length}));
+  const names=[];
+  for(let i=0;i<words.length;){
+    if(SURNAMES.has(words[i].w)){let j=i+1;
+      while(j<words.length&&j-i<5){const gap=n.slice(words[j-1].e,words[j].s),cur=words[j];
+        if(!/^[ \t]+$/.test(gap)||NAME_STOP.has(cur.w))break;if(cur.w=='tu'&&/^\s+\d/.test(n.slice(cur.e))){const y=/^\s+\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})/.exec(n.slice(cur.e));if(!(y&&+y[1]<=today.getFullYear()-2))break}if(cur.w=='gia'&&words[j+1]&&words[j+1].w=='dinh')break;j++}
+      if(j-i>=2){let title=null;
+        if(j<words.length&&TITLES.has(words[j].w)&&/^[ \t]+$/.test(n.slice(words[j-1].e,words[j].s)))title=words[j].w;
+        const rel=/(?:^|[\s,;:\-•*])(ba noi|ba ngoai|ba|bo|me|con|vo|chong|ong|chau)\s*[:\-]?\s*$/.exec(n.slice(Math.max(0,words[i].s-12),words[i].s));
+        names.push({name:words.slice(i,j).map(x=>x.w).join(' ').toUpperCase(),s:words[i].s,e:words[j-1].e,title:title?title.toUpperCase():null,sex:TITLE_SEX[title||'']||null,relation:rel?rel[1]:null,dob:null,passport:null,expiry:null});
+        i=j;continue}}
+    i++}
+  const F={dob:'dob',pp:'passport',exp:'expiry'};
+  for(const e of ents){const f=F[e.k];const pv=names.filter(x=>x.e<=e.s).at(-1),nx=names.find(x=>x.s>=e.e);
+    if(pv&&pv[f]==null&&e.s-pv.e<=60)pv[f]=e.v;else if(nx&&nx[f]==null&&nx.s-e.e<=60)nx[f]=e.v}
+  const people=names.filter(x=>x.dob||x.passport),chars=[...n];
+  for(const x of [...people,...ents])for(let k=x.s;k<x.e;k++)if(chars[k]!='\n')chars[k]=' ';
+  for(const x of people){delete x.s;delete x.e}
+  return{people,cleaned:chars.join('')};
+}
+// Dấu / - ; dùng để NGĂN CÁCH thông tin (không phải dấu trong ngày tháng) -> ' ; ' (giống normalize_seps trong nhan_dien.py)
+const UNIT='(?:người|nguoi|ng\\b|khách|khach|pax|ngày|ngay|bé|be\\b|trẻ|tre\\b)';
+function normalizeSeps(t){
+  t=t.replace(new RegExp(`(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}\\s*${UNIT})`,'giu'),'$1 ; ');
+  t=t.replace(/(?<=\p{L})(?<!\dk)(?<!\dtr)\s*[\/;\-]\s*(?=\d)/giu,' ; ');
+  return t.replace(new RegExp(`(?<=\\d)\\s*[/;\\-]\\s*(?=\\p{L})(?!${UNIT})`,'giu'),' ; ');
+}
+function extractPeople(text,today){
+  const people=[],rest=[];
+  const add=p=>{p.name=sa(p.name||'').toUpperCase().replace(/\s+/g,' ').trim();
+    const k=d=>d?+d:null;if(p.name&&!people.some(x=>x.name==p.name&&k(x.dob)===k(p.dob)))people.push(p)};
+  for(const line of text.split(/\r?\n/)){
+    const s=line.trim();let m;
+    if(m=/^([PFI])\/([A-Z]{3})\/([A-Z0-9]{5,12})\/([A-Z]{3})\/(\d{2}[A-Z]{3}\d{2})\/([MF])\/(\d{2}[A-Z]{3}\d{2})\/([^\/]+)\/([^\/]+?)$/i.exec(s)){
+      add({name:m[8]+' '+m[9],passport:m[3].toUpperCase(),nationality:m[4].toUpperCase(),dob:ddmmm(m[5],today),sex:m[6].toUpperCase(),expiry:ddmmm(m[7],today,'exp')});continue}
+    if(/(?:^|\s)\d+\.\d+[A-Z]+\//.test(s)){
+      for(const ch of s.split(/\s+(?=\d+\.\d+[A-Z])/)){
+        const c=/^\d+\.\d+([A-Z][A-Z\-']*)\/([A-Z][A-Z ]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?(?:\*P-C(\d+))?(?:\s+DOB(\d{2}[A-Z]{3}\d{2}))?\s*$/.exec(ch.trim());
+        if(c){const t=(c[3]||'').toLowerCase();add({name:c[1]+' '+c[2],title:t.toUpperCase()||null,sex:TITLE_SEX[t]||null,child_age:c[4]?+c[4]:null,dob:c[5]?ddmmm(c[5],today):null})}}
+      continue}
+    if(m=/^P\s*\d+\.\s*([A-Z][A-Z\-']*)\/([A-Z][A-Z ]*?)\s+(MR|MRS|MS|MISS|MSTR)\b/.exec(s)){
+      add({name:m[1]+' '+m[2],title:m[3],sex:TITLE_SEX[m[3].toLowerCase()]});if(/\bWCHR\b/.test(s)&&people.length)people.at(-1).wheelchair=true;continue}
+    // Dòng chỉ có tên kiểu vé máy bay: SMITH/ANNA MARIE hoặc LE/VAN MOT MR
+    const u=sa(s).toUpperCase();
+    if((m=/^([A-Z][A-Z'\-]+)\s*\/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|[A-Z]\d{7,9}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$/.exec(u))&&s==s.toUpperCase()&&!(m[1].length==3&&m[2].trim().length==3)){
+      const t=(m[3]||'').toLowerCase(),dt=m[4].match(/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/g)||[],pp=/\b([A-Z]\d{7,9})\b/.exec(m[4]);
+      add({name:m[1]+' '+m[2],title:m[3]||undefined,sex:TITLE_SEX[t]||null,dob:dt[0]?anyDate(dt[0],today):null,expiry:dt[1]?anyDate(dt[1],today,'exp'):null,passport:pp?pp[1]:null});continue}
+    // HỌ TÊN + danh xưng + ngày sinh / hộ chiếu (thứ tự bất kỳ): "SANTOS MARIA LUZ  MS  14/02/1970  P1234567A"
+    if((m=/^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9\/.\-]+){1,4})\s*$/.exec(u))&&s==s.toUpperCase()){
+      const tk=m[3].trim().split(/\s+/),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&/^(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}$/.test(x));
+      if(ds.length||pp.length){add({name:m[1],title:m[2],sex:TITLE_SEX[m[2].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
+    rest.push(line);
+  }
+  const restText=normalizeSeps(rest.join('\n')),fr=findFreePeople(sa(restText),today);
+  for(const p of fr.people)add(p);
+  return{people,rest:restText,cleaned:fr.cleaned};
+}
+function extractSegments(text,today){
+  const segs=[],used=new Set(),lines=text.split(/\r?\n/);
+  const place=p=>{p=p.trim();if(CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(p)))return'VN';return findCountries(` di ${p} `).to[0]||null};
+  lines.forEach((line,i)=>{
+    const up=line.toUpperCase();let m=new RegExp(`\\b(\\d{1,2})(${MONRE.toUpperCase()})\\s+([A-Z]{3})([A-Z]{3})\\b`).exec(up);
+    if(m){const a=m[3],b=m[4];if((CD.AP[a]||VNA.has(a))&&(CD.AP[b]||VNA.has(b))){
+      segs.push({day:+m[1],mon:MON[m[2].toLowerCase()],from:VNA.has(a)?'VN':CD.AP[a],to:VNA.has(b)?'VN':CD.AP[b],overnight:/#\d{3,4}|\+1\b/.test(up.slice(m.index+m[0].length))});used.add(i);return}}
+    m=new RegExp(`([a-z][a-z ]{2,24}?)\\s*(?:-|–|->|>|\\bden\\b|\\bto\\b)\\s*([a-z][a-z ]{2,24}?)\\s+(\\d{1,2})\\s*(${MONRE})\\b`).exec(sa(line));
+    if(m){const a=place(m[1]),b=place(m[2]);if(a&&b&&a!=b){segs.push({day:+m[3],mon:MON[m[4]],from:a,to:b,overnight:false});used.add(i)}}
+  });
+  let prev=null;
+  for(const s of segs){let d=prev==null?parseDate(s.day,s.mon,null,today):mk(prev.getFullYear(),s.mon,s.day);if(prev&&d<prev)d=mk(d.getFullYear()+1,s.mon,s.day);s.date=prev=d}
+  return{segs,used};
+}
+function placeOf(p){
+  p=p.trim();if(!p)return null;
+  if(CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(p))||VNA.has(p.toUpperCase()))return'VN';
+  if(CD.AP[p.toUpperCase()])return CD.AP[p.toUpperCase()];
+  return findCountries(` di ${p} `).to[0]||null;
+}
+// Dòng hành trình không ghi ngày: "Hành trình : HONGKONG - SGN - HONGKONG"
+function routeLine(text){
+  for(const line of text.split(/\r?\n/)){
+    let n=sa(line).replace(/^.*?(?:hanh trinh|lich trinh|route|chang bay)\s*:?/,' ');
+    if(/\d/.test(n))continue;
+    const parts=n.split(/\s*(?:->|-|–|>|→)\s*/).filter(x=>x.trim());if(parts.length<2)continue;
+    const pl=parts.map(placeOf);if(pl.includes(null)||!pl.includes('VN'))continue;
+    if(pl[0]!='VN'&&pl.at(-1)!='VN')return{inbound:true,origin:pl[0],path:pl.map(x=>x=='VN'?'Việt Nam':x),countries:[],transit:[]};
+    const d=pl[0]=='VN'&&pl.at(-1)=='VN'?pl.slice(1,-1).filter(x=>x!='VN'):pl.filter(x=>x!='VN');
+    if(d.length)return{inbound:false,countries:[...new Set(d)],transit:[],path:pl};
+  }
+  return null;
+}
+// Một tin nhiều nhóm khách, ngăn bằng dòng ===, ---, ***, ___
+function splitBatch(text){const b=text.split(/^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$/m).map(x=>x.trim()).filter(Boolean);return b.length>=2?b:[text]}
+function tripFromSegments(segs){
+  if(!segs.length)return null;const dests=[],transit=[];
+  segs.forEach((s,i)=>{if(s.to=='VN')return;const nx=segs[i+1];(nx&&nx.from==s.to&&dayDiff(nx.date,s.date)<=1?transit:dests).push(s.to)});
+  let d=[...new Set(dests)];if(!d.length)d=[...new Set(transit)];
+  const last=segs.at(-1);
+  return{countries:d,transit:[...new Set(transit)].filter(t=>!d.includes(t)),depart:segs[0].from=='VN'?segs[0].date:null,ret:last.to=='VN'?addDays(last.date,last.overnight?1:0):null};
+}
+// Kiểm tra chéo + cảnh báo (dùng cho 1 tin và cho cả đơn đã gộp nhiều tin)
+function finalize(o,today){
+  if(o.dep&&o.ret)o.days=dayDiff(o.ret,o.dep)+1;else if(o.dep&&o.days)o.ret=addDays(o.dep,o.days-1);
+  const W=o.warnings=[],P=o.people;
+  o.pax=o.statedPax||null;o.kids=o.kidsStated||0;o.family=o.familyStated||false;
+  if(P.length){
+    const ref=o.dep||today;
+    for(const p of P){if(p.dob)p.age=ref.getFullYear()-p.dob.getFullYear()-((ref.getMonth()<p.dob.getMonth()||(ref.getMonth()==p.dob.getMonth()&&ref.getDate()<p.dob.getDate()))?1:0);else if(p.child_age!=null)p.age=p.child_age}
+    const kids=P.filter(p=>p.age!=null&&p.age<18).length;
+    if(o.pax&&o.pax!=P.length)W.push(`Tin ghi ${o.pax} người nhưng có ${P.length} hành khách trong danh sách`);
+    o.pax=Math.max(o.pax||0,P.length);o.kids=kids;
+    if(P.some(p=>p.relation)||o.famKw){const big=P.filter(p=>p.relation=='con'&&(p.age||0)>=18);o.family=kids>0&&!big.length;
+      for(const p of big)W.push(`${p.name} (${p.age} tuổi) là con nhưng từ 18 tuổi trở lên: hợp đồng gia đình chỉ nhận con dưới 18, nên mua cá nhân`)}
+    for(const p of P)if(p.expiry&&o.ret&&p.expiry<o.ret)W.push(`Hộ chiếu ${p.name} hết hạn ${fd(p.expiry)}, trước ngày về`);
+    for(const p of P)if(p.passport&&!/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(p.passport))W.push(`Số hộ chiếu ${p.passport} có vẻ sai định dạng (thường 1 chữ cái + 7–8 số)`);
+    const noPP=P.filter(p=>!p.passport).map(p=>p.name);
+    if(noPP.length&&noPP.length<P.length+1&&P.some(p=>p.passport))W.push('Thiếu số hộ chiếu: '+noPP.join(', '));
+  }
+  if(o.dep&&o.dep<today)W.push(`Ngày đi ${fd(o.dep)} đã qua: kiểm tra lại ngày/năm`);
+  if(o.statedDays&&o.days&&o.statedDays!=o.days)W.push(`Tin ghi tổng ${o.statedDays} ngày nhưng ngày đi–về tính ra ${o.days} ngày`);
+  if(o.days&&o.days>180)W.push(`Chuyến ${o.days} ngày vượt mức tối đa 180 ngày của form`);
+  if(o.health||P.some(p=>p.wheelchair))W.push('Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán');
+  if(o.pax&&o.pax>30)W.push(`${o.pax} người: form một đơn tối đa 30 người, cần tách đơn`);
+  return o;
+}
+function extract(text,today=todayD()){
+  const whole=norm(text);
+  let {people,rest,cleaned}=extractPeople(text,today);
+  const {segs,used}=extractSegments(rest,today);
+  rest=cleaned.split(/\r?\n/).filter((l,i)=>!used.has(i)).join('\n').replace(/\bVND\s*[\d.,]+/gi,' ');
+  if(segs.length)rest=rest.split('\n').filter(l=>!/\b[A-Z0-9]{5,6}\/\d+|\bTKNE\b|\bHK\d\b/i.test(l)).join('\n');
+  let n=prepare(rest),m;
+  const o={to:[],transit:[],reg:null,dep:null,ret:null,days:null,people,plan:null,planCode:null,price:null,budget:null,intent:null,invoice:false};
+  const st=tripFromSegments(segs);
+  const route=st&&st.countries.length?null:routeLine(rest);
+  if(st&&st.countries.length){o.to=st.countries;o.transit=st.transit;o.reg=st.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
+  else if(route&&route.inbound){o.to=['Việt Nam'];o.reg='SEA';o.origin=route.origin;o.inbound=route.path}
+  else if(route&&route.countries.length){o.to=route.countries;o.transit=route.transit;o.reg=route.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
+  else Object.assign(o,findCountries(n));
+  if(/\btoan cau\b|worldwide|the gioi/.test(n))o.reg='WW';
+  const b=parseBudget(n);if(b){o.budget=b;n=n.replace(b.raw,' ')}
+  let ds=[],hy=[];for(const x of n.matchAll(/(?<![\d\/.])(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2})(?![\d\/]|[.\-]\d))?(?![\d\/])/g)){const d=parseDate(x[1],x[2],x[3],today);if(d){ds.push(d);hy.push(!!x[3])}}
+  if(!ds.length){if(/\b(?:tu|ngay|sang|toi|chieu|trua)\s+mai\b|\bmai\s+(?:di|bay|khoi hanh|xuat phat)\b/.test(n))ds=[addDays(today,1)];
+    else if(/\bngay mot\b/.test(n))ds=[addDays(today,2)];else if(/\b(?:tu|di|bay)\s+hom nay\b|\bhom nay\s+(?:di|bay)\b/.test(n))ds=[new Date(today)]}
+  if(st&&st.depart)ds=[st.depart].concat(st.ret?[st.ret]:[]);
+  if(ds[0])o.dep=ds[0];
+  if(ds.length>=2){let r=ds[1];if(r<o.dep)r=mk(r.getFullYear()+1,r.getMonth()+1,r.getDate());o.ret=r;
+    // không ghi năm mà cả chuyến đã kết thúc -> chuyến năm sau
+    if(!st&&!hy[0]&&!hy[1]&&r<today){o.dep=mk(o.dep.getFullYear()+1,o.dep.getMonth()+1,o.dep.getDate());o.ret=mk(r.getFullYear()+1,r.getMonth()+1,r.getDate())}}
+  else if(o.dep&&(m=/\bve\s*(?:ngay\s*)?(\d{1,2})\b(?!\s*[\/.\-]\d)(?!\s*(?:ngay|dem|nguoi))/.exec(n))){
+    let r=mk(o.dep.getFullYear(),o.dep.getMonth()+1,+m[1]);if(r&&r<o.dep){const nx=addDays(mk(o.dep.getFullYear(),o.dep.getMonth()+1,1),32);r=mk(nx.getFullYear(),nx.getMonth()+1,+m[1])}if(r)o.ret=r}
+  if(m=/\b(\d{1,3})\s*(?:ngay|days?)\b/.exec(n))o.days=+m[1];
+  else if(m=/\b(\d{1,3})\s*(?:dem|nights?)\b/.exec(n))o.days=+m[1]+1;
+  else if(m=/\b(\d{1,2})\s*tuan\b/.exec(n))o.days=7*m[1];
+  else if(/\bnua thang\b/.test(n))o.days=15;
+  else if(m=/\b(\d{1,2})\s*thang\b(?!\s*\d)/.exec(n))o.days=30*m[1];
+  let ad=0,kids=0;
+  for(const x of n.matchAll(/\b(\d{1,2})\s*(?:nguoi lon|nl|nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g))ad+=+x[1];
+  for(const x of n.matchAll(/\b(\d{1,2})\s*(?:be|chau|tre em|tre|con|em be)\b/g))kids+=+x[1];
+  if(!ad&&/\b(vo chong|2 vo chong|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
+  if(!ad&&/\b(1 minh|mot minh|di le|ca nhan|minh em|minh toi)\b/.test(n))ad=1;
+  if(m=/\b(?:gia dinh|ca nha|doan)\s*(\d{1,2})\b/.exec(n))ad=ad||+m[1];
+  if(ad||kids){o.statedPax=ad+kids;o.kidsStated=kids;o.familyStated=!!kids&&/vo chong|bo me|ba me|ca nha|gia dinh|vc\b/.test(n)}
+  if(/goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat/.test(n))o.plan={med:1,pa:400,ex:false};
+  if(m=/y te\s*(1[.,]5|1|2)\s*ty/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),med:+m[1].replace(',','.')};
+  if(m=/tai nan\s*(400|1|2|5)\b/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),pa:m[1]=='400'?400:m[1]*1000};
+  if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy/.test(n))o.plan={...(o.plan||{med:1,pa:400}),ex:true};
+  if(m=/\b(?:goi|plan|muc|hang|loai)\s*([a-c])\b/.exec(n))o.planCode=m[1].toUpperCase();else if(/co ban|re nhat|loai re/.test(n))o.planCode='CƠ BẢN';
+  o.price=parsePrice(n);
+  o.intent=/bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien/.test(whole)?'báo giá':/\bmua\b|\bxuat\b|lam giup|nho em|\bbook/.test(whole)?'mua':null;
+  o.invoice=/hoa don|\bvat\b|xuat hd/.test(whole);
+  o.statedDays=(m=/tong\s*(?:cong\s*)?(\d{1,3})\s*ngay/.exec(n))?+m[1]:null;
+  o.famKw=/gia dinh|ca nha/.test(whole);o.health=/\bwchr\b|xe lan|mang thai|co bau|dang dieu tri|benh nen/.test(whole);
+  return finalize(o,today);
+}
+window.__extract=extract;
+
+// ===================== GÓI & PHÍ — Travel Flex (brochure PCV 09/2025, đơn vị 1.000đ) =====================
+// Phí = Y tế & trợ giúp khẩn cấp (hạng A/B/C theo vùng) + Tai nạn cá nhân (theo số tiền BH) + Sự cố bất ngờ (hạng A/B/C, tuỳ chọn) + Thuê xe (100/ngày, tuỳ chọn).
+// Cột: 1-5, 6-8, 9-11, 12-15, 16-24, 25-31 ngày, mỗi 7 ngày tiếp theo (tối đa 180 ngày). Mỗi ô: [cá nhân], [gia đình].
+const FEE={
+  MED:{SEA:{A:[[100,140,160,180,220,260,80],[200,280,320,360,440,520,160]],B:[[80,100,120,140,160,180,60],[160,200,240,280,320,360,120]],C:[[60,80,100,120,140,160,60],[120,160,200,240,280,320,120]]},
+       ASIA:{A:[[180,260,300,320,360,460,120],[360,520,600,640,720,920,240]],B:[[140,180,220,240,260,300,100],[280,360,440,480,520,600,200]],C:[[120,160,180,200,220,240,80],[240,320,360,400,440,480,160]]},
+       WW:{A:[[220,300,360,400,460,580,140],[440,600,720,800,920,1160,280]],B:[[180,240,280,300,340,400,100],[360,480,560,600,680,800,200]],C:[[160,200,240,260,280,300,80],[320,400,480,520,560,600,160]]}},
+  PA:{400:[[44,60,68,72,82,92,20],[88,120,136,144,164,184,40]],1000:[[84,112,126,136,156,172,34],[168,224,252,272,312,344,68]],
+      2000:[[154,208,234,254,292,320,64],[308,416,468,508,584,640,128]],5000:[[330,444,500,540,620,680,136],[660,888,1000,1080,1240,1360,272]]},
+  INC:{A:[[100,160,180,200,220,280,60],[200,320,360,400,440,560,120]],B:[[80,120,140,160,180,200,40],[160,240,280,320,360,400,80]],C:[[60,80,100,120,140,160,40],[120,160,200,240,280,320,80]]},
+  CAR:100};
+const MEDV={A:2,B:1.5,C:1},MED2CLS={2:'A',1.5:'B',1:'C'};
+const feeCell=(row,days)=>{const d=Math.min(Math.max(days,1),180),i=d<=5?0:d<=8?1:d<=11?2:d<=15?3:d<=24?4:5;return(row[i]+(d>31?Math.ceil((d-31)/7)*row[6]:0))*1000};
+const mkPlan=(cls,pa,inc,car=false)=>({cls,med:MEDV[cls],pa,inc,car});
+// Gói đại lý hay gọi: C = y tế C + tai nạn 400tr + sự cố bất ngờ C (khớp 2 báo giá thật 452k, 408k, 3.632k);
+// A = y tế A + tai nạn 5 tỷ + sự cố A (khớp báo giá thật 904k); B: mức tai nạn CHƯA có báo giá thật để đối chiếu.
+const CODE={A:mkPlan('A',5000,'A'),B:mkPlan('B',1000,'B'),C:mkPlan('C',400,'C')};CODE['CƠ BẢN']=CODE.C;
+const SUGG=CODE.C;
+const PLANS=[];for(const c of['C','B','A'])for(const pa of[400,1000,2000,5000])for(const inc of[null,c])PLANS.push(mkPlan(c,pa,inc));
+const paName=pa=>!pa?'không':pa==400?'400 triệu':pa/1000+' tỷ';
+const planLabel=p=>`Hạng ${p.cls} · y tế ${String(p.med).replace('.',',')} tỷ · tai nạn ${paName(p.pa)} · sự cố bất ngờ ${p.inc?'hạng '+p.inc:'không'}${p.car?' · thuê xe':''}`;
+const normPlan=p=>!p?null:p.cls?p:mkPlan(MED2CLS[p.med]||'C',p.pa??400,p.ex?(MED2CLS[p.med]||'C'):null);
+function parts(b,p){
+  if(!b.reg||!b.days||!p)return null;const f=b.family?1:0,u=b.family?1:(b.pax||1);
+  const x={med:feeCell(FEE.MED[b.reg][p.cls][f],b.days),pa:p.pa?feeCell(FEE.PA[p.pa][f],b.days):0,inc:p.inc?feeCell(FEE.INC[p.inc][f],b.days):0};
+  x.unit=x.med+x.pa+x.inc;x.car=p.car?FEE.CAR*1000*Math.min(b.days,180):0;x.units=u;x.total=x.unit*u+x.car;return x;
+}
+function premium(b,p=planOf(b)||SUGG){const x=parts(b,p);return x?x.total:0}
+const unitLabel=b=>b.family?'gia đình':'người';
+function priceMatches(b){
+  if(!b.price||!b.reg||!b.days)return[];const f=b.family?1:0,out=[];
+  for(const c of['A','B','C'])for(const pa of[0,400,1000,2000,5000])for(const inc of[null,'A','B','C']){
+    const p=mkPlan(c,pa,inc),x=parts({...b,pax:1},p);if(x&&Math.abs(x.unit-b.price)<1000)out.push(p)}
+  const code=b.planCode&&b.planCode!='CƠ BẢN'?b.planCode:null;
+  return out.sort((p,q)=>(q.cls==code)-(p.cls==code)||(q.inc==q.cls)-(p.inc==p.cls));
+}
+function planOf(b){
+  if(b.plan&&b.plan.cls)return b.plan;
+  const m=priceMatches(b);if(m.length)return m[0];
+  return CODE[b.planCode]||normPlan(b.plan)||(b.price?SUGG:null);
+}
+const planText=p=>planLabel(p);
+window.__fee={planOf,parts,planLabel,priceMatches};
+const PRODUCT=`Bảo hiểm du lịch quốc tế Travel Flex (Pacific Cross Việt Nam quản lý, Bảo hiểm Hùng Vương cung cấp).
+Quyền lợi cơ bản: (I) Chi phí y tế & trợ giúp khẩn cấp — Hạng A 2 tỷ, B 1,5 tỷ, C 1 tỷ; (II) Tai nạn cá nhân — chọn 400 triệu, 1 tỷ, 2 tỷ hoặc 5 tỷ (dưới 18 tuổi tối đa 400 triệu).
+Quyền lợi lựa chọn: (III) Sự cố bất ngờ hạng A/B/C — hành lý 30/16/10 triệu, hành lý đến chậm 5/2,5/1,3 triệu, mất giấy tờ 40/30/20 triệu, tiền cá nhân 8/5,2/2,6 triệu, chuyến đi trì hoãn, huỷ/rút ngắn chuyến đi 130/90/70 triệu, trách nhiệm cá nhân 2 tỷ/1,3 tỷ/700 triệu; (IV) Xe ô tô thuê tới 500 triệu, phí 100.000đ/ngày, người 23–75 tuổi, miễn thường 5 triệu.
+Phí theo vùng và số ngày (1–5, 6–8, 9–11, 12–15, 16–24, 25–31, mỗi 7 ngày tiếp theo), đơn cá nhân hoặc gia đình. Ví dụ Đông Nam Á 1–5 ngày, cá nhân: y tế hạng C 60.000đ, tai nạn 400 triệu 44.000đ, sự cố bất ngờ hạng C 60.000đ.
+Vùng: Đông Nam Á (Malaysia, Indonesia, Thái Lan, Singapore, Philippines, Myanmar, Việt Nam, Campuchia, Lào, Brunei); Châu Á (Đông Nam Á + Trung Quốc, Hồng Kông, Macau, Đài Loan, Hàn Quốc, Úc, New Zealand, Nhật Bản, Ấn Độ, Sri Lanka, Mông Cổ); Toàn cầu.
+Tuổi từ 6 tuần tuổi đến 75 tuổi; trẻ dưới 7 tuổi phải đi cùng người lớn mua cùng hợp đồng. Trẻ em được bảo hiểm miễn phí khi cả cha và mẹ cùng tên trong một đơn.
+Tối đa 180 ngày; tự động gia hạn 5 ngày; trợ giúp 24 giờ. Trợ cấp nằm viện 1 triệu/ngày khi nằm viện trên 24 giờ. Không khấu trừ (trừ quyền lợi xe thuê). Thể thao mùa đông, đi bè, bungee, thể thao dưới nước được bảo hiểm không thêm phí.
+Loại trừ chính: bệnh có sẵn, sinh đẻ/sẩy thai, tự tử/tự gây thương tích, rối loạn tâm thần, rượu/ma tuý, thể thao chuyên nghiệp và thi đấu, nhảy dù, dù lượn, leo núi có dây, lái xe khi say.
+Chi phí y tế trên 50 triệu cần bảo lãnh viện phí. Hotline khẩn cấp (+84 28) 3821 6699. Bồi thường: báo công an trong 24 giờ khi mất đồ, nộp hồ sơ trong 30 ngày sau khi hết hạn hợp đồng.`;
+const AGENCY={ph:'028 0000 0000',em:'daily@demo.vn',addr:'Địa chỉ đại lý (cài sẵn)',code:'DL-DEMO-001'};
+
+// ===================== HỘI THOẠI: mỗi tin gộp vào 1 đơn, đủ là tạo luôn =====================
+let S;
+function reset(){S={stage:'collect',b:null,no:null,msgs:[]}}
+reset();
+const blank=()=>({hist:[],ages:[],to:[],transit:[],reg:null,dep:null,ret:null,days:null,people:[],plan:null,planCode:null,price:null,budget:null,intent:null,invoice:false,c:{},statedPax:null,famKw:false,health:false});
+// Gộp các dòng xếp dọc (tên / ngày sinh / hộ chiếu mỗi thứ 1 dòng) thành 1 dòng
+function joinVertical(text){
+  const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];
+  const isTok=s=>/^(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|[A-Za-z]\d{7,9})$/.test(s);
+  for(let i=0;i<L.length;i++){
+    if(/^[\p{L} ]{4,}$/u.test(L[i])&&isTok(L[i+1]||'')){let s=L[i];while(isTok(L[i+1]||''))s+=' '+L[++i];out.push(s)}else out.push(L[i])}
+  return out.join('\n');
+}
+function contacts(b,text){
+  const em=text.match(/[\w.+-]+@[\w-]+\.[\w.]+/);if(em)b.c.em=em[0];
+  const ph=text.match(/(?:\+84|0)[35789](?:[ .]?\d){8}\b/);if(ph)b.c.ph=ph[0].replace(/\D/g,'');
+  for(const l of text.split('\n')){const n=norm(l);if(!/\b[a-z]\d{7,9}\b/i.test(l)&&!/\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}/.test(l)&&/\d/.test(l)&&/\b(duong|pho|quan|phuong|huyen|xa|tp|thanh pho|q\d+|p\d+|so nha|ngo|hem)\b/.test(n)&&!/\b(di|ve|bay)\b.*\d{1,2}\//.test(n))b.c.addr=l.trim().replace(/^(địa chỉ|dia chi|đc)\s*:?\s*/i,'')}
+}
+function mergeInto(b,o,text){
+  if(o.to.length){b.to=o.to;b.transit=o.transit;b.inbound=o.inbound||null;b.origin=o.origin||null}if(o.reg)b.reg=o.reg;
+  for(const k of['dep','ret','days','budget','plan','planCode','price','intent','statedDays'])if(o[k]!=null)b[k]=o[k];
+  if(o.statedPax)Object.assign(b,{statedPax:o.statedPax,kidsStated:o.kidsStated,familyStated:o.familyStated});
+  b.invoice=b.invoice||o.invoice;b.famKw=b.famKw||o.famKw;b.health=b.health||o.health;
+  for(const p of o.people){const q=b.people.find(x=>(p.passport&&x.passport==p.passport)||x.name==p.name);
+    if(q){for(const k in p)if(p[k]!=null&&q[k]==null)q[k]=p[k]}else b.people.push(p)}
+  // số hộ chiếu / ngày sinh gửi lẻ -> điền cho người còn thiếu, theo thứ tự
+  const known=new Set(b.people.map(p=>p.passport));
+  const loosePP=[...text.matchAll(/\b([A-Za-z]\d{7,9})\b/g)].map(x=>x[1].toUpperCase()).filter(x=>!known.has(x));
+  for(const pp of loosePP){const q=b.people.find(p=>!p.passport);if(q){q.passport=pp;known.add(pp)}}
+  const ag=agesFrom(text);if(ag.length){b.ages=ag;if(!b.statedPax)b.statedPax=ag.length}
+  contacts(b,text);
+  if(o.c)for(const k of['em','ph','addr'])if(o.c[k]&&!b.c[k])b.c[k]=o.c[k];
+  return finalize(b,todayD());
+}
+function missing(b){
+  const m=[];
+  if(!b.to.length&&!b.reg)m.push({k:'trip',t:'Nước đến'});
+  if(!b.dep)m.push({k:'trip',t:'Ngày đi'});
+  if(!b.ret&&!b.days)m.push({k:'trip',t:'Ngày về hoặc số ngày'});
+  if(!planOf(b))m.push({k:'plan',t:'Gói bảo hiểm (gói A/B/C, gói gợi ý, hoặc ngân sách)'});
+  if(!b.pax&&!b.people.length)m.push({k:'people',t:'Số người + họ tên, ngày sinh, số hộ chiếu từng người'});
+  for(const p of b.people){const f=[!p.dob&&'ngày sinh',!p.passport&&'số hộ chiếu'].filter(Boolean);if(f.length)m.push({k:'pp',t:`${p.name}: thiếu ${f.join(', ')}`})}
+  const left=(b.pax||0)-b.people.length;if(left>0)m.push({k:'people',t:`Còn ${left} người chưa có họ tên, ngày sinh, số hộ chiếu`+(b.ages&&b.ages.length?` (đã biết tuổi: ${b.ages.map(a=>a.who+' '+a.age).join(', ')}; tuổi không thay cho ngày sinh)`:'')});
+  return m;
+}
+function summary(b){
+  const L=[];
+  if(b.to.length||b.reg)L.push(`${b.to.join(', ')||'(không ghi nước)'} → vùng ${REG[b.reg]}${b.transit.length?` · quá cảnh ${b.transit.join(', ')}`:''}`);
+  if(b.dep)L.push(`${fd(b.dep)} – ${b.ret?fd(b.ret):'?'}${b.days?` (${b.days} ngày)`:''}`);
+  if(b.pax)L.push(`${b.pax} người${b.kids?` (${b.kids} trẻ em)`:''}${b.family?' · hợp đồng gia đình':''}`);
+  const p=planOf(b);
+  if(b.planCode||b.price)L.push(`Đại lý chọn: ${b.planCode?'gói '+b.planCode:''}${b.price?`${b.planCode?', ':''}báo ${money(b.price)}/người`:''}`);
+  if(p&&b.days&&b.reg)L.push(`${planLabel(p)} → phí: ${money(premium(b))}`);
+  if(b.people.length)L.push(...b.people.map((x,i)=>`${i+1}. ${x.name}${x.dob?' · '+fd(x.dob):''}${x.passport?' · '+x.passport:''}${x.age!=null?` · ${x.age} tuổi`:''}`).slice(0,8),...(b.people.length>8?[`… và ${b.people.length-8} người nữa`]:[]));
+  if(b.invoice)L.push('Có xuất hoá đơn');
+  return L.join('\n');
+}
+async function route(raw){
+  const n=norm(raw);
+  if(/^\s*(huy|lam lai|reset)\s*$/.test(n)){S.batch=null;reset();clearDraft();resetForm();return bot('Đã xoá booking nháp. Anh/chị chuyển tiếp yêu cầu mới nhé.')}
+  if(/^\s*khach moi\s*$/.test(n)){reset();clearDraft();resetForm();return bot('Đã mở booking mới. Anh/chị dán tin của khách mới nhé.')}
+  if(S.stage=='confirm'&&/^\s*(ok|dong y|tao don|gui pcv|xac nhan|van gui|van tao don)\s*$/.test(n))return create();
+  const blocks=splitBatch(raw);if(blocks.length>=2)return doBatch(blocks);
+  // Agent 1: ý định
+  const it=intentOf(raw,n);S.intent=it.k;
+  if(it.k=='status')return doStatus(it.id);
+  if(it.k=='cancel')return doCancel(it.id,raw);
+  if(it.k=='paid')return doPaid(it.id);
+  if(it.k=='human')return doHuman(raw);
+  if(it.k=='modify'){if(!loadForEdit(it.id))return;}
+  else if(S.batch&&['booking','inquiry'].includes(it.k)){
+    const o=extract(joinVertical(raw),todayD());
+    const cheap=/\b(thap nhat|re nhat|loai re|goi re|re thoi|it tien nhat)\b/.test(n);
+    const noInc=/\bkhong\b.{0,20}\b(su co|bat ngo)\b/.test(n);
+    const inc=!noInc&&/\b(su co bat ngo|tai nan bat ngo|bat ngo|hanh ly|tre chuyen)\b/.test(n);
+    const code=['A','B','C'].includes(o.planCode)?o.planCode:null;
+    const hit=o.people.filter(p=>findGroup(p.name)>=0),miss=o.people.filter(p=>findGroup(p.name)<0);
+    if(/\b(xem (giup )?phi|bao gia|bao phi|phi bao nhieu|bao nhieu tien|xem gia)\b/.test(n)||cheap)S.batchQuote=true;
+    if(/\b(mua|chot|lam don|xuat don|dong y|ok mua|book)\b/.test(n))S.batchBuy=true;
+    if(hit.length||cheap||inc||noInc||code){
+      const out=[];
+      if(hit.length){const k=mergeByName(hit);out.push(`Đã ghép ngày sinh, số hộ chiếu của ${k} người vào đúng nhóm theo tên.`+(miss.length?` Không tìm thấy nhóm cho: ${miss.map(p=>p.name).join(', ')}.`:''))}
+      if(cheap||inc||noInc||code){
+        for(const g of S.batch){if(g.id)continue;const before=snapOf(g.b);
+          let p=cheap?mkPlan('C',400,null):code?{...CODE[code]}:{...(planOf(g.b)||mkPlan('C',400,null))};
+          if(inc)p.inc=p.inc||p.cls;if(noInc)p.inc=null;
+          g.b.plan=mkPlan(p.cls,p.pa,p.inc,p.car);g.b.planCode=p.cls;finalize(g.b,todayD());track(g.b,before,'Đại lý')}
+        const p0=S.batch.find(g=>!g.id);const pl=p0&&p0.b.plan;
+        if(pl)out.push((cheap&&!inc?'Phí thấp nhất cho cả lô: ':'Áp cho cả lô: ')+planLabel(pl)+'.'+(cheap&&!inc?' (Y tế hạng C + tai nạn cá nhân 400 triệu là phần cơ bản bắt buộc; sự cố bất ngờ là phần mua thêm.)':'')+(inc?' "Tai nạn bất ngờ" em hiểu là quyền lợi Sự cố bất ngờ (hành lý, trễ chuyến, mất giấy tờ…).':''));
+      }
+      S.src='Tin nhiều nhóm · '+(hit.length?'ghép theo tên':'chọn gói cả lô');
+      return batchReport(esc(out.join('\n')));
+    }
+    if(S.stage=='sent'){S.batch=null;S.stage='collect';S.b=null;S.editing=null}
+  }
+  else if(S.stage=='sent'){S.stage='collect';S.b=null;S.editing=null}
+  if(S.b&&isCorrection(n)&&['collect','confirm'].includes(S.stage))return handleCorrection(raw);
+  // Agent 2: trích xuất
+  const text=joinVertical(raw.replace(IDRE,' '));let o=extract(text),src='Quy tắc đọc tin',fromClaude=false;const r=o;
+  if(it.k=='inquiry'&&!o.to.length&&!o.reg&&!o.dep&&!o.people.length&&!S.editing)return doInquiry(raw);
+  if(L.sample&&$('aimode').checked){
+    const t=typing('Claude đang đọc tin…');
+    try{const a=await aiExtract(text);if(a){o=combine(a,o);src='Claude đọc tin';fromClaude=true}}
+    catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src=e&&e.code=='rate_limited'?'Quy tắc đọc tin (Claude đang quá giới hạn)':'Quy tắc đọc tin (Claude chưa đọc được)'}
+    t.remove();
+  }
+  // Agent 3: gộp vào booking đang làm; chỉ tạo booking mới khi tin có CẢ nơi đến và ngày đi khác booking hiện tại
+  const fresh=(o.to.length||o.reg)&&o.dep;
+  let before=S.b?snapOf(S.b):null;
+  if(!S.b||(!S.editing&&fresh&&((S.b.to.length&&o.to.join()!=S.b.to.join())||(S.b.dep&&+o.dep!=+S.b.dep)))){S.b=blank();S.msgs=[];S.editing=null;S.batch=null;resetForm();before=null}
+  S.src=(S.editing?'Ý định: Sửa booking '+S.editing+' · ':'')+src;
+  S.msgs.push(raw);
+  const b=mergeInto(S.b,o,text);b.diff=o.diff||[];S.stage='collect';
+  if(before)track(b,before,fromClaude?'Claude':'Quy tắc');else b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp']});
+  if(fromClaude){const got=await autoLearn(text,r,o);if(got.length)S.src+=' · đã dạy bot: '+got.join(', ')}
+  return respond();
+}
+async function respond(){
+  const b=S.b,miss=missing(b),warn=b.warnings.length?'\n\n⚠ '+b.warnings.join('\n⚠ '):'';
+  const head=S.src?`<span class="src">${esc(S.src)}</span>`:'',dif=b.diff&&b.diff.length?`<span class="diff">⚑ Quy tắc đọc khác Claude ở: ${esc(b.diff.join('; '))}. Kiểm tra lại; nếu sai, bấm Sửa & dạy.</span>`:'';
+  const tripOK=!miss.some(x=>x.k=='trip');
+  const teach=['Bot đọc sai? Sửa & dạy',()=>openTeach()];
+  if(miss.length){
+    if(!tripOK)log('Quy tắc chưa đọc được: '+miss.filter(x=>x.k=='trip').map(x=>x.t).join(', ')+(L.sample?' → có thể nhờ AI đọc':' → bản thật gửi tin sang AI Qwen3 (Ollama)'));
+    let quote=null;
+    if(tripOK&&b.intent=='báo giá'&&(b.pax||b.people.length)){
+      const p=planOf(b)||SUGG;quote=`Dạ em báo giá bảo hiểm du lịch ${b.to.join(', ')||REG[b.reg]} ${fd(b.dep)}–${fd(b.ret)} (${b.days} ngày) cho ${b.pax} người: ${planLabel(p)}, tổng phí ${money(premium(b,p))}. Anh/chị đồng ý thì gửi em số hộ chiếu để xuất đơn ạ.`}
+    const btns=[];
+    if(!tripOK&&L.sample)btns.push(['Nhờ AI đọc',x=>aiRead(x),1]);
+    if(miss.some(x=>x.k=='plan')){btns.push(['Gói gợi ý','gói gợi ý',tripOK],['Gói A','gói A']);if(tripOK)btns.push(['Gợi ý theo ngân sách ~1tr/người','khách muốn tầm 1 triệu 1 người'])}
+    if(quote)btns.unshift(copyBtn(quote));
+    let extra='';
+    if(b.budget&&!planOf(b)&&tripOK){const sg=suggestions(b);extra='\n\n'+sg.text;btns.unshift(...sg.btns)}
+    btns.push(teach);
+    const shortPP=[...new Set(S.msgs.join(' ').match(/\b[A-Za-z]\d{5,6}\b/g)||[])];
+    if(shortPP.length&&miss.some(x=>x.k=='pp'))extra+=`\n\nSố hộ chiếu ${shortPP.join(', ')} chưa đúng định dạng (1 chữ cái + 7–8 số), anh/chị kiểm tra lại.`;
+    return bot(`${head}${summary(b)?'Đã đọc:\n'+esc(summary(b))+'\n\n':''}Còn thiếu:\n• ${miss.map(x=>esc(x.t)).join('\n• ')}${extra}${esc(warn)}${dif}${quote?'\n\nTin báo giá gửi khách:':''}`,{client:quote,btns});
+  }
+  const hold=b.warnings.length||(b.diff&&b.diff.length);
+  if(hold||!$('auto').checked){S.stage='confirm';
+    return bot(`${head}Đủ thông tin${hold?' nhưng cần kiểm tra trước':''}:\n${esc(summary(b))}${esc(warn)}${dif}`,{btns:[[S.editing?'Gửi cập nhật cho PCV':'Gửi Booking Request cho PCV','OK',1],['Huỷ','huỷ'],teach]})}
+  await bot(`${head}Đủ thông tin, em ${S.editing?'cập nhật':'gửi'} Booking Request cho PCV luôn:\n${esc(summary(b))}`);
+  return create();
+}
+
+// ===================== TỰ HỌC: dạy từ mới + lưu bài học + AI đọc giúp =====================
+const BASE_ALIASES=ALIASES.slice();
+const L={db:null,sample:null,aliases:[],lessons:[],mode:'loading',canWrite:true};
+const iso=d=>d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):null;
+const fromIso=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?mk(+m[1],+m[2],+m[3]):null};
+function applyAliases(){
+  for(const a of L.aliases)if(a.country&&!CD.C[a.country])CD.C[a.country]=[REG[a.reg]?a.reg:'WW',[]];
+  ALIASES=BASE_ALIASES.concat(L.aliases.filter(a=>a.word&&CD.C[a.country]).map(a=>[a.word,a.country,CD.C[a.country][0]])).sort((x,y)=>y[0].length-x[0].length);
+}
+// Che số hộ chiếu trước khi lưu (giữ đúng định dạng để bot vẫn đọc được)
+function mask(t){let k=0;const map={};const f=x=>map[x]||(map[x]=x[0]+String(++k).padStart(7,'0'));
+  return t.replace(/(^[PFI]\/[A-Z]{3}\/)([A-Z0-9]{5,12})(?=\/)|\b([A-Za-z]\d{5,9})\b/gim,(m,a,p,q)=>a?a+f(p.toUpperCase()):f(q.toUpperCase()))}
+function saveLocal(){try{localStorage.setItem('bhdl-hoc',JSON.stringify({aliases:L.aliases,lessons:L.lessons}))}catch(e){}}
+async function saveAlias(word,country,reg,source='staff'){
+  const id=word.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'tu';const doc={word,country,reg,source,at:Date.now()};
+  if(L.db){await L.db.collection('aliases').doc(id).set(doc)}else{L.aliases=L.aliases.filter(a=>a.id!=id).concat({id,...doc});applyAliases();saveLocal();renderLearn()}
+}
+// Mỗi tin một bài học (id theo nội dung): nhân viên sửa sau sẽ ghi đè bài Claude đã dạy
+async function saveLesson(doc){
+  const id='m'+hashStr(doc.msg);
+  if(L.db){await L.db.collection('lessons').doc(id).set(doc)}else{L.lessons=[{id,...doc},...L.lessons.filter(l=>l.id!=id)];saveLocal();renderLearn()}
+}
+function hashStr(s){let h=5381;for(const c of s)h=(Math.imul(h,33)+c.codePointAt(0))>>>0;return h.toString(36)}
+// Che tên khách + số hộ chiếu trước khi lưu (giữ đúng định dạng để bot vẫn tập đọc được)
+const KEEP=new Set([...STOP,'ba','me','con','vo','chong','anh','chi','em','ong','ve','mai','nam','tu','toi','den','bay','sang','qua','het','tuan','dem','mr','ms','mrs','miss','mstr','goi','plan','muc','dob','exp','ns','hc']);
+function maskAll(t,people){
+  const words=new Set();for(const p of people||[])for(const w of (p.name||'').split(' '))if(w.length>=2)words.add(w);
+  const pool='AN BINH CHAU DUNG GIANG HANH KHANH LINH MINH NGOC PHUONG QUANG SON THAO UYEN VY'.split(' ');let k=0;const map={};
+  t=t.replace(/\p{L}+/gu,w=>{const u=sa(w).toUpperCase(),l=u.toLowerCase();
+    if(!words.has(u)||KEEP.has(l)||ALIASES.some(a=>a[0]==l))return w;
+    return map[u]||(map[u]=pool[k%pool.length]+(k++>=pool.length?String.fromCharCode(65+Math.floor(k/pool.length)):''))});
+  return mask(t);
+}
+function guessPhrase(raw){const g=/\b(?:di|sang|qua|toi|den)\s+([a-z][a-z ]{2,25}?)(?=\s+\d|\s*[,.;]|\s+(?:tu|ngay|thang|cho|khoang|tam)\b|\s*$)/.exec(norm(raw||''));return g?g[1].trim():''}
+// Claude dạy bot: tin quy tắc đọc thiếu/sai -> lưu bài học; nước quy tắc không nhận ra -> học từ mới
+async function autoLearn(text,r,o){
+  const got=[];
+  try{
+    if(!(o.to.length||o.reg)&&!o.dep)return got;
+    if(!r.to.length&&o.to.length==1&&CD.C[o.to[0]]){const g=guessPhrase(text);
+      if(g&&g.length<=25&&!ALIASES.some(a=>a[0]==g)&&!findCountries(' '+g+' ').to.length){await saveAlias(g,o.to[0],CD.C[o.to[0]][0],'claude');got.push(`"${g}" = ${o.to[0]}`)}}
+    const need=(o.diff&&o.diff.length)||(!r.to.length&&!r.reg&&(o.to.length||o.reg))||(!r.dep&&o.dep)||(!r.ret&&!r.days&&(o.ret||o.days))||(r.pax!=o.pax&&o.pax);
+    if(need){await saveLesson({msg:maskAll(text,o.people).slice(0,8000),expect:{to:o.to,reg:o.reg,dep:iso(o.dep),ret:iso(o.ret),pax:o.pax||null,planCode:o.planCode||null},today:iso(todayD()),at:Date.now(),source:'claude'});got.push('1 bài học')}
+  }catch(e){}
+  return got;
+}
+async function delDoc(col,id){
+  if(L.db){await L.db.collection(col).doc(id).delete()}else{L[col]=L[col].filter(x=>x.id!=id);if(col=='aliases')applyAliases();saveLocal();renderLearn()}
+}
+function checkLesson(l){
+  const o=extract(joinVertical(l.msg),fromIso(l.today)||todayD()),e=l.expect||{},bad=[];
+  if(e.to&&e.to.length&&[...o.to].sort().join()!=[...e.to].sort().join())bad.push('nước');
+  if(e.reg&&o.reg!=e.reg)bad.push('vùng');
+  if(e.dep&&iso(o.dep)!=e.dep)bad.push('ngày đi');
+  if(e.ret&&iso(o.ret)!=e.ret)bad.push('ngày về');
+  if(e.pax&&o.pax!=e.pax)bad.push('số người');
+  if(e.planCode&&o.planCode!=e.planCode)bad.push('gói');
+  return{o,bad};
+}
+function similarLessons(msg,k){
+  const w=new Set(sa(msg).match(/[a-z]{2,}/g)||[]);
+  return L.lessons.map(l=>{const v=new Set(sa(l.msg).match(/[a-z]{2,}/g)||[]);let s=0;for(const x of v)if(w.has(x))s++;return{l,s:s/(w.size+v.size-s||1)}}).sort((a,b)=>b.s-a.s).slice(0,k).filter(x=>x.s>0).map(x=>x.l);
+}
+async function aiRead(btn){
+  if(!L.sample||S.aiBusy||!S.b)return;S.aiBusy=true;btn.disabled=true;btn.textContent='AI đang đọc…';
+  const today=todayD(),msg=S.msgs.join('\n');
+  const ex=similarLessons(msg,3).map(l=>`Tin: ${l.msg.slice(0,400)}\nĐáp án: ${JSON.stringify(l.expect)}`).join('\n\n');
+  const prompt=`Hôm nay là ${iso(today)}. Đây là tin nhắn Zalo hỏi mua bảo hiểm du lịch từ Việt Nam (tiếng Việt, có thể không dấu, viết tắt, tiếng lóng; có thể là mã đặt chỗ của hãng bay).
+Chỉ điền điều tin nhắn nói hoặc ngụ ý rõ, còn lại để null. region: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác. Ngày không ghi năm là lần gần nhất sắp tới. "Tết" = Tết Nguyên Đán gần nhất. "5 ngày 4 đêm" = 5 ngày. travellers = tổng số người kể cả trẻ em.
+Trả về đúng một đối tượng JSON: {"countries":["tên nước bằng tiếng Việt"],"region":"SEA"|"ASIA"|"WW"|null,"depart":"YYYY-MM-DD"|null,"return":"YYYY-MM-DD"|null,"days":số|null,"travellers":số|null}
+${ex?'Các ví dụ nhân viên đã xác nhận đúng:\n'+ex+'\n':''}Tin nhắn:\n"""\n${msg.slice(0,3000)}\n"""`;
+  try{
+    const v=await L.sample.json(prompt),b=S.b,got=[];
+    if(v&&typeof v=='object'){
+      const dep=fromIso(v.depart),ret=fromIso(v.return),ok=d=>d&&dayDiff(d,today)>=-1&&dayDiff(d,today)<=400;
+      if(!b.to.length&&!b.reg){const c=(Array.isArray(v.countries)?v.countries:[]).map(x=>String(x).slice(0,40)).filter(Boolean).slice(0,10);
+        if(c.length||REG[v.region]){b.to=c;b.reg=REG[v.region]?v.region:(c.map(x=>CD.C[x]?.[0]).filter(Boolean).reduce((a,r)=>RANK[r]>RANK[a]?r:a,'SEA'));got.push('nơi đến')}}
+      if(!b.dep&&ok(dep)){b.dep=dep;got.push('ngày đi')}
+      if(!b.ret&&!b.days){if(ok(ret)&&b.dep&&ret>=b.dep){b.ret=ret;got.push('ngày về')}else if(Number.isInteger(v.days)&&v.days>0&&v.days<=180){b.days=v.days;got.push('số ngày')}}
+      if(!b.statedPax&&!b.people.length&&Number.isInteger(v.travellers)&&v.travellers>0&&v.travellers<=30){b.statedPax=v.travellers;got.push('số người')}
+    }
+    finalize(S.b,today);log('AI đọc thêm được: '+(got.join(', ')||'không có gì mới'));
+    await bot(got.length?`AI đọc thêm được: ${got.join(', ')}. Nếu đúng, bấm "Sửa & dạy" để lưu thành bài học cho lần sau.`:'AI cũng chưa đọc được thêm. Anh/chị bổ sung bằng tin nhắn, hoặc bấm "Sửa & dạy".');
+    await respond();
+  }catch(e){
+    if(e&&e.code=='not_granted'){L.sample=null}
+    await bot(e&&e.code=='rate_limited'?'AI đang quá giới hạn sử dụng, anh/chị thử lại sau ít phút.':'AI chưa đọc được lúc này.');
+  }finally{S.aiBusy=false}
+}
+// ===== CLAUDE ĐỌC TIN: trả JSON theo khuôn, kiểm tra lại, đối chiếu với quy tắc =====
+async function aiExtract(text){
+  const today=todayD(),b=S.b;
+  const ctx=b&&(b.to.length||b.dep||b.people.length)?`Đơn đang làm (tin mới có thể chỉ là bổ sung, chỉ dùng để hiểu ngữ cảnh, ví dụ "về ngày 27" thì lấy tháng theo ngày đi): ${summary(b).replace(/\n/g,' | ').slice(0,600)}\n`:'';
+  const words=L.aliases.length?`Từ nhân viên đã dạy: ${L.aliases.map(a=>`"${a.word}" = ${a.country}`).join('; ')}\n`:'';
+  const ex=similarLessons(text,3).map(l=>`Tin: ${l.msg.slice(0,500)}\nĐáp án đúng: ${JSON.stringify(l.expect)}`).join('\n\n');
+  const prompt=`Hôm nay là ${iso(today)}. Bạn đọc tin nhắn Zalo đặt mua bảo hiểm du lịch, khởi hành từ Việt Nam. Người gửi có thể là khách lẻ hoặc đại lý vé: tiếng Việt có/không dấu, viết tắt, tiếng lóng, chuỗi hộ chiếu hãng bay (P/VNM/số hộ chiếu/VNM/ngày sinh DDMMMYY/giới tính/hạn hộ chiếu/HỌ/TÊN), mã đặt chỗ PNR (14DEC HANAUH, #0610 = hạ cánh hôm sau).
+Quy tắc:
+- Chỉ lấy thông tin có trong TIN MỚI; không đoán; thiếu thì null hoặc [].
+- countries: nước đến bằng tiếng Việt (Nhật Bản, Hàn Quốc, Thái Lan, Mỹ, Anh, Pháp...), KHÔNG gồm nước chỉ quá cảnh (đưa vào transit).
+- region: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác. Nhiều nước thì lấy vùng rộng nhất. "toàn cầu" = WW.
+- Ngày không ghi năm là lần gần nhất sắp tới (nếu đã qua dưới 60 ngày thì vẫn năm nay). "đến hết 16/1" thì ngày về là 16/1. PNR: ngày đi = chặng đầu rời Việt Nam, ngày về = chặng cuối về Việt Nam (+1 ngày nếu có #). "5 ngày 4 đêm" = days 5.
+- travellers = tổng số người kể cả trẻ em. people = từng người có tên trong tin; name in hoa không dấu theo thứ tự HỌ TÊN; năm sinh 2 chữ số là thế kỷ 20 nếu thành năm tương lai.
+- plan_code: "gói A", "plan A", "mức C" -> "A"/"C"; "gói cơ bản", "loại rẻ nhất" -> "CƠ BẢN".
+- quoted_price_per_person: giá đại lý/khách ghi ("904k" = 904000). budget: chỉ khi khách nói ngân sách ("tầm", "dưới", "trên").
+- health_flag: true nếu có WCHR, xe lăn, bệnh, mang thai.
+${words}${ctx}${ex?'Ví dụ nhân viên đã xác nhận đúng:\n'+ex+'\n':''}Trả về đúng một đối tượng JSON, không thêm chữ nào khác:
+{"countries":[],"transit":[],"region":null,"depart":null,"return":null,"days":null,"travellers":null,"children":null,"people":[{"name":"","dob":null,"passport":null,"passport_expiry":null,"sex":null,"relation":null}],"plan_code":null,"quoted_price_per_person":null,"budget_per_person":null,"budget_type":null,"intent":null,"invoice":false,"health_flag":false,"email":null,"phone":null,"address":null}
+(intent: "mua" | "báo giá" | null; budget_type: "max" | "min" | null; ngày dạng YYYY-MM-DD)
+TIN MỚI:
+"""
+${text.slice(0,4000)}
+"""`;
+  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000);
+  try{const v=await L.sample.json(prompt,{signal:ctl.signal});return v&&typeof v=='object'&&!Array.isArray(v)?v:null}finally{clearTimeout(tm)}
+}
+function combine(a,r){
+  const today=todayD(),int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi?x:null;
+  const canon=x=>{x=String(x||'').trim().slice(0,40);return Object.keys(CD.C).find(c=>sa(c)==sa(x))||x};
+  const okTrip=d=>d&&dayDiff(d,today)>=-60&&dayDiff(d,today)<=400;
+  const to=(Array.isArray(a.countries)?a.countries:[]).map(canon).filter(Boolean).slice(0,10);
+  const transit=(Array.isArray(a.transit)?a.transit:[]).map(canon).filter(Boolean).slice(0,10);
+  let dep=fromIso(a.depart);if(!okTrip(dep))dep=null;
+  let ret=fromIso(a.return);if(!(ret&&dep&&ret>=dep&&dayDiff(ret,dep)<=400))ret=null;
+  const people=(Array.isArray(a.people)?a.people:[]).slice(0,40).map(p=>{
+    const dob=fromIso(p&&p.dob),exp=fromIso(p&&p.passport_expiry),pp=String(p&&p.passport||'').toUpperCase().replace(/\s/g,'');
+    return{name:sa(String(p&&p.name||'')).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
+      dob:dob&&dob<=today&&dob.getFullYear()>=1900?dob:null,passport:/^[A-Z0-9]{5,12}$/.test(pp)?pp:null,expiry:exp,
+      sex:['M','F'].includes(p&&p.sex)?p.sex:null,relation:p&&p.relation?sa(String(p.relation)).slice(0,12):null}}).filter(p=>p.name);
+  // bổ sung số hộ chiếu quy tắc đọc được mà Claude bỏ sót (cùng tên)
+  for(const p of people)if(!p.passport){const q=r.people.find(x=>x.name==p.name&&x.passport);if(q)p.passport=q.passport}
+  const reg=['SEA','ASIA','WW'].includes(a.region)?a.region:(to.length?to.map(c=>CD.C[c]?.[0]).filter(Boolean).reduce((x,y)=>RANK[y]>RANK[x]?y:x,'SEA'):null);
+  const bv=int(a.budget_per_person,50000,50000000);
+  const o={to:to.length?to:r.to,transit:to.length?transit:r.transit,reg:reg||r.reg,dep:dep||r.dep,ret:ret||(dep?null:r.ret),days:int(a.days,1,400)||(dep?null:r.days),
+    people:people.length?people:r.people,plan:r.plan,planCode:typeof a.plan_code=='string'&&/^([A-C]|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():r.planCode,
+    price:int(a.quoted_price_per_person,30000,100000000)||r.price,budget:bv?{v:bv,min:a.budget_type=='min',total:false,raw:''}:r.budget,
+    intent:['mua','báo giá'].includes(a.intent)?a.intent:r.intent,invoice:!!a.invoice||r.invoice,
+    statedPax:int(a.travellers,1,60)||r.statedPax,kidsStated:int(a.children,0,30)||r.kidsStated||0,familyStated:r.familyStated,
+    statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,
+    c:{em:/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(a.email||'')?a.email:null,ph:/^\+?\d[\d .]{8,14}$/.test(a.phone||'')?String(a.phone).replace(/\D/g,''):null,addr:typeof a.address=='string'?a.address.slice(0,200):null}};
+  finalize(o,today);
+  // đối chiếu: chỗ nào quy tắc đọc ra mà khác Claude
+  const d=[];
+  if(r.to.length&&[...r.to].sort().join()!=[...o.to].sort().join())d.push('nước (quy tắc: '+r.to.join(', ')+')');
+  if(r.dep&&+r.dep!=+o.dep)d.push('ngày đi (quy tắc: '+fd(r.dep)+')');
+  if(r.ret&&o.ret&&+r.ret!=+o.ret)d.push('ngày về (quy tắc: '+fd(r.ret)+')');
+  if(r.pax&&o.pax&&r.pax!=o.pax)d.push('số người (quy tắc: '+r.pax+')');
+  if(r.planCode&&r.planCode!=o.planCode)d.push('gói (quy tắc: '+r.planCode+')');
+  o.diff=d;
+  return o;
+}
+// ===== BOT ĐỌC SAI: nhân viên gõ "sai rồi…" -> Claude đọc lại, đề xuất sửa -> áp dụng & dạy bot =====
+const isCorrection=n=>/\b(sai roi|sai cho|sai o|bi sai|doc sai|ghi sai|khong phai|nham roi|bi nham|sua lai|dung ra la|dung ra|dung la|chinh lai|phai la)\b/.test(n);
+function typing(txt){const t=document.createElement('div');t.className='typing';t.textContent=txt;chat.append(t);chat.scrollTop=chat.scrollHeight;return t}
+const curOf=b=>({countries:b.to,region:b.reg,depart:iso(b.dep),return:iso(b.ret),days:b.days,travellers:b.pax||null,plan_code:b.planCode||null});
+function validTrip(a){
+  const today=todayD(),int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi?x:null;
+  const canon=x=>{x=String(x||'').trim().slice(0,40);return Object.keys(CD.C).find(c=>sa(c)==sa(x))||x};
+  const to=(Array.isArray(a.countries)?a.countries:[]).map(canon).filter(Boolean).slice(0,10);
+  let dep=fromIso(a.depart);if(dep&&(dayDiff(dep,today)<-60||dayDiff(dep,today)>400))dep=null;
+  let ret=fromIso(a.return);const base=dep||(S.b&&S.b.dep);if(ret&&!(base&&ret>=base&&dayDiff(ret,base)<=400))ret=null;
+  const nw=a.new_word&&typeof a.new_word=='object'?a.new_word:{};
+  const word=sa(String(nw.word||'')).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim().slice(0,30);
+  return{to,reg:['SEA','ASIA','WW'].includes(a.region)?a.region:null,dep,ret,days:int(a.days,1,180),pax:int(a.travellers,1,60),
+    planCode:typeof a.plan_code=='string'&&/^([A-C]|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():null,
+    word:word.length>=2?word:null,wordCountry:nw.country?canon(nw.country):null,explain:typeof a.explain=='string'?a.explain.slice(0,300):''};
+}
+async function aiFix(hint){
+  const prompt=`Hôm nay là ${iso(todayD())}. Bot đã đọc tin nhắn đặt bảo hiểm du lịch bên dưới và ra kết quả: ${JSON.stringify(curOf(S.b))}.
+Nhân viên báo bot đọc sai: "${String(hint).slice(0,500)}".
+Đọc lại tin nhắn gốc cùng lời nhân viên và trả về kết quả ĐÚNG cho cả đơn. Vùng: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = còn lại. Ngày dạng YYYY-MM-DD; "mai" = ngày mai, "mốt" = ngày kia. Nếu khách gọi nơi đến bằng cách nói bot không hiểu (biệt danh, tiếng lóng, viết sai), đưa cụm đó vào new_word.word (không dấu, chữ thường) và nước vào new_word.country.
+Trả về đúng một JSON: {"countries":[],"region":null,"depart":null,"return":null,"days":null,"travellers":null,"plan_code":null,"new_word":{"word":null,"country":null},"explain":"1-2 câu tiếng Việt: bot sai ở đâu, sửa thành gì"}
+Tin nhắn gốc:
+"""
+${S.msgs.join('\n').slice(0,4000)}
+"""`;
+  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000);
+  try{const v=await L.sample.json(prompt,{signal:ctl.signal});return v&&typeof v=='object'&&!Array.isArray(v)?validTrip(v):null}finally{clearTimeout(tm)}
+}
+function changes(b,p){
+  const c=[],f=(k,o,n)=>{if(n!=null&&n!==''&&String(o??'')!=String(n))c.push(`${k}: ${o||'(trống)'} → ${n}`)};
+  if(p.to&&p.to.length)f('Nơi đến',b.to.join(', '),p.to.join(', '));
+  f('Ngày đi',fd(b.dep),p.dep&&fd(p.dep));f('Ngày về',fd(b.ret),p.ret&&fd(p.ret));if(!p.ret)f('Số ngày',b.days,p.days);
+  f('Số người',b.pax,p.pax);f('Gói',b.planCode,p.planCode);
+  if(p.word&&p.wordCountry&&!ALIASES.some(a=>a[0]==p.word))c.push(`Dạy từ mới: "${p.word}" = ${p.wordCountry}`);
+  return c;
+}
+async function handleCorrection(raw){
+  if(L.sample&&$('aimode').checked){
+    const t=typing('Claude đang xem lại…');let p=null;try{p=await aiFix(raw)}catch(e){}t.remove();
+    if(p){const c=changes(S.b,p);
+      if(c.length){S.fix=p;return bot(`<span class="src">Claude đề xuất sửa</span>${esc(p.explain||'')}\n\n• ${c.map(esc).join('\n• ')}`,{btns:[['Áp dụng & dạy bot',()=>applyFix(S.fix,raw),1],['Sửa tay',()=>openTeach(raw)],['Bỏ qua',()=>bot('Đã giữ nguyên.')]]})}
+      return bot(`<span class="src">Claude xem lại</span>${esc(p.explain||'Claude không thấy chỗ nào cần sửa.')}\n\nAnh/chị bấm "Sửa tay" để sửa trực tiếp.`,{btns:[['Sửa tay',()=>openTeach(raw)]]})}
+  }
+  // Không có Claude: đọc lời sửa bằng quy tắc rồi áp dụng
+  const o=extract(joinVertical(raw)),p={to:o.to,reg:o.reg,dep:o.dep,ret:o.ret,days:o.days,pax:o.statedPax,planCode:o.planCode};
+  if(!changes(S.b,p).length)return bot('Em chưa hiểu cần sửa chỗ nào. Anh/chị bấm "Sửa tay" để sửa trực tiếp.',{btns:[['Sửa tay',()=>openTeach(raw)]]});
+  return applyFix(p,raw,'staff');
+}
+async function applyFix(p,hint,source='claude-fix'){
+  if(!p||!S.b||S.applying)return;S.applying=true;const own=!busy;busy=true;const b=S.b;
+  try{
+    const before=snapOf(b);
+    if(p.to&&p.to.length){b.to=p.to;b.transit=[]}if(p.reg)b.reg=p.reg;
+    if(p.dep){b.dep=p.dep;if(!p.ret&&!p.days&&b.days)b.ret=null}
+    if(p.ret)b.ret=p.ret;else if(p.days){b.days=p.days;b.ret=null}
+    if(p.pax)b.statedPax=p.pax;if(p.planCode)b.planCode=p.planCode;
+    b.diff=[];finalize(b,todayD());track(b,before,source=='staff'?'Nhân viên':'Claude (nhân viên duyệt)');S.fix=null;S.src=null;
+    const saved=[];
+    try{if(p.word&&p.wordCountry&&CD.C[p.wordCountry]){await saveAlias(p.word,p.wordCountry,CD.C[p.wordCountry][0],source);saved.push(`từ "${p.word}" = ${p.wordCountry}`)}
+      await saveLesson({source,msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode||null},fix:String(hint||'').slice(0,300),today:iso(todayD()),at:Date.now()});saved.push('1 bài học')}
+    catch(e){saved.length=0}
+    await bot(`Đã sửa đơn${saved.length?' và dạy bot: '+esc(saved.join(', ')):' (chưa lưu được bài học: tài khoản này chỉ có quyền xem trang)'}.`);
+    S.stage='collect';await respond();
+  }finally{S.applying=false;if(own){busy=false;chips()}}
+}
+function openTeach(hint=''){
+  const b=S.b;if(!b)return;
+  const guess=!b.to.length?guessPhrase(S.msgs.at(-1)):'';
+  $('ov').innerHTML=`<form class="card" id="tf"><h3>Sửa kết quả & dạy bot</h3>
+  <p>Sửa ô nào bot đọc sai. Khi lưu, bot sửa đơn này và nhớ thành bài học.</p>
+  ${L.sample?`<div class="aifix"><label>Bot sai chỗ nào? (Claude sẽ gợi ý)<textarea id="t_hint" rows="2" placeholder="vd: ngày mai là 20/12, khách đi 3 ngày">${esc(hint)}</textarea></label><button type="button" id="t_ai">Nhờ Claude gợi ý</button><p id="t_aiout"></p></div>`:''}
+  <div class="grid">
+    <label>Nước đến (cách nhau dấu phẩy)<input id="t_to" list="dl_c" value="${esc(b.to.join(', '))}"></label>
+    <label>Vùng<select id="t_reg"><option value="">(tự tính)</option>${Object.entries(REG).map(([k,v])=>`<option value="${k}"${b.reg==k?' selected':''}>${v}</option>`).join('')}</select></label>
+    <label>Ngày đi<input type="date" id="t_dep" value="${iso(b.dep)||''}"></label>
+    <label>Ngày về<input type="date" id="t_ret" value="${iso(b.ret)||''}"></label>
+    <label>Số người<input type="number" min="1" max="30" id="t_pax" value="${b.pax||''}"></label>
+    <label>Gói (A, B, C, CƠ BẢN…)<input id="t_code" value="${esc(b.planCode||'')}"></label>
+  </div>
+  <h4>Dạy từ mới (không bắt buộc)</h4>
+  <div class="grid"><label>Khách viết<input id="t_word" value="${esc(guess)}" placeholder="vd: xứ kim chi"></label>
+  <label>Nghĩa là nước<input id="t_wc" list="dl_c" placeholder="vd: Hàn Quốc"></label>
+  <label>Vùng (chỉ khi là nước chưa có)<select id="t_wr">${Object.entries(REG).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div>
+  <datalist id="dl_c">${Object.keys(CD.C).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <p class="note2">Số hộ chiếu trong tin được che trước khi lưu. Tên và ngày sinh vẫn được lưu, nên chỉ dạy bằng tin không chứa thông tin thật nếu được.</p>
+  <div class="acts"><button type="submit" class="pri">Lưu & áp dụng</button><button type="button" id="t_x">Đóng</button></div></form>`;
+  $('ov').hidden=false;$('t_to').focus();
+  $('t_x').onclick=()=>{$('ov').hidden=true};
+  if($('t_ai'))$('t_ai').onclick=async()=>{const btn=$('t_ai');btn.disabled=true;btn.textContent='Claude đang xem lại…';
+    try{const p=await aiFix($('t_hint').value||'Kiểm tra lại toàn bộ kết quả');
+      if(p){if(p.to.length)$('t_to').value=p.to.join(', ');if(p.reg)$('t_reg').value=p.reg;if(p.dep)$('t_dep').value=iso(p.dep);
+        if(p.ret)$('t_ret').value=iso(p.ret);else if(p.days&&$('t_dep').value)$('t_ret').value=iso(addDays(fromIso($('t_dep').value),p.days-1));
+        if(p.pax)$('t_pax').value=p.pax;if(p.planCode)$('t_code').value=p.planCode;if(p.word){$('t_word').value=p.word;$('t_wc').value=p.wordCountry||''}
+        $('t_aiout').textContent=(p.explain||'Claude đã điền gợi ý.')+' Anh/chị kiểm tra rồi bấm Lưu.'}
+      else $('t_aiout').textContent='Claude chưa gợi ý được.'}
+    catch(e){$('t_aiout').textContent='Claude chưa gợi ý được lúc này.'}
+    btn.disabled=false;btn.textContent='Nhờ Claude gợi ý'};
+  $('tf').onsubmit=async e=>{e.preventDefault();
+    const canon=x=>Object.keys(CD.C).find(c=>sa(c)==sa(x))||x;
+    const to=$('t_to').value.split(',').map(s=>s.trim()).filter(Boolean).map(canon);
+    const word=sa($('t_word').value).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim(),wc=canon($('t_wc').value.trim()),wr=$('t_wr').value;
+    if(word&&wc&&!CD.C[wc])CD.C[wc]=[wr,[]];
+    const before=snapOf(b);b.to=to;b.reg=$('t_reg').value||(to.length?to.map(c=>CD.C[c]?.[0]||wr).reduce((a,r)=>RANK[r]>RANK[a]?r:a,'SEA'):b.reg);
+    b.dep=fromIso($('t_dep').value);b.ret=fromIso($('t_ret').value);if(b.ret)b.days=null;
+    const pax=+$('t_pax').value;b.statedPax=pax>0?pax:null;b.planCode=$('t_code').value.trim().toUpperCase()||null;
+    b.diff=[];finalize(b,todayD());track(b,before,'Nhân viên');$('ov').hidden=true;
+    const lesson={source:'staff',msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode},today:iso(todayD()),at:Date.now()};
+    let saved=[];
+    try{if(word&&wc){await saveAlias(word,wc,CD.C[wc]?.[0]||wr);saved.push(`từ mới "${word}" = ${wc}`)}await saveLesson(lesson);saved.push('1 bài học')}
+    catch(err){L.canWrite=false;await bot('Không lưu được bài học'+(err&&err.code=='quota_exceeded'?' (bộ nhớ đã đầy).':'. Có thể anh/chị chỉ có quyền xem trang này.'))}
+    log('Nhân viên sửa kết quả'+(saved.length?' · đã lưu '+saved.join(', '):''));
+    await bot(`Đã sửa đơn${saved.length?' và ghi nhớ '+esc(saved.join(', ')):''}. Lần sau gặp tin giống vậy bot sẽ đọc theo.`);
+    await respond();chips();
+  };
+}
+function renderLearn(){
+  const ok=L.lessons.filter(l=>!checkLesson(l).bad.length).length;
+  const byC=L.lessons.filter(l=>l.source=='claude').length;
+  $('lstat').textContent=L.mode=='loading'?'Đang tải bài học…':`Đã học ${L.aliases.length} từ · ${L.lessons.length} bài học${byC?` (${byC} do Claude dạy)`:''}`+(L.lessons.length?` · quy tắc tự đọc đúng ${ok}/${L.lessons.length}`:'')+(L.mode=='local'?' · lưu trên máy này':'');
+  $('lexp').hidden=!L.lessons.length&&!L.aliases.length;
+}
+async function initLearn(){
+  let db=null;try{if(window.claude&&claude.use){db=await claude.use('db');L.sample=await claude.use('sample')}}catch(e){}
+  if(L.sample)$('aiw').hidden=false;
+  if(!db){L.mode='local';try{const s=JSON.parse(localStorage.getItem('bhdl-hoc')||'{}');L.aliases=s.aliases||[];L.lessons=s.lessons||[]}catch(e){}applyAliases();renderLearn();initBookings();return}
+  L.db=db;L.mode='db';renderLearn();initBookings();
+  const timer=setTimeout(()=>{$('lstat').textContent='Chưa tải được bài học'},10000);
+  db.collection('aliases').onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);L.aliases=s.docs.map(d=>({id:d.id,...d.data()}));applyAliases();renderLearn()},()=>{clearTimeout(timer)});
+  db.collection('lessons').orderBy('at','desc').limit(500).onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);L.lessons=s.docs.map(d=>({id:d.id,...d.data()}));renderLearn()},()=>{clearTimeout(timer)});
+}
+function suggestions(b){
+  const pax=b.pax||1,per=b.budget.total?b.budget.v/pax:b.budget.v;
+  const all=PLANS.map(p=>({p,v:parts(b,p).unit})).sort((a,c)=>a.v-c.v);
+  let pick=b.budget.min?all.filter(x=>x.v>=per).slice(0,3):all.filter(x=>x.v<=per).slice(-3).reverse();
+  let head=b.budget.min?`Khách muốn từ ${money(per)}/người:`:`Ngân sách khoảng ${money(per)}/người, gợi ý:`;
+  if(!pick.length){pick=b.budget.min?all.slice(-3).reverse():all.slice(0,1);head+=b.budget.min?' (gói cao nhất)':' (thấp hơn gói rẻ nhất)'}
+  log('Tính '+PLANS.length+' tổ hợp gói theo ngân sách '+money(per)+'/người');
+  return{text:head+'\n'+pick.map((x,i)=>`${i+1}. ${planLabel(x.p)} · ${money(x.v)}/người`).join('\n'),btns:pick.map((x,i)=>['Phương án '+(i+1),()=>setPlan(x.p,'Chọn phương án '+(i+1)),i==0])};
+}
+// ===================== GIAO DIỆN: chat + bảng báo giá =====================
+function addMsg(who,html,o={}){
+  const d=document.createElement('div');d.className='m '+who;
+  d.innerHTML=(o.fwd?'<span class="fw">↪ Chuyển tiếp</span>':'')+html;
+  if(o.client){const c=document.createElement('span');c.className='client';c.textContent=o.client;d.append(c)}
+  if(o.btns&&o.btns.length){const q=document.createElement('div');q.className='qr';
+    for(const [label,act,solid] of o.btns){const b=document.createElement('button');b.type='button';b.textContent=label;if(solid)b.className='solid';
+      b.onclick=()=>typeof act=='function'?act(b):send(act);q.append(b)}d.append(q)}
+  chat.append(d);chat.scrollTop=chat.scrollHeight;renderQuote();
+}
+function copyBtn(text){return['Sao chép tin gửi khách',async b=>{try{await navigator.clipboard.writeText(text);b.textContent='Đã sao chép ✓'}catch(e){b.textContent='Không sao chép được'}}]}
+async function bot(html,o){const t=document.createElement('div');t.className='typing';t.innerHTML='<i></i><i></i><i></i>';chat.append(t);chat.scrollTop=chat.scrollHeight;await sleep(450);t.remove();addMsg('bot',html,o)}
+function log(){}
+function resetForm(){renderQuote()}
+const SHOW=[['C','Gói C · gợi ý'],['B','Gói B'],['A','Gói A']];
+const same=(p,q)=>p&&q&&p.cls==q.cls&&p.pa==q.pa&&(p.inc||null)==(q.inc||null)&&!!p.car==!!q.car;
+const paTxt=p=>!p.pa?'—':p.pa==400?'400 tr':p.pa/1000+' tỷ';
+function quoteText(b){const p=planOf(b);return `Dạ em báo giá bảo hiểm du lịch ${b.to.join(', ')||REG[b.reg]} (${REG[b.reg]}), ${fd(b.dep)}–${fd(b.ret)} (${b.days} ngày) cho ${b.pax||1} người: ${planLabel(p)}, ${(x=>x?money(x.unit)+'/'+unitLabel(b)+(x.units>1?' × '+x.units:'')+(x.car?' + thuê xe '+money(x.car):''):'')(parts(b,p))}, tổng ${money(premium(b))}.`}
+function renderQuote(){
+  saveDraft();
+  const b=S.b,st=$('qstatus'),body=$('qbody');
+  if(!b){st.textContent='Chưa có yêu cầu';st.className='pill';body.innerHTML='<div class="empty"><b>Bảng báo giá trống</b><span>Dán tin booking vào khung chat. Nơi đến, ngày, hành khách và phí sẽ tự điền vào đây; đủ thông tin thì gửi Booking Request cho PCV.</span></div>';return}
+  const miss=missing(b),tripOK=!miss.some(x=>x.k=='trip'),sel=planOf(b),pax=b.pax||1,locked=['busy','sent'].includes(S.stage),v=validate(b);
+  const sent=S.stage=='sent'&&S.lastId?findBK(S.lastId):null;
+  const [txt,cls]=sent?[sent.status+' · '+sent.id,pillCls(sent.status)||'info']:S.stage=='busy'?['Đang gửi…','info']:miss.length?[`Còn thiếu ${miss.length} mục`,'warn']:v.warns.length||(b.diff&&b.diff.length)||(b.warnings||[]).length?['Cần kiểm tra','warn']:['Sẵn sàng gửi PCV','ok'];
+  st.textContent=(S.editing&&!sent?'Sửa '+S.editing+' · ':'')+txt;st.className='pill '+cls;
+  const no='<em class="no">chưa có</em>';
+  const row=(k,val)=>`<div><dt>${k}</dt><dd>${val||no}</dd></div>`;
+  const cur=sel||SUGG,U=unitLabel(b);const plans=SHOW.map(([c,l])=>({c,l,p:CODE[c]}));
+  if(sel&&!plans.some(x=>same(x.p,sel)))plans.push({c:null,l:'Theo yêu cầu',p:sel});
+  const prow=x=>{const on=same(x.p,sel),q=tripOK?parts(b,x.p):null,per=q?money(q.unit):'—';
+    return `<tr class="${on?'on':''}" ${x.c&&!locked?`data-plan="${x.c}" tabindex="0"`:''}><td><span class="dot"></span>${esc(x.l)}<span class="sub">Y tế ${x.p.cls} · tai nạn ${paTxt(x.p)} · sự cố ${x.p.inc||'—'}${x.p.car?' · xe':''}</span></td><td class="d">${x.p.cls}</td><td class="d">${paTxt(x.p)}</td><td class="d">${x.p.inc||'—'}</td><td class="num">${per}</td></tr>`};
+  const brk=tripOK&&sel?parts(b,sel):null;
+  const left=Math.max(0,(b.pax||0)-b.people.length),ages=(b.ages||[]).slice(b.people.length);
+  const people=b.people.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}${x.age!=null?`<small>${x.age} tuổi</small>`:''}</td><td>${x.dob?fd(x.dob):no}</td><td>${x.passport?esc(x.passport):no}</td></tr>`).join('')+
+    Array.from({length:left},(_,i)=>`<tr class="ghost"><td>${b.people.length+i+1}</td><td>${ages[i]?`${esc(ages[i].who)} <small>${ages[i].age} tuổi · cần họ tên</small>`:no}</td><td>${no}</td><td>${no}</td></tr>`).join('');
+  const total=tripOK&&sel?premium(b):null;
+  const icon={ok:'✓',err:'✗',warn:'!'};
+  const vg=Object.entries(v.G).map(([g,items])=>items.length?`<div class="vg"><b>${g}</b><ul>${items.map(x=>`<li class="${x.s}"><i>${icon[x.s]}</i>${esc(x.t)}</li>`).join('')}</ul></div>`:'').join('');
+  const nOk=Object.values(v.G).flat().filter(x=>x.s=='ok').length;
+  const hist=(b.hist||[]).filter(h=>h.by!='Bot').slice(-4).reverse();
+  const strip=S.batch?`<div class="grp">${S.batch.map((g,i)=>{const [k,t]=groupState(g);return `<button type="button" data-grp="${i}" class="${i==S.bi?'on':''} ${k}"><b>Nhóm ${i+1}</b><small>${g.b.pax||g.b.people.length} người · ${esc(t)}</small></button>`}).join('')}</div>`:'';
+  body.innerHTML=`${strip}
+  <dl class="trip">
+    ${row('Nơi đến',esc(b.to.join(', '))+(b.transit.length?`<small>quá cảnh ${esc(b.transit.join(', '))}</small>`:''))}
+    ${row('Vùng',b.reg&&REG[b.reg])}
+    ${row('Ngày đi',fd(b.dep))}
+    ${row('Ngày về',fd(b.ret))}
+    ${row('Số ngày',b.days)}
+    ${row('Số người',b.pax?`${b.pax}${b.kids?` <small>${b.kids} trẻ em</small>`:''}${b.family?' <small>hợp đồng gia đình</small>':''}`:'')}
+  </dl>
+  ${b.planCode||b.price?`<p class="agent">Đại lý chọn ${b.planCode?'<b>gói '+esc(b.planCode)+'</b>':''}${b.price?` · báo <b>${money(b.price)}</b>/người`:''}</p>`:''}
+  <h3>Gói bảo hiểm${locked?'':' <small>bấm để chọn</small>'}</h3>
+  <div class="scroll"><table class="plans"><thead><tr><th>Gói</th><th class="d">Y tế</th><th class="d">Tai nạn</th><th class="d">Sự cố bất ngờ</th><th class="num">Phí / ${U}</th></tr></thead><tbody>${plans.map(prow).join('')}</tbody></table></div>
+  <div class="pa"><span>Y tế</span>${['A','B','C'].map(v=>`<button data-opt="cls" data-v="${v}" class="${v==cur.cls?'on':''}" ${locked?'disabled':''}>Hạng ${v}</button>`).join('')}</div>
+  <div class="pa"><span>Tai nạn cá nhân</span>${[0,400,1000,2000,5000].map(v=>`<button data-opt="pa" data-v="${v}" class="${v==(cur.pa||0)?'on':''}" ${locked?'disabled':''}>${v?paTxt({pa:v}):'Không'}</button>`).join('')}</div>
+  <div class="pa"><span>Sự cố bất ngờ</span>${['','A','B','C'].map(v=>`<button data-opt="inc" data-v="${v}" class="${v==(cur.inc||'')?'on':''}" ${locked?'disabled':''}>${v?'Hạng '+v:'Không'}</button>`).join('')}</div>
+  <div class="pa"><span>Xe ô tô thuê</span>${[['','Không'],['1','Có · 100.000 đ/ngày']].map(([v,l])=>`<button data-opt="car" data-v="${v}" class="${!!v==!!cur.car?'on':''}" ${locked?'disabled':''}>${l}</button>`).join('')}</div>
+  ${brk?`<p class="brk">Y tế ${money(brk.med)} + tai nạn ${money(brk.pa)} + sự cố bất ngờ ${money(brk.inc)} = <b>${money(brk.unit)}</b>/${U}${brk.units>1?` × ${brk.units}`:''}${brk.car?` + thuê xe ${money(brk.car)}`:''} · theo biểu phí Travel Flex 09/2025</p>`:''}
+  <h3>Hành khách${b.people.length?` <small>${b.people.length}/${b.pax||b.people.length}</small>`:''}</h3>
+  ${b.people.length||left?`<div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th></tr></thead><tbody>${people}</tbody></table></div>`:`<p class="muted">Chưa có thông tin hành khách.</p>`}
+  <details class="valid" ${v.errors.length||v.warns.length?'open':''}><summary>Kiểm tra trước khi gửi <span>${nOk} đạt${v.errors.length?` · <em class="e">${v.errors.length} thiếu/sai</em>`:''}${v.warns.length?` · <em class="w">${v.warns.length} PCV kiểm tra</em>`:''}</span></summary>${vg}<p class="src2">Điều kiện nghiệp vụ theo: ${esc(RULES.nguon)}</p></details>
+  ${(b.diff||[]).length?`<ul class="warns">${b.diff.map(d=>`<li>${esc('Quy tắc đọc khác Claude: '+d)}</li>`).join('')}</ul>`:''}
+  ${hist.length?`<h3>Lịch sử thay đổi</h3><ol class="hist">${hist.map(x=>`<li><b>${esc(x.by)}</b> · ${new Date(x.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}<span>${esc(x.changes.join('; '))}</span></li>`).join('')}</ol>`:''}
+  <div class="total"><div><span>Tổng phí</span>${sel?`<small>${esc(planLabel(sel))} · theo biểu phí brochure, PCV xác nhận</small>`:''}</div><b>${total?money(total):'—'}</b></div>
+  ${sent?`<div class="order"><div><span>Booking Request</span><b>${esc(sent.id)}</b></div><div><span>Trạng thái PCV</span><b>${esc(sent.status)}</b></div>${sent.cert?`<div><span>Số GCN</span><b>${esc(sent.cert)}</b></div>`:''}</div>`:''}
+  <div class="acts">
+    <button type="button" id="qcopy" ${tripOK&&sel?'':'disabled'}>Sao chép báo giá</button>
+    <button type="button" id="qcreate" class="pri" ${!miss.length&&!locked&&!v.errors.length?'':'disabled'}>${sent?'Đã gửi PCV':S.editing?'Gửi cập nhật cho PCV':v.warns.length||(b.diff&&b.diff.length)?'Vẫn gửi Booking Request':'Gửi Booking Request'}</button>
+  </div>`;
+}
+async function setPlan(p,label){
+  if(busy||!S.b||['busy','sent'].includes(S.stage))return;busy=true;
+  const before=snapOf(S.b);addMsg('me',esc(label));S.src=null;S.b.plan=p;S.b.planCode=p.cls;finalize(S.b,todayD());track(S.b,before,'Nhân viên');S.stage='collect';
+  try{await respond()}finally{busy=false;chips()}
+}
+function chooseOpt(k,v){
+  if(!S.b)return;const cur={...(planOf(S.b)||SUGG)};
+  if(k=='cls'){cur.cls=v;cur.med=MEDV[v]}else if(k=='pa')cur.pa=+v||0;else if(k=='inc')cur.inc=v||null;else if(k=='car')cur.car=!!v;
+  const lb={cls:'Y tế hạng '+v,pa:'Tai nạn cá nhân '+paName(+v),inc:'Sự cố bất ngờ '+(v?'hạng '+v:'không'),car:v?'Thêm thuê xe ô tô':'Bỏ thuê xe ô tô'}[k];
+  return setPlan(mkPlan(cur.cls,cur.pa,cur.inc,cur.car),lb);
+}
+async function choosePlan(code){return setPlan({...CODE[code]},'Chọn gói '+code)}
+$('qbody').addEventListener('click',async e=>{
+  const gb=e.target.closest('[data-grp]');if(gb&&!busy){useGroup(+gb.dataset.grp);renderQuote();chips();return}
+  const r=e.target.closest('[data-plan]');if(r)return choosePlan(r.dataset.plan);
+  const pb=e.target.closest('[data-opt]');if(pb)return chooseOpt(pb.dataset.opt,pb.dataset.v);
+  if(e.target.id=='qcreate'&&!busy){busy=true;try{await create()}finally{busy=false;chips()}}
+  if(e.target.id=='qcopy'&&S.b){try{await navigator.clipboard.writeText(quoteText(S.b));e.target.textContent='Đã sao chép ✓'}catch(err){e.target.textContent='Không sao chép được'}}
+});
+$('qbody').addEventListener('keydown',e=>{const r=e.target.closest('[data-plan]');if(r&&(e.key=='Enter'||e.key==' ')){e.preventDefault();choosePlan(r.dataset.plan)}});
+
+// Tin mẫu (tên, số hộ chiếu, ngày sinh đều là dữ liệu giả)
+const EX={
+  batch:'NGUYEN/VAN TEST\nTRAN/THI MAU\nHành trình : HONGKONG - SGN - HONGKONG\n20/11 - 07/12\n\n===\n\nLE/VAN MOT\nHành trình : SIN - HCM - SIN\n20/11 - 13/12\n\n===\n\nPHAM/THI HAI\nHành trình : DOHA - HCM - DOHA\n20/07 - 07/12',
+  full:'bảo hiểm du lịch:\nsaigon - london 14jan\nlondon - saigon 23jan\ngói cơ bản\nnguyen thi hoa ms - C1234567 - dob: 18sep71. exp: 20jan30\nKhách chọn loại rẻ nhất 408k/1nguoi e à',
+  fam:'Mua BH đi Nhật 20/1 - 26/1, gói A\nNguyễn Văn An 12/03/1985 C1234567\nTrần Thị Bình 05/07/1990 C7654321\nNguyễn Gia Huy 01/02/2016 C1111111\nNguyễn Bảo Ngọc 03/04/2019 C2222222',
+  pnr:'ABC123/62 QSBSB  0600000 AG 30000000 08DEC\n 1.1LE/THI MAI  2.1LE/BAO NGOC MISS*P-C09 DOB14DEC17\n 1 . EY  433 P  14MAR HANAUH HK2  0815   1240  O*\n 2 . EY   33 P  14MAR AUHCDG HK2  1435   1855  O*\n 3 . EY   32 P  25MAR CDGAUH HK2  0955   1935  O*\n 4 . EY  432 P  25MAR AUHHAN HK2  2050  #0610  O*\n\n*  VND 57000000\nmua gói B giúp em',
+  quote:'Ba: Nguyễn Văn Ba: 12/12/1973\nmẹ: Trần Thị Tư: 20/1/1975\ncon: Nguyễn Trần Năm, 18/4/2001\nC ơi báo giá giúp em bảo hiểm gia đinh đi new zealand nhé\n- 3 người cùng 1 gia đình\n- thời gian mua: 3/2/27 đến 13/2/27 ạ',
+  thin:'Chị ơi mua bảo hiểm du lịch đi Thái Lan từ 2/2 đến 8/2 cho 2 người',
+  ages:'Tôi đi Singapore từ 20/01/2027 đến 25/01/2027, hai vợ chồng và một bé 5 tuổi. Tôi 35 tuổi, vợ 32 tuổi. Gói B',
+  slang:'mua bh cho 2 người đi xứ kim chi 10/2 - 15/2, gói A\nNguyễn Văn An 12/03/1985 C1234567\nTrần Thị Bình 05/07/1990 C7654321'
+};
+function chips(){
+  const c=$('chips');c.innerHTML='';let list;
+  const b=S.b;
+  if(!b||S.stage=='sent'){list=[];
+    if(S.lastId)list.push(['Tra trạng thái '+S.lastId,'tình trạng '+S.lastId],['Đổi ngày đi booking vừa gửi',S.lastId+' đổi ngày đi thành 22/1'],['Huỷ booking vừa gửi','huỷ '+S.lastId]);
+    list.push(['Đủ thông tin → gửi PCV luôn',EX.full],['Chỉ có tuổi, chưa có ngày sinh',EX.ages],['4 người, đủ hộ chiếu',EX.fam],['PNR, thiếu hộ chiếu',EX.pnr],['Báo giá gia đình',EX.quote],['Tin nhiều nhóm (===) → đơn riêng',EX.batch],['Hỏi: gói A và gói C khác gì?','gói A và gói C khác nhau thế nào?'],['Gặp nhân viên PCV','cho em gặp nhân viên PCV'],['Từ lạ: "xứ kim chi"',EX.slang])}
+  else if(S.stage=='confirm')list=[['Gửi PCV','OK']];
+  else{list=[];const m=missing(b);
+    if(m.some(x=>x.k=='trip'&&x.t=='Nước đến'))list.push(['Bổ sung nước: đi Thái Lan','đi Thái Lan']);
+    if(b.to.length&&!S.editing)list.push(['Đổi nơi đến sang Hàn Quốc','khách đổi sang đi Hàn Quốc']);
+    if(m.some(x=>x.k=='plan'))list.push(['Gói gợi ý','gói gợi ý'],['Ngân sách dưới 400k/người','khách muốn dưới 400k 1 người']);
+    const noPP=b.people.filter(p=>!p.passport).length;
+    if(noPP)list.push([`Gửi ${noPP} số hộ chiếu`,Array.from({length:noPP},(_,i)=>'C70000'+String(i+10)).join('\n')]);
+    const left=(b.pax||0)-b.people.length;
+    if(left>0||!b.people.length){const k=Math.max(left,b.people.length?0:(b.pax||2));list.push([`Gửi thông tin ${k} người`,['Nguyễn Văn An 12/03/1991 C1234567','Trần Thị Bình 05/07/1994 C7654321','Nguyễn Gia Huy 01/02/2021 C1111111','Nguyễn Bảo Ngọc 03/04/2019 C2222222'].slice(0,k).join('\n')])}}
+  for(const [l,v] of list){const x=document.createElement('button');x.type='button';x.textContent='Thử: '+l;x.onclick=()=>send(v);c.append(x)}
+  c.style.display=c.children.length?'':'none';
+}
+let busy=false;
+async function send(text){
+  if(busy||!text.trim())return;busy=true;$('chips').innerHTML='';
+  addMsg('me',esc(text),{fwd:(!S.b||S.stage=='sent')&&!/^\s*(huy|lam lai|reset|ok)\s*$/.test(norm(text))});T.value='';
+  try{await sleep(250);await route(text)}catch(e){console.error(e);addMsg('bot','Có lỗi trong bản demo: '+esc(e.message))}
+  busy=false;chips();
+}
+
+$('lexp').addEventListener('click',async e=>{
+  const data={xuat_luc:new Date().toISOString(),aliases:L.aliases.map(({word,country,reg,source})=>({word,country,reg,source})),lessons:L.lessons.map(({msg,expect,today,source})=>({msg,expect,today,source}))};
+  try{await navigator.clipboard.writeText(JSON.stringify(data,null,1));e.target.textContent='Đã sao chép, dán vào bai_hoc.json'}catch(err){e.target.textContent='Không sao chép được'}
+  setTimeout(()=>{e.target.textContent='Xuất dữ liệu học'},4000);
+});
+// ===================== ĐỌC ẢNH HỘ CHIẾU (Claude đọc ảnh + kiểm tra số kiểm tra MRZ) =====================
+// Ảnh chỉ gửi cho Claude để đọc, không lưu ở đâu; chỉ họ tên, ngày sinh, số hộ chiếu, hạn được ghi vào booking.
+const MRZW={'<':0};for(let i=0;i<10;i++)MRZW[i]=i;for(let i=0;i<26;i++)MRZW[String.fromCharCode(65+i)]=10+i;
+const mrzCheck=s=>[...s].reduce((t,c,i)=>t+(MRZW[c]??0)*[7,3,1][i%3],0)%10;
+function parseMRZ(l1,l2){
+  const c=s=>String(s||'').toUpperCase().replace(/\s/g,'').replace(/«/g,'<');l1=c(l1);l2=c(l2);
+  if(l2.length<28)return null;
+  const pp=l2.slice(0,9),dob=l2.slice(13,19),exp=l2.slice(21,27);
+  const ok={pp:mrzCheck(pp)==+l2[9],dob:mrzCheck(dob)==+l2[19],exp:mrzCheck(exp)==+l2[27]};
+  const yy=+String(todayD().getFullYear()).slice(2);
+  const d=(s,dob)=>{if(!/^\d{6}$/.test(s))return null;const y=+s.slice(0,2);return mk((dob&&y>yy?1900:2000)+y,+s.slice(2,4),+s.slice(4,6))};
+  let sur=null,giv=null;if(/^P/.test(l1)){const nm=l1.slice(5).split('<<');sur=(nm[0]||'').replace(/</g,' ').trim();giv=(nm.slice(1).join(' ')||'').replace(/</g,' ').replace(/\s+/g,' ').trim()}
+  return{passport:pp.replace(/</g,''),dob:d(dob,true),expiry:d(exp,false),sex:{M:'M',F:'F'}[l2[20]]||null,nat:l2.slice(10,13),sur,giv,ok,valid:ok.pp&&ok.dob&&ok.exp};
+}
+async function readPassport(blob){
+  const prompt=`Đây là ảnh trang thông tin hộ chiếu khách mua bảo hiểm du lịch (có thể chụp nghiêng, loá, bị che một phần). Đọc đúng những gì in trên ảnh, không đoán.
+Trả về DUY NHẤT một đối tượng JSON:
+{"is_passport":true|false,"full_name":"họ và tên đầy đủ đúng thứ tự in trên ảnh, giữ dấu","surname":"họ (nếu hộ chiếu in ô Họ riêng) hoặc null","given_names":"chữ đệm và tên (nếu in ô riêng) hoặc null","passport_no":"số hộ chiếu","dob":"YYYY-MM-DD","sex":"M"|"F"|null,"expiry":"YYYY-MM-DD","issue":"YYYY-MM-DD"|null,"nationality":"mã 3 chữ, vd VNM","mrz1":"dòng MRZ thứ nhất (44 ký tự) hoặc null","mrz2":"dòng MRZ thứ hai (44 ký tự) hoặc null","unclear":["tên trường đọc không chắc"]}
+Ngày trên hộ chiếu Việt Nam in dạng ngày/tháng/năm. Hộ chiếu mẫu cũ chỉ có một ô "Họ và tên / Full name" và có thể không có dòng MRZ: khi đó điền full_name, để surname/given_names null, mrz1/mrz2 null. Số CMND/CCCD (Số GCMND, ID No.) không phải số hộ chiếu. Ô nào không đọc được thì để null và ghi tên trường vào unclear. Ảnh không phải hộ chiếu thì is_passport=false.`;
+  return L.sample.json(prompt,{images:[blob],cache:false,modelTier:'default'});
+}
+function personFromPassport(a){
+  const notes=[],un=Array.isArray(a.unclear)?a.unclear.filter(x=>typeof x=='string').slice(0,6):[];
+  let pp=String(a.passport_no||'').toUpperCase().replace(/[^A-Z0-9]/g,'')||null,dob=fromIso(a.dob),exp=fromIso(a.expiry),sex=a.sex=='M'||a.sex=='F'?a.sex:null;
+  let name=sa(a.surname||a.given_names?`${a.surname||''} ${a.given_names||''}`:(a.full_name||'')).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();
+  const m=a.mrz2?parseMRZ(a.mrz1,a.mrz2):null;
+  if(m&&m.valid){
+    const diff=[];
+    if(pp!=m.passport)diff.push('số hộ chiếu');if(+dob!=+m.dob)diff.push('ngày sinh');if(+exp!=+m.expiry)diff.push('ngày hết hạn');
+    if(diff.length)notes.push('Lấy theo dòng MRZ (đúng số kiểm tra) cho: '+diff.join(', '));
+    pp=m.passport;dob=m.dob;exp=m.expiry;sex=sex||m.sex;if(!name&&m.sur)name=(m.sur+' '+m.giv).trim();
+    notes.push('MRZ khớp số kiểm tra ✓');
+  }else if(m)notes.push('Dòng MRZ không khớp số kiểm tra ('+Object.entries(m.ok).filter(([,v])=>!v).map(([k])=>({pp:'số hộ chiếu',dob:'ngày sinh',exp:'hạn'}[k])).join(', ')+') — nhân viên đối chiếu lại ảnh');
+  // không có / không thấy dòng MRZ: dùng phần chữ in trên hộ chiếu, không cần ghi chú
+  if(un.length)notes.push('Claude chưa chắc: '+un.join(', '));
+  if(pp&&!/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(pp))notes.push('Số hộ chiếu có dạng lạ: '+pp);
+  return{p:{name:name||null,dob,passport:pp,expiry:exp,sex,relation:null,src:'ảnh'},notes,vi:(a.surname||a.given_names?[a.surname,a.given_names].filter(Boolean).join(' '):a.full_name)||''};
+}
+// PDF: mở bằng pdf.js (tải từ jsDelivr khi cần), mỗi trang thành 1 ảnh gửi Claude đọc.
+const PDFJS_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/build/';let PDFJS=null;
+const isPdf=f=>f&&(f.type=='application/pdf'||/\.pdf$/i.test(f.name||'')),isImg=f=>f&&/^image\//.test(f.type);
+async function pdfLib(){if(!PDFJS){const m=await import(PDFJS_BASE+'pdf.min.mjs');m.GlobalWorkerOptions.workerSrc=PDFJS_BASE+'pdf.worker.min.mjs';PDFJS=m}return PDFJS}
+async function pdfToImages(file,maxPages=10){
+  const lib=await pdfLib(),doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,out=[];
+  for(let i=1;i<=Math.min(doc.numPages,maxPages);i++){
+    const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),sc=Math.min(3,2000/Math.max(v1.width,v1.height)),vp=pg.getViewport({scale:sc});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:ctx,canvas:c,viewport:vp}).promise;
+    out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',0.9)));
+  }
+  return{pages:out,total:doc.numPages};
+}
+// ZIP: giải nén ngay trên trình duyệt (JSZip từ cdnjs), đọc cả thư mục con. Ảnh, PDF -> đọc hộ chiếu; .txt -> như tin nhắn chuyển tiếp.
+const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';let JSZ=null;
+const isZip=f=>f&&(/zip/.test(f.type||'')||/\.zip$/i.test(f.name||'')),isTxt=f=>f&&(/^text\/(plain|csv)/.test(f.type||'')||/\.(txt|csv)$/i.test(f.name||''));
+const ZMIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',pdf:'application/pdf',txt:'text/plain',csv:'text/csv'};
+function zipLib(){
+  if(window.JSZip)return Promise.resolve(window.JSZip);
+  if(!JSZ)JSZ=new Promise((ok,no)=>{const s=document.createElement('script');s.src=JSZIP_URL;s.onload=()=>window.JSZip?ok(window.JSZip):no(new Error('jszip'));s.onerror=()=>{JSZ=null;no(new Error('load'))};document.head.append(s)});
+  return JSZ;
+}
+async function unzipFile(f,depth=0){
+  const Z=await zipLib(),z=await Z.loadAsync(f),out=[],skip=[];
+  for(const e of Object.values(z.files)){
+    if(e.dir)continue;const path=e.name,base=path.split('/').pop();
+    if(!base||base.startsWith('.')||/(^|\/)__MACOSX\//.test(path))continue;
+    const ext=(base.split('.').pop()||'').toLowerCase();
+    if(ext=='zip'&&depth<1){try{const r=await unzipFile(await e.async('blob'),depth+1);out.push(...r.files.map(x=>new File([x],path+'/'+x.name,{type:x.type})));skip.push(...r.skip.map(x=>path+'/'+x))}catch(err){skip.push(path)}continue}
+    const type=ZMIME[ext];if(!type||out.length>=30){skip.push(path);continue}
+    out.push(new File([await e.async('blob')],path,{type}));
+  }
+  return{files:out,skip};
+}
+async function handleImages(files){
+  files=[...files];const zips=files.filter(isZip),txts=files.filter(f=>isTxt(f)&&!isZip(f));
+  files=files.filter(f=>isImg(f)||isPdf(f));
+  if((!files.length&&!zips.length&&!txts.length)||busy)return;busy=true;$('chips').innerHTML='';
+  try{
+    const fromZip=new Set();
+    for(const z of zips){
+      addMsg('me',`<span class="fw">↪ File ZIP</span><span class="pdfchip">${esc(z.name||'tệp.zip')}</span>`);
+      const t=typing(`Đang giải nén ${z.name||'file ZIP'}…`);
+      try{const r=await unzipFile(z);t.remove();
+        const im=r.files.filter(isImg),pd=r.files.filter(isPdf),tx=r.files.filter(isTxt);
+        im.concat(pd).forEach(x=>fromZip.add(x));files.push(...im,...pd);txts.push(...tx);
+        const list=r.files.map(x=>x.name).slice(0,12).join('\n• ');
+        await bot(`<span class="src">Giải nén ${esc(z.name||'ZIP')} · file không được lưu</span>Có ${r.files.length} file đọc được: ${im.length} ảnh, ${pd.length} PDF, ${tx.length} file chữ${r.files.length?':\n• '+esc(list)+(r.files.length>12?'\n…':''):''}${r.skip.length?`\n\nBỏ qua ${r.skip.length} file chưa đọc được định dạng: ${esc(r.skip.slice(0,6).join(', '))}${r.skip.length>6?'…':''}`:''}`)}
+      catch(e){t.remove();await bot(`${esc(z.name||'File ZIP')}: không giải nén được (file hỏng, có mật khẩu, hoặc không tải được bộ giải nén).`)}
+    }
+    // file chữ: đọc như tin nhắn đại lý chuyển tiếp
+    for(const f of txts){
+      let text='';try{text=(await f.text()).slice(0,20000)}catch(e){}
+      if(!text.trim())continue;
+      addMsg('me',`<span class="fw">↪ ${esc(f.name||'file chữ')}</span>${esc(text.slice(0,1500))}${text.length>1500?'…':''}`);S.src=null;
+      await route(text);
+    }
+    files=files.slice(0,30);
+    if(!files.length)return;
+    for(const f of files){
+      if(fromZip.has(f))continue;
+      if(isPdf(f))addMsg('me',`<span class="fw">↪ File PDF</span><span class="pdfchip">${esc(f.name||'tệp.pdf')}</span>`);
+      else{const u=URL.createObjectURL(f);addMsg('me',`<span class="fw">↪ Ảnh hộ chiếu</span><img class="thumb" src="${u}" alt="Ảnh hộ chiếu đại lý gửi">`)}}
+    const TYPE='\n\nTạm thời anh/chị gõ mỗi khách một dòng, ví dụ:\nNGUYEN VAN AN MR 12/03/1990 C1234567';
+    if(!L.sample){const t=typing('Đang kết nối Claude…');try{if(window.claude&&claude.use){const s=await Promise.race([claude.use('sample'),sleep(15000).then(()=>null)]);if(s)L.sample=s}}catch(e){}t.remove()}
+    if(!L.sample)return bot('<span class="src">Không đọc được ảnh</span>Máy chủ chưa bật Claude (thiếu ANTHROPIC_API_KEY). Báo quản trị viên đặt khoá Claude API trong file .env rồi khởi động lại.'+esc(TYPE));
+    let lim=null;try{lim=L.sample.limits?await L.sample.limits():null}catch(e){}
+    if(lim&&lim.images===false)return bot('<span class="src">Không đọc được ảnh</span>Tài khoản Claude đang mở trang không cho phép trang gửi ảnh cho Claude (giới hạn theo gói hoặc theo tổ chức của tài khoản). Đọc chữ vẫn dùng được.'+esc(TYPE));
+    // gom ảnh: ảnh giữ nguyên, PDF tách từng trang (tối đa 10 trang mỗi file)
+    const items=[],lines=[],skipped=[];let ni=0;
+    for(const f of files){
+      if(isPdf(f)){const t=typing(`Đang mở ${f.name||'file PDF'}…`);
+        try{const r=await pdfToImages(f,10);r.pages.forEach((b,i)=>items.push({blob:b,label:`${f.name||'PDF'} trang ${i+1}`}));
+          if(r.total>10)lines.push(`${f.name}: file có ${r.total} trang, em đọc 10 trang đầu.`)}
+        catch(e){lines.push(`${f.name||'File PDF'}: không mở được (file hỏng, có mật khẩu, hoặc không tải được bộ đọc PDF).`)}
+        t.remove()}
+      else items.push({blob:f,label:fromZip.has(f)?f.name:files.length>1?`Ảnh ${++ni}`:'Ảnh'})}
+    if(!items.length)return bot(esc(lines.join('\n'))+esc(TYPE));
+    if(!S.batch&&(!S.b||S.stage=='sent')){S.b=blank();S.msgs=[];S.editing=null;resetForm();S.b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp từ ảnh hộ chiếu']})}
+    const before=snapOf(S.b),allNotes=[],batchHits=[],multi=items.length>1;let got=0;
+    for(let i=0;i<items.length;i++){
+      const it=items[i],t=typing(`Claude đang đọc ${it.label.toLowerCase().startsWith('ảnh')?'ảnh hộ chiếu':it.label}${multi?` (${i+1}/${items.length})`:''}…`);
+      let a=null;try{a=await readPassport(it.blob)}catch(e){t.remove();if(e&&e.code=='not_granted'){L.sample=null;return bot('<span class="src">Không đọc được ảnh</span>Phiên đăng nhập đã hết hoặc máy chủ từ chối. Đăng nhập lại rồi gửi lại ảnh.'+esc(TYPE))}
+        if(e&&e.code=='rate_limited')return bot('Claude đang quá giới hạn lượt gọi. Anh/chị thử lại sau ít phút.'+esc(TYPE));lines.push(`${it.label}: Claude chưa đọc được${e&&e.code?' (mã lỗi '+e.code+')':''}, anh/chị gửi bản rõ hơn.`);continue}
+      t.remove();
+      if(!a||a.is_passport===false){skipped.push(it.label);continue}
+      const {p,notes,vi}=personFromPassport(a);
+      if(!p.name&&!p.passport){lines.push(`${it.label}: không đọc được họ tên và số hộ chiếu.`);continue}
+      const gi=S.batch&&p.name?findGroup(p.name):-1;
+      if(gi>=0){mergeByName([p]);batchHits.push(`→ nhóm ${gi+1}`)}
+      else{const q=S.b.people.find(x=>(p.passport&&x.passport==p.passport)||(p.name&&x.name==p.name));
+        if(q){for(const k in p)if(p[k]!=null&&(q[k]==null||k=='passport'||k=='dob'||k=='expiry'))q[k]=p[k]}else S.b.people.push(p)}
+      got++;S.msgs.push(`[Hộ chiếu từ ${it.label}] ${p.name||''} ${p.dob?fd(p.dob):''} ${p.passport||''} hạn ${p.expiry?fd(p.expiry):'?'}`);
+      lines.push(`${multi?it.label+': ':''}${gi>=0?`nhóm ${gi+1} · `:''}${p.name||'(chưa rõ tên)'}${vi?` (${vi})`:''} · ${p.dob?fd(p.dob):'?'} · ${p.passport||'?'} · hết hạn ${p.expiry?fd(p.expiry):'?'}${p.sex?' · '+(p.sex=='F'?'Nữ':'Nam'):''}`);
+      allNotes.push(...notes.map(n=>(multi?`${it.label}: `:'')+n));
+    }
+    if(skipped.length)lines.push(`${skipped.length==items.length?'':'Bỏ qua '}${skipped.join(', ')}: không phải trang thông tin hộ chiếu.`);
+    if(!got)return bot(esc(lines.join('\n')));
+    const head=`${esc(lines.join('\n'))}${allNotes.length?'\n\n'+esc(allNotes.join('\n')):''}`;
+    if(batchHits.length==got){S.src='Claude đọc hộ chiếu · ghép theo tên';return batchReport(`<span class="src">ảnh, PDF không được lưu</span>${head}\n`)}
+    if(S.b.statedPax&&S.b.people.length>S.b.statedPax)S.b.statedPax=S.b.people.length;
+    finalize(S.b,todayD());track(S.b,before,'Claude (hộ chiếu)');S.stage='collect';
+    S.src='Claude đọc hộ chiếu';
+    await bot(`<span class="src">Claude đọc hộ chiếu · ảnh, PDF không được lưu</span>${head}`);
+    return respond();
+  }finally{busy=false;chips()}
+}
+$('img').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';handleImages(f)});
+T.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].filter(x=>isImg(x)||isPdf(x)||isZip(x)||isTxt(x));if(f.length){e.preventDefault();handleImages(f)}});
+const dropZone=document.querySelector('.panel.chat')||chat;
+dropZone.addEventListener('dragover',e=>{if([...e.dataTransfer.items].some(i=>i.kind=='file')){e.preventDefault();dropZone.classList.add('drop')}});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drop'));
+dropZone.addEventListener('drop',e=>{dropZone.classList.remove('drop');const f=[...e.dataTransfer.files].filter(x=>isImg(x)||isPdf(x)||isZip(x)||isTxt(x));if(f.length){e.preventDefault();handleImages(f)}});
+
+$('f').addEventListener('submit',e=>{e.preventDefault();send(T.value)});
+T.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();send(T.value)}});
+// ===================== AGENT 4 — KIỂM TRA (cấu hình theo tài liệu sản phẩm PCV) =====================
+// Chỉ ghi điều kiện đã có nguồn. Ô null = chưa có tài liệu PCV -> không tự đặt, để nhân viên PCV kiểm tra.
+const RULES={nguon:'Brochure Travel Flex PCV (09/2025) + form đăng ký website',
+  maxDays:180,maxPersons:30,familyChildUnder:18,allowPastDeparture:false,ageMin:null,ageMax:75,
+  childWithAdultUnder:7,paChildMax:400,paChildUnder:18,minWeeks:6,carAge:[23,75]};
+function validate(b){
+  const today=todayD(),G={'Bắt buộc':[],'Định dạng':[],'Nghiệp vụ':[]},add=(g,s,t)=>G[g].push({s,t});
+  add('Bắt buộc',b.to.length||b.reg?'ok':'err','Nơi đến / vùng');
+  add('Bắt buộc',b.dep?'ok':'err','Ngày đi');
+  add('Bắt buộc',b.ret||b.days?'ok':'err','Ngày về hoặc số ngày');
+  add('Bắt buộc',planOf(b)?'ok':'err','Gói bảo hiểm');
+  add('Bắt buộc',b.pax||b.people.length?'ok':'err','Số người');
+  const left=(b.pax||0)-b.people.length;
+  if(left>0)add('Bắt buộc','err',`Thông tin ${left} người còn lại`+(b.ages&&b.ages.length?' (đã có tuổi, vẫn cần ngày sinh)':''));
+  for(const p of b.people){const m=[!p.dob&&'ngày sinh',!p.passport&&'hộ chiếu'].filter(Boolean);add('Bắt buộc',m.length?'err':'ok',m.length?`${p.name}: thiếu ${m.join(', ')}`:`${p.name}: đủ thông tin`)}
+  for(const p of b.people){
+    if(p.passport)add('Định dạng',/^([A-Z]\d{7,9}|[A-Z0-9]{8,12})$/.test(p.passport)?'ok':'err',`Hộ chiếu ${p.passport}`);
+    if(p.dob)add('Định dạng',p.dob<=today?'ok':'err',`Ngày sinh ${p.name} ${fd(p.dob)}`);
+  }
+  if(b.c.em)add('Định dạng',/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(b.c.em)?'ok':'err','Email '+b.c.em);
+  if(b.c.ph)add('Định dạng',/^(\+?84|0)\d{9}$/.test(b.c.ph)?'ok':'err','Điện thoại '+b.c.ph);
+  if(b.dep&&b.ret)add('Nghiệp vụ',b.ret>=b.dep?'ok':'err','Ngày về sau ngày đi');
+  if(b.dep)add('Nghiệp vụ',b.dep>=today||RULES.allowPastDeparture?'ok':'err','Ngày đi chưa qua');
+  if(b.days)add('Nghiệp vụ',b.days<=RULES.maxDays?'ok':'err',`Thời hạn ≤ ${RULES.maxDays} ngày (${b.days} ngày)`);
+  if(b.pax)add('Nghiệp vụ',b.pax<=RULES.maxPersons?'ok':'err',`Tối đa ${RULES.maxPersons} người một đơn (${b.pax} người)`);
+  const big=b.people.filter(p=>p.relation=='con'&&(p.age||0)>=RULES.familyChildUnder);
+  if(b.family||big.length)add('Nghiệp vụ',big.length?'warn':'ok',big.length?`Hợp đồng gia đình chỉ nhận con dưới ${RULES.familyChildUnder} tuổi: ${big.map(p=>p.name).join(', ')} nên mua cá nhân`:'Hợp đồng gia đình: con được bảo hiểm miễn phí khi cả bố và mẹ cùng tên trong đơn');
+  const ages=b.people.map(p=>p.age).filter(a=>a!=null).concat((b.ages||[]).map(a=>a.age));
+  if(ages.length){
+    const old=ages.filter(a=>RULES.ageMax!=null&&a>RULES.ageMax);
+    add('Nghiệp vụ',old.length?'err':'ok',old.length?`Quá ${RULES.ageMax} tuổi (Travel Flex tối đa ${RULES.ageMax}): ${old.join(', ')} tuổi`:`Tuổi tối đa ${RULES.ageMax} (Travel Flex)`);
+    const kid=Math.min(...ages);
+    if(kid<RULES.childWithAdultUnder){
+      const adult=ages.some(a=>a>=18);
+      add('Nghiệp vụ',adult?'ok':'err',adult?`Trẻ dưới ${RULES.childWithAdultUnder} tuổi đi cùng người lớn trong cùng đơn`:`Trẻ dưới ${RULES.childWithAdultUnder} tuổi phải đi cùng người lớn có trong đơn`);
+    }
+    const pl=planOf(b);
+    if(pl&&pl.car){const bad=ages.filter(a=>a<RULES.carAge[0]||a>RULES.carAge[1]);add('Nghiệp vụ',bad.length?'err':'ok',`Bảo hiểm xe thuê: người ${RULES.carAge[0]}–${RULES.carAge[1]} tuổi`+(bad.length?` (có người ${bad.join(', ')} tuổi)`:''))}
+    if(pl&&pl.pa>RULES.paChildMax&&ages.some(a=>a<RULES.paChildUnder))add('Nghiệp vụ','warn',`Người dưới ${RULES.paChildUnder} tuổi: tai nạn cá nhân tối đa 400 triệu (gói đang chọn ${paName(pl.pa)})`);
+  }
+  for(const p of b.people)if(p.expiry&&b.ret&&p.expiry<b.ret)add('Nghiệp vụ','warn',`Hộ chiếu ${p.name} hết hạn trước ngày về`);
+  if(b.batchWarn)add('Nghiệp vụ','warn',b.batchWarn);
+  for(const p of b.people)if(p.dob&&dayDiff(b.dep||today,p.dob)<RULES.minWeeks*7)add('Nghiệp vụ','err',`${p.name}: chưa đủ ${RULES.minWeeks} tuần tuổi`);
+  if(b.price&&b.reg&&b.days){const pl=planOf(b),x=pl&&parts(b,pl),m=priceMatches(b);
+    if(x&&Math.abs(x.unit-b.price)<1000)add('Nghiệp vụ','ok',`Giá đại lý báo ${money(b.price)}/${unitLabel(b)} khớp biểu phí (${planLabel(pl)})`);
+    else add('Nghiệp vụ','warn',`Giá đại lý báo ${money(b.price)}/${unitLabel(b)} không khớp biểu phí${x?` (gói đang chọn: ${money(x.unit)})`:''}${m.length?'':' — không có tổ hợp gói nào ra đúng giá này'}`)}
+  if(b.health||b.people.some(p=>p.wheelchair))add('Nghiệp vụ','warn','Dấu hiệu sức khoẻ đặc biệt: kiểm tra điều khoản loại trừ');
+  const all=Object.values(G).flat();
+  return{G,errors:all.filter(x=>x.s=='err').map(x=>x.t),warns:all.filter(x=>x.s=='warn').map(x=>x.t)};
+}
+
+// ===================== AGENT 2 — tuổi KHÔNG thay cho ngày sinh =====================
+const WHO={toi:'Người mua',minh:'Người mua',vo:'Vợ',chong:'Chồng',be:'Bé',con:'Con',chau:'Cháu',bo:'Bố',me:'Mẹ',ong:'Ông',ba:'Bà',anh:'Anh',chi:'Chị',em:'Em'};
+function agesFrom(text){
+  const n=norm(text),out=[];
+  for(const m of n.matchAll(/(\d{1,3})\s*tuoi\b/g)){const a=+m[1];if(a>110)continue;
+    const w=/^.*\b(toi|minh|vo|chong|be|con|chau|bo|me|ong|ba|anh|chi|em)\b[^\d]*$/.exec(n.slice(Math.max(0,m.index-25),m.index));
+    out.push({who:w?WHO[w[1]]:'Người '+(out.length+1),age:a})}
+  return out;
+}
+
+// ===================== AGENT 3 — lịch sử thay đổi + lưu booking dở dang =====================
+const snapOf=b=>({'Nơi đến':b.to.join(', ')||(b.reg?REG[b.reg]:''),'Ngày đi':fd(b.dep),'Ngày về':fd(b.ret),'Số người':b.pax||'','Gói':b.planCode||(b.plan?planLabel(b.plan):''),'Hành khách':b.people.length||''});
+function track(b,before,by){
+  if(!before)return[];const after=snapOf(b),ch=[];
+  for(const k in after){const o=before[k],v=after[k];if(String(o)!==String(v)&&o!==''&&o!=null)ch.push(`${k}: ${o} → ${v||'(trống)'}`)}
+  if(ch.length)(b.hist=b.hist||[]).push({at:Date.now(),by,changes:ch});
+  return ch;
+}
+function enc(x){if(x instanceof Date)return{$d:iso(x)};if(Array.isArray(x))return x.map(enc);if(x&&typeof x=='object'){const o={};for(const k in x)if(x[k]!==undefined)o[k]=enc(x[k]);return o}return x}
+function dec(x){if(Array.isArray(x))return x.map(dec);if(x&&typeof x=='object'){if('$d' in x&&Object.keys(x).length==1)return fromIso(x.$d);const o={};for(const k in x)o[k]=dec(x[k]);return o}return x}
+function saveDraft(){try{if(S.b&&['collect','confirm'].includes(S.stage))localStorage.setItem('bhdl-draft',JSON.stringify({b:enc(S.b),msgs:S.msgs,editing:S.editing||null,at:Date.now()}))}catch(e){}}
+function clearDraft(){try{localStorage.removeItem('bhdl-draft')}catch(e){}}
+function offerDraft(){
+  let d=null;try{d=JSON.parse(localStorage.getItem('bhdl-draft')||'null')}catch(e){}
+  if(!d||!d.b||Date.now()-d.at>7*864e5)return;
+  const b=finalize(Object.assign(blank(),dec(d.b)),todayD());
+  addMsg('bot',`Có booking đang làm dở${d.editing?' (đang sửa '+esc(d.editing)+')':''}:\n${esc(summary(b))}`,{btns:[
+    ['Tiếp tục',()=>{if(busy)return;S.b=b;S.msgs=d.msgs||[];S.editing=d.editing||null;S.stage='collect';S.src='Khôi phục booking dở dang';respond()},1],
+    ['Bỏ, làm booking mới',()=>{clearDraft();bot('Đã bỏ booking dở dang.')}]]});
+}
+
+// ===================== AGENT 5 — BOOKING REQUEST + HÀNG CHỜ PCV =====================
+const BK={list:[],seen:{},mine:new Set(),ready:false};
+try{for(const x of JSON.parse(localStorage.getItem('bhdl-mine')||'[]'))BK.mine.add(x)}catch(e){}
+const addMine=id=>{BK.mine.add(id);try{localStorage.setItem('bhdl-mine',JSON.stringify([...BK.mine].slice(-200)))}catch(e){}};
+const genId=p=>{const d=todayD();return `${p}-${String(d.getFullYear()).slice(2)}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase().padEnd(4,'0')}`};
+const findBK=id=>BK.list.find(x=>x.id==id);
+function saveLocalBK(){try{localStorage.setItem('bhdl-bookings',JSON.stringify(BK.list.slice(0,300)))}catch(e){}}
+async function saveBooking(rec){
+  if(L.db){await L.db.collection('bookings').doc(rec.id).set(rec)}
+  else{BK.list=[rec,...BK.list.filter(x=>x.id!=rec.id)];saveLocalBK();onBookings()}
+}
+async function updateBooking(id,patch,by,text){
+  const rec=findBK(id);if(!rec)throw new Error('not found');
+  const next={...patch,updated:Date.now(),history:[...(rec.history||[]),{at:Date.now(),by,text}]};
+  if(L.db){await L.db.collection('bookings').doc(id).update(next)}
+  else{Object.assign(rec,next);BK.list=[rec,...BK.list.filter(x=>x.id!=id)];saveLocalBK();onBookings()}
+}
+function toRecord(b,v){
+  return{trip:{to:b.to,transit:b.transit,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),days:b.days||null,pax:b.pax||null,kids:b.kids||0,family:!!b.family,inbound:b.inbound||null},
+    plan:{code:b.planCode||null,label:planLabel(planOf(b)||SUGG)},premium_est:premium(b),price_quoted:b.price||null,invoice:!!b.invoice,
+    contact:{em:b.c.em||null,ph:b.c.ph||null,addr:b.c.addr||null},
+    people:b.people.map(p=>({name:p.name,dob:iso(p.dob),passport:p.passport||null,expiry:iso(p.expiry),age:p.age??null,relation:p.relation||null,sex:p.sex||null})),
+    ages:b.ages||[],checks:{errors:v.errors,warns:v.warns},msgs:S.msgs.slice(-20).map(m=>m.slice(0,4000)),changes:(b.hist||[]).slice(-30),draft:enc(b),source:S.src||''};
+}
+async function createRec(){
+  const b=S.b,v=validate(b);if(v.errors.length)return{ok:false,why:v.errors.join('; '),v};
+  const old=S.editing?findBK(S.editing):null,id=old?old.id:genId('BK');
+  const status=!old?'Mới':old.status=='Cần bổ sung'?'Đã bổ sung':['Mới','Đã cập nhật','Đã bổ sung'].includes(old.status)?'Đã cập nhật':old.status;
+  const lastCh=(b.hist||[]).filter(h=>!old||h.at>(old.updated||0)).flatMap(h=>h.changes).slice(-6).join('; ');
+  const rec={...toRecord(b,v),id,type:'booking',status,created:old?old.created:Date.now(),updated:Date.now(),notes:old?old.notes||'':'',cert:old?old.cert||null:null,premium_final:old?old.premium_final||null:null,
+    history:[...(old&&old.history||[]),{at:Date.now(),by:'Bot',text:old?'Cập nhật từ chat'+(lastCh?': '+lastCh:''):'Tạo Booking Request'}]};
+  try{await saveBooking(rec)}catch(e){return{ok:false,why:'tài khoản chỉ có quyền xem',v}}
+  BK.seen[id]=status;S.stage='sent';S.lastId=id;const wasEdit=!!old;S.editing=null;addMine(id);clearDraft();
+  if(S.batch&&S.batch[S.bi]&&S.batch[S.bi].b===b)S.batch[S.bi].id=id;
+  return{ok:true,id,status,v,wasEdit};
+}
+async function create(){
+  const b=S.b;if(!b||['busy','sent'].includes(S.stage))return;
+  const v0=validate(b);
+  if(v0.errors.length)return bot('Chưa gửi được Booking Request, còn thiếu hoặc sai:\n• '+v0.errors.map(esc).join('\n• '));
+  S.stage='busy';renderQuote();
+  const r=await createRec();
+  if(!r.ok){S.stage='collect';renderQuote();return bot('Chưa lưu được Booking Request (mất kết nối máy chủ hoặc không có quyền). Anh/chị thử lại; vẫn lỗi thì bấm "Sao chép báo giá" để gửi PCV.')}
+  const {id,status,v}=r;
+  const msg=`Dạ em đã ghi nhận yêu cầu bảo hiểm du lịch ${b.to.join(', ')||REG[b.reg]} (${fd(b.dep)}–${fd(b.ret)}) cho ${b.pax} người, mã ${id}. Bộ phận PCV sẽ kiểm tra phí, điều kiện và gửi xác nhận kèm link thanh toán cho anh/chị sớm nhất ạ.`;
+  return bot(`Đã ${r.wasEdit?'cập nhật':'gửi'} Booking Request <b>${id}</b> cho PCV · trạng thái: ${esc(status)}.${v.warns.length?'\nPCV sẽ kiểm tra thêm: '+esc(v.warns.join('; ')):''}\n\nTin xác nhận gửi khách:`,{client:msg,btns:[copyBtn(msg),['Xem trong hàng chờ PCV',()=>showView('admin',id)]]});
+}
+// ===================== MỘT TIN NHIỀU NHÓM KHÁCH (ngăn bằng ===) =====================
+// Mỗi nhóm = 1 Booking Request riêng. Thông tin bổ sung sau (ảnh hộ chiếu, dòng "HỌ/TÊN ngày sinh số HC") tự ghép đúng nhóm theo tên.
+const nameKey=s=>sa(s||'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
+function sameName(a,b){const A=nameKey(a),B=nameKey(b);if(!A.length||!B.length)return false;const sb=new Set(B),sa_=new Set(A);
+  const inB=A.filter(x=>sb.has(x)).length,inA=B.filter(x=>sa_.has(x)).length;return (inB==A.length||inA==B.length)&&Math.min(A.length,B.length)>=2}
+function findGroup(name){if(!S.batch)return-1;return S.batch.findIndex(g=>g.b.people.some(p=>sameName(p.name,name)))}
+function useGroup(i){if(!S.batch||!S.batch[i])return;S.bi=i;const g=S.batch[i];S.b=g.b;S.msgs=g.msgs;S.stage=g.id?'sent':'collect';S.lastId=g.id||S.lastId;S.editing=null}
+function groupState(g){if(g.id)return['sent','Đã gửi '+g.id];const m=missing(g.b),v=validate(g.b);return m.length||v.errors.length?['miss',`Thiếu ${m.length+v.errors.length}`]:['ok','Đủ, chưa gửi']}
+function batchSummary(){
+  return S.batch.map((g,i)=>{const b=g.b,[,st]=groupState(g);
+    const pl=b.plan&&b.plan.cls?b.plan:null,x=pl?parts(b,pl):null;
+    return `Nhóm ${i+1} · ${b.pax||b.people.length} người${b.inbound?' · '+b.inbound.join(' → '):b.to.length?' · '+b.to.join(', '):''} · ${b.dep?fd(b.dep):'?'}–${b.ret?fd(b.ret):'?'}${b.days?` (${b.days} ngày)`:''}${x?` · ${money(x.unit)}×${x.units} = ${money(x.total)}`:''} · ${st}`}).join('\n')+
+    (S.batch.every(g=>g.b.plan&&g.b.plan.cls&&g.b.reg&&g.b.days)?`\nTổng cả lô: ${money(S.batch.reduce((t,g)=>t+premium(g.b,g.b.plan),0))}`:'');
+}
+async function doBatch(blocks){
+  const today=todayD();S.batch=[];S.editing=null;
+  for(const blk of blocks){
+    const o=extract(joinVertical(blk),today),b=mergeInto(blank(),o,blk);
+    b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo nhóm từ tin nhiều nhóm']});S.batch.push({b,msgs:[blk],id:null});
+  }
+  // nhóm có ngày đi lệch hẳn các nhóm khác -> có thể gõ nhầm
+  const deps=S.batch.map(g=>g.b.dep).filter(Boolean).map(Number).sort((a,b)=>a-b);
+  if(deps.length>=3){const med=new Date(deps[Math.floor(deps.length/2)]);
+    for(const g of S.batch)if(g.b.dep&&Math.abs(dayDiff(g.b.dep,med))>30)g.b.batchWarn=`Ngày đi ${fd(g.b.dep)} lệch hẳn các nhóm khác (đa số ${fd(med)}) — có thể gõ nhầm`}
+  useGroup(0);S.src='Tin nhiều nhóm · quy tắc đọc tin';clearDraft();
+  return batchReport(`Tin có <b>${S.batch.length} nhóm khách</b>, em tách thành ${S.batch.length} Booking Request riêng:`);
+}
+async function batchReport(head){
+  const ready=S.batch.filter(g=>!g.id&&groupState(g)[0]=='ok');
+  const hold=S.batchQuote&&!S.batchBuy;
+  if(ready.length&&$('auto').checked&&!hold)return sendBatch(head);
+  const noPlan=S.batch.some(g=>!g.id&&!planOf(g.b)),noPP=S.batch.some(g=>!g.id&&g.b.people.some(p=>!p.dob||!p.passport));
+  const notes=S.batch.map((g,i)=>g.b.batchWarn?`⚠ Nhóm ${i+1}: ${g.b.batchWarn}`:'').filter(Boolean);
+  const btns=[];
+  if(noPlan)btns.push(['Gói C cho cả lô',()=>batchPlan('C'),1],['Gói B cho cả lô',()=>batchPlan('B')],['Gói A cho cả lô',()=>batchPlan('A')]);
+  if(ready.length)btns.unshift([`Gửi ${ready.length} nhóm đủ thông tin cho PCV`,()=>sendBatch(''),1]);
+  const quote=hold&&S.batch.every(g=>g.b.plan&&g.b.plan.cls&&g.b.days)?`Dạ em gửi phí bảo hiểm cho ${S.batch.length} nhóm (${planLabel(S.batch[0].b.plan)}):\n`+S.batch.map((g,i)=>{const x=parts(g.b,g.b.plan);return `Nhóm ${i+1} (${g.b.people.map(p=>p.name).join(', ')}): ${money(x.unit)}/người × ${x.units} = ${money(x.total)}`}).join('\n')+`\nTổng: ${money(S.batch.reduce((t,g)=>t+premium(g.b,g.b.plan),0))}. Anh/chị đồng ý thì em xuất đơn ạ.`:null;
+  if(quote)btns.unshift(copyBtn(quote));
+  if(hold&&ready.length)head=(head?head+'\n':'')+`${ready.length} nhóm đã đủ thông tin — đại lý mới hỏi giá nên em chưa gửi PCV; khách chốt mua thì em gửi.`;
+  await bot(`<span class="src">${esc(S.src||'Tin nhiều nhóm')}</span>${head?head+'\n':''}${esc(batchSummary())}${notes.length?'\n\n'+esc(notes.join('\n')):''}${noPP?'\n\nCòn thiếu ngày sinh, số hộ chiếu: anh/chị gửi ảnh hộ chiếu hoặc dòng "HỌ/TÊN ngày sinh số hộ chiếu", em tự ghép đúng nhóm theo tên.':''}${noPlan?'\nChưa có gói: chọn gói cho cả lô bên dưới.':''}${quote?'\n\nTin báo giá gửi khách:':''}`,quote?{btns,client:quote}:{btns});
+  renderQuote();
+}
+async function batchPlan(code){
+  if(busy||!S.batch)return;busy=true;
+  try{addMsg('me',esc('Gói '+code+' cho cả lô'));for(const g of S.batch)if(!g.id){const before=snapOf(g.b);g.b.plan={...CODE[code]};g.b.planCode=code;finalize(g.b,todayD());track(g.b,before,'Nhân viên')}
+    S.src='Chọn gói cho cả lô';await batchReport('')}finally{busy=false;chips()}
+}
+async function sendBatch(head){
+  const out=[],cur=S.bi;
+  for(let i=0;i<S.batch.length;i++){const g=S.batch[i];if(g.id||groupState(g)[0]!='ok')continue;
+    useGroup(i);S.stage='collect';const r=await createRec();if(r.ok){g.id=r.id;out.push(`Nhóm ${i+1}: ${r.id} · ${g.b.people.length} người · ${money(premium(g.b))}`)}else out.push(`Nhóm ${i+1}: chưa lưu được (${r.why})`)}
+  useGroup(cur);
+  const left=S.batch.filter(g=>!g.id).length;
+  const pl0=S.batch[0].b.plan;await bot(`${head?head+'\n':''}Đã gửi PCV${pl0&&pl0.cls?' ('+esc(planLabel(pl0))+')':''}:\n${esc(out.join('\n'))}\nTổng: ${money(S.batch.filter(g=>g.id).reduce((t,g)=>t+premium(g.b),0))}${left?`\n\nCòn ${left} nhóm chưa đủ thông tin:\n`+esc(batchSummary().split('\n').filter((l,i)=>S.batch[i]&&!S.batch[i].id).join('\n')):''}`,{btns:[['Xem hàng chờ PCV',()=>showView('admin')]]});
+  renderQuote();
+}
+// Ghép thông tin bổ sung (tên + ngày sinh + hộ chiếu) vào đúng nhóm theo tên. Trả về số người đã ghép.
+function mergeByName(people){
+  let n=0;
+  for(const p of people){const gi=findGroup(p.name);if(gi<0)continue;const g=S.batch[gi],before=snapOf(g.b);
+    const q=g.b.people.find(x=>sameName(x.name,p.name));for(const k of['dob','passport','expiry','sex'])if(p[k]!=null)q[k]=p[k];
+    finalize(g.b,todayD());track(g.b,before,'Ghép theo tên');g.msgs.push(`[bổ sung] ${p.name}`);n++}
+  return n;
+}
+// Thông báo về chat khi PCV đổi trạng thái booking do mình gửi
+const STATUS_MSG={'Chờ thanh toán':'PCV đã xác nhận, gửi link thanh toán','Đang xử lý':'PCV đã nhận xử lý','Cần bổ sung':'PCV cần bổ sung thông tin','Hoàn tất':'PCV đã hoàn tất','Đã huỷ':'PCV đã huỷ','Đã xử lý':'PCV đã xử lý yêu cầu hỗ trợ'};
+const payMsg=r=>`Dạ PCV đã xác nhận yêu cầu bảo hiểm ${r.id}${r.premium_final?', phí '+money(r.premium_final):''}. Anh/chị thanh toán qua link: ${r.pay_link||'(PCV gửi sau)'}. Sau khi thanh toán, PCV gửi giấy chứng nhận bảo hiểm cho anh/chị ạ.`;
+function onBookings(){
+  for(const r of BK.list){
+    const was=BK.seen[r.id];
+    if(BK.ready&&BK.mine.has(r.id)&&was&&was!=r.status&&STATUS_MSG[r.status]){
+      const last=(r.history||[]).at(-1),note=last&&last.by=='PCV'?last.text:'';
+      let client=null;
+      if(r.status=='Cần bổ sung')client=`Dạ PCV cần bổ sung cho yêu cầu ${r.id}: ${r.notes||note}. Anh/chị gửi giúp em nhé.`;
+      const payA=r.pay_link&&/^https:\/\//.test(r.pay_link)?`\n<a class="pay" href="${esc(r.pay_link)}" target="_blank" rel="noopener noreferrer">${esc(r.pay_link)}</a>`:'';
+      if(r.status=='Chờ thanh toán')client=payMsg(r);
+      if(r.status=='Hoàn tất')client=`Dạ PCV đã nhận thanh toán và cấp bảo hiểm cho yêu cầu ${r.id}${r.cert?', số giấy chứng nhận '+r.cert:''}${r.premium_final?', phí '+money(r.premium_final):''}. Cảm ơn anh/chị ạ.`;
+      addMsg('bot',`<span class="src">Thông báo từ PCV</span>${esc(r.id)}: ${esc(STATUS_MSG[r.status])}${note?'\n'+esc(note):''}${r.status=='Chờ thanh toán'?payA:''}`,client?{client,btns:[copyBtn(client)]}:{});
+    }
+    BK.seen[r.id]=r.status;
+  }
+  BK.ready=true;renderAdmin();renderQuote();
+}
+async function initBookings(){
+  if(!L.db){try{BK.list=JSON.parse(localStorage.getItem('bhdl-bookings')||'[]')}catch(e){}onBookings();return}
+  L.db.collection('bookings').orderBy('created','desc').limit(300).onSnapshot(s=>{BK.list=s.docs.map(d=>({id:d.id,...d.data()}));onBookings()},()=>{$('vadmin').dataset.err='1';renderAdmin()});
+}
+
+// ===================== AGENT 1 — NHẬN DIỆN Ý ĐỊNH =====================
+const IDRE=/\b(?:BK|HT)-\d{6}-[A-Z0-9]{4}\b/i;
+const INTENT_LABEL={booking:'Booking mới / tiếp tục',modify:'Sửa booking',cancel:'Huỷ booking',status:'Tra trạng thái',inquiry:'Hỏi sản phẩm',human:'Chuyển nhân viên PCV'};
+function intentOf(raw,n){
+  const m=raw.match(IDRE),id=m?m[0].toUpperCase():null;
+  if(/\b(gap|chuyen|can|noi chuyen voi|cho gap)\s+(nhan vien|tu van vien|nguoi that|pcv|admin)\b|\bnhan vien ho tro\b/.test(n))return{k:'human'};
+  if(id){
+    if(/\b(da thanh toan|da chuyen khoan|da ck|da tra tien|da tt|da chuyen tien|paid)\b/.test(n))return{k:'paid',id};
+    if(/\b(huy|cancel|khong mua nua|bo don)\b/.test(n))return{k:'cancel',id};
+    if(/\b(tinh trang|trang thai|kiem tra|den dau|xong chua|status|the nao roi)\b/.test(n))return{k:'status',id};
+    if(/\b(doi|thay doi|sua|cap nhat|chuyen|them|bot|bo sung)\b/.test(n)||/\d{1,2}[\/.\-]\d{1,2}/.test(n.replace(/bk-\d{6}-\w{4}/,'')))return{k:'modify',id};
+    return{k:'status',id};
+  }
+  if(/\b(huy|cancel)\s+(booking|don|yeu cau)\b/.test(n))return{k:'cancel',id:S.lastId||null};
+  if(/\b(tinh trang|trang thai)\b.*\b(booking|don|yeu cau)\b/.test(n))return{k:'status',id:S.lastId||null};
+  if(/\?|\b(la gi|khac nhau|khac gi|bao gom|quyen loi|nhu the nao|co duoc|duoc khong|gom nhung gi|so sanh|tu van|nen mua goi nao|goi nao tot)\b/.test(n))return{k:'inquiry'};
+  return{k:'booking'};
+}
+async function doStatus(id){
+  if(!id)return bot('Anh/chị cho em mã booking cần tra (dạng BK-…).');
+  const r=findBK(id);
+  if(!r)return bot(`Em không tìm thấy ${esc(id)}${L.db?'':' trên máy này'}. Anh/chị kiểm tra lại mã giúp em.`);
+  const last=(r.history||[]).at(-1);
+  const msg=r.status=='Chờ thanh toán'?payMsg(r):`Dạ yêu cầu ${r.id} hiện đang ở trạng thái: ${r.status}${r.status=='Cần bổ sung'&&r.notes?' — cần bổ sung: '+r.notes:''}${r.cert?'. Số giấy chứng nhận: '+r.cert:''}.`;
+  return bot(`<span class="src">Ý định: Tra trạng thái</span><b>${esc(r.id)}</b> · ${esc(r.status)}\n${r.type=='support'?'Yêu cầu hỗ trợ':esc((r.trip.to||[]).join(', ')||REG[r.trip.reg]||'')+' · '+esc(fd(fromIso(r.trip.dep)))+'–'+esc(fd(fromIso(r.trip.ret)))+' · '+(r.trip.pax||'?')+' người'}${last?'\nGần nhất: '+esc(last.text):''}`,{client:msg,btns:[copyBtn(msg),['Mở trong hàng chờ PCV',()=>showView('admin',r.id)]]});
+}
+async function doPaid(id){
+  const r=findBK(id);if(!r)return bot(`Em không tìm thấy ${esc(id)}.`);
+  if(r.status!='Chờ thanh toán')return bot(`${esc(id)} đang ở trạng thái "${esc(r.status)}", chưa có link thanh toán nên em chưa ghi nhận thanh toán. PCV xác nhận xong sẽ gửi link.`);
+  try{await updateBooking(id,{paid_claim:true},'Đại lý','Đại lý báo khách đã thanh toán')}catch(e){return bot('Chưa báo được cho PCV (tài khoản chỉ có quyền xem).')}
+  return bot(`<span class="src">Ý định: Báo đã thanh toán</span>Đã báo PCV: khách đã thanh toán ${esc(id)}. PCV kiểm tra tiền về rồi cấp giấy chứng nhận, em sẽ báo lại ngay.`);
+}
+async function doCancel(id,raw){
+  if(!id)return bot('Anh/chị cho em mã booking cần huỷ (dạng BK-…).');
+  const r=findBK(id);if(!r)return bot(`Em không tìm thấy ${esc(id)}.`);
+  if(['Hoàn tất','Đã huỷ'].includes(r.status))return bot(`${esc(id)} đang ở trạng thái "${esc(r.status)}", không gửi yêu cầu huỷ được. Anh/chị liên hệ PCV trực tiếp.`);
+  try{await updateBooking(id,{status:'Yêu cầu huỷ'},'Đại lý','Yêu cầu huỷ: '+raw.slice(0,300))}catch(e){return bot('Chưa gửi được yêu cầu huỷ (tài khoản chỉ có quyền xem).')}
+  BK.seen[id]='Yêu cầu huỷ';
+  const msg=`Dạ em đã gửi yêu cầu huỷ ${id} cho PCV. PCV xác nhận xong em báo anh/chị ngay ạ.`;
+  return bot(`<span class="src">Ý định: Huỷ booking</span>Đã gửi yêu cầu huỷ <b>${esc(id)}</b> cho PCV.`,{client:msg,btns:[copyBtn(msg)]});
+}
+async function doHuman(raw){
+  const id=genId('HT');
+  const rec={id,type:'support',status:'Mới',created:Date.now(),updated:Date.now(),msgs:[raw.slice(0,2000)],context:S.b?summary(S.b):'',notes:'',
+    trip:{to:S.b?S.b.to:[],reg:S.b?S.b.reg:null,dep:S.b?iso(S.b.dep):null,ret:S.b?iso(S.b.ret):null,pax:S.b?S.b.pax||null:null},people:[],history:[{at:Date.now(),by:'Bot',text:'Chuyển nhân viên PCV'}]};
+  try{await saveBooking(rec)}catch(e){return bot('Chưa chuyển được (tài khoản chỉ có quyền xem). Anh/chị gọi trực tiếp PCV giúp em.')}
+  BK.seen[id]='Mới';addMine(id);
+  return bot(`<span class="src">Ý định: Chuyển nhân viên PCV</span>Đã chuyển cho nhân viên PCV, mã <b>${id}</b>. Nhân viên sẽ phản hồi trong khung chat này khi nhận xử lý.`);
+}
+async function doInquiry(raw){
+  const table=SHOW.map(([c,l])=>{const p=CODE[c];return `${l}: ${planLabel(p)}`}).join('\n');
+  if(L.sample&&$('aimode').checked){
+    const t=typing('Claude đang trả lời…');
+    try{
+      const r=await L.sample(`Bạn là trợ lý của đại lý bảo hiểm du lịch. Chỉ trả lời dựa trên DỮ LIỆU dưới đây; điều gì không có trong dữ liệu (quyền lợi chi tiết, điều khoản, giới hạn tuổi...) thì nói rõ là cần PCV xác nhận theo tài liệu sản phẩm. Trả lời ngắn, tiếng Việt, không bịa số.
+DỮ LIỆU (brochure Travel Flex của PCV, 09/2025):
+${PRODUCT}
+Câu hỏi: """${raw.slice(0,1000)}"""`,{cache:false});
+      t.remove();return bot(`<span class="src">Ý định: Hỏi sản phẩm · Claude trả lời theo dữ liệu gói</span>${esc((r&&r.text)||'')}`);
+    }catch(e){t.remove()}
+  }
+  return bot(`<span class="src">Ý định: Hỏi sản phẩm · theo brochure Travel Flex</span>${esc(PRODUCT)}\n\nPhí chính thức do PCV xác nhận khi cấp đơn. Muốn báo giá, anh/chị gửi nơi đến, ngày đi, ngày về, số người.`,{btns:[['Gặp nhân viên PCV','cần gặp nhân viên PCV']]});
+}
+function loadForEdit(id){
+  const r=findBK(id);
+  if(!r||r.type!='booking'){bot(`Em không tìm thấy booking ${esc(id)}.`);return false}
+  if(['Hoàn tất','Đã huỷ'].includes(r.status)){bot(`${esc(id)} đã "${esc(r.status)}", không sửa được trong chat. Anh/chị liên hệ PCV.`);return false}
+  S.b=finalize(Object.assign(blank(),dec(r.draft||{})),todayD());S.msgs=(r.msgs||[]).slice();S.editing=id;S.stage='collect';
+  (S.b.hist=S.b.hist||[]).push({at:Date.now(),by:'Đại lý',changes:['Mở lại để sửa '+id]});
+  return true;
+}
+
+// ===================== MÀN HÌNH QUẢN TRỊ PCV =====================
+const A={filter:'Cần xử lý',q:'',sel:null,act:null};
+const OPEN=['Mới','Đã cập nhật','Đã bổ sung','Yêu cầu huỷ'];
+const isOpen=r=>OPEN.includes(r.status)||(r.status=='Chờ thanh toán'&&!!r.paid_claim);
+const FILTERS=['Cần xử lý','Đang xử lý','Cần bổ sung','Chờ thanh toán','Hoàn tất','Đã huỷ','Tất cả'];
+const FLOW={booking:{'Mới':['take'],'Đã cập nhật':['take'],'Đã bổ sung':['take'],'Đang xử lý':['confirm','need','done','cancel'],'Chờ thanh toán':['done','need','cancel'],'Cần bổ sung':['take','cancel'],'Yêu cầu huỷ':['confirmCancel','rejectCancel']},
+  support:{'Mới':['take'],'Đang xử lý':['resolve']}};
+const ACT={take:'Nhận xử lý',confirm:'Xác nhận & gửi link thanh toán',need:'Yêu cầu bổ sung',done:'Đã thanh toán · cấp GCN',cancel:'Huỷ booking',confirmCancel:'Xác nhận huỷ',rejectCancel:'Từ chối huỷ',resolve:'Đã xử lý xong'};
+const pillCls=s=>s=='Hoàn tất'||s=='Đã xử lý'?'ok':s=='Đã huỷ'?'':s=='Đang xử lý'?'info':'warn';
+const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'vừa xong':m<60?m+' phút trước':m<1440?Math.round(m/60)+' giờ trước':Math.round(m/1440)+' ngày trước'};
+function showView(v,id){
+  $('vchat').hidden=v!='chat';$('vadmin').hidden=v!='admin';
+  for(const b of document.querySelectorAll('.tabs button'))b.classList.toggle('on',b.dataset.view==v);
+  if(id){A.sel=id;A.filter='Tất cả'}
+  renderAdmin();
+}
+function renderAdmin(){
+  const el=$('vadmin');if(!el)return;
+  const open=BK.list.filter(isOpen).length;$('qcount').textContent=open?String(open):'';
+  if(el.hidden)return;
+  const q=sa(A.q||'');
+  const list=BK.list.filter(r=>(A.filter=='Tất cả'||(A.filter=='Cần xử lý'?isOpen(r):A.filter=='Hoàn tất'?['Hoàn tất','Đã xử lý'].includes(r.status):r.status==A.filter))&&
+    (!q||sa([r.id,(r.trip&&r.trip.to||[]).join(' '),(r.people||[]).map(p=>p.name).join(' ')].join(' ')).includes(q)));
+  if(!A.sel||!list.some(r=>r.id==A.sel))A.sel=list[0]?list[0].id:null;
+  const r=findBK(A.sel);
+  const items=list.map(x=>`<button type="button" class="bk${x.id==A.sel?' on':''}" data-bk="${esc(x.id)}"><div><b>${esc(x.id)}</b><span class="pill ${pillCls(x.status)}">${esc(x.status)}</span></div>
+    <span>${x.type=='support'?'Yêu cầu gặp nhân viên':esc(((x.trip&&x.trip.to)||[]).join(', ')||REG[x.trip&&x.trip.reg]||'?')+' · '+esc(fd(fromIso(x.trip&&x.trip.dep)))+' · '+((x.trip&&x.trip.pax)||'?')+' người'}</span><small>${ago(x.updated||x.created)}</small></button>`).join('')||`<p class="muted pad">${el.dataset.err?'Không tải được hàng chờ từ máy chủ.':'Chưa có yêu cầu nào.'}</p>`;
+  el.innerHTML=`<div class="admin">
+  <aside class="panel alist"><div class="ahead"><h2>Hàng chờ PCV</h2><p>${L.db?'Dữ liệu dùng chung':'Chỉ lưu trên máy này'} · ${BK.list.length} yêu cầu</p></div>
+    <div class="fbar">${FILTERS.map(f=>`<button type="button" data-f="${f}" class="${A.filter==f?'on':''}">${f}${f=='Cần xử lý'&&open?` (${open})`:''}</button>`).join('')}</div>
+    <input id="aq" type="search" placeholder="Tìm mã, tên khách, nước…" value="${esc(A.q)}" aria-label="Tìm booking">
+    <div class="items">${items}</div></aside>
+  <section class="panel adetail">${r?detailHTML(r):'<div class="empty"><b>Chọn một yêu cầu</b><span>Booking Request do bot gửi sẽ hiện ở đây để nhân viên PCV xử lý.</span></div>'}</section></div>`;
+}
+function detailHTML(r){
+  const t=r.trip||{},row=(k,v)=>`<div><dt>${k}</dt><dd>${v||'<em class="no">chưa có</em>'}</dd></div>`;
+  const acts=((FLOW[r.type]||{})[r.status]||[]);
+  const form=A.act?`<form class="aform" id="aform"><b>${ACT[A.act]}</b>
+    ${A.act=='confirm'?`<label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" required value="${r.premium_final||r.premium_est||''}"></label><label>Link thanh toán<input id="a_link" type="url" required pattern="https://.*" value="${esc(payLinkFor(r))}"></label>`:''}
+    ${A.act=='done'?`<label>Số giấy chứng nhận (tự cấp)<input id="a_cert" required value="${esc(nextCert())}"></label><label>Phí chính thức (đ)<input id="a_fee" inputmode="numeric" value="${r.premium_final||r.premium_est||''}"></label>`:''}
+    ${['need','cancel','confirmCancel','rejectCancel','resolve'].includes(A.act)?`<label>${A.act=='need'?'Cần bổ sung gì':'Ghi chú'}<textarea id="a_note" rows="2" ${A.act=='need'?'required':''}></textarea></label>`:''}
+    <div class="acts"><button class="pri">Xác nhận</button><button type="button" id="a_x">Thôi</button></div></form>`:'';
+  const checks=r.checks?[...(r.checks.errors||[]).map(x=>`<li class="e">${esc(x)}</li>`),...(r.checks.warns||[]).map(x=>`<li class="w">${esc(x)}</li>`)].join(''):'';
+  return `<div class="dhead"><div><h2>${esc(r.id)}</h2><p>${r.type=='support'?'Yêu cầu gặp nhân viên':'Booking Request'} · tạo ${new Date(r.created).toLocaleString('vi-VN')}</p></div><span class="pill ${pillCls(r.status)}">${esc(r.status)}</span></div>
+  <div class="dbody">
+  ${acts.length?`<div class="acts">${acts.map(a=>`<button type="button" data-act="${a}" class="${a=='take'||a=='done'||a=='resolve'?'pri':''}">${ACT[a]}</button>`).join('')}</div>`:''}
+  ${form}
+  ${r.type=='booking'?`<dl class="trip">${row('Nơi đến',esc((t.to||[]).join(', '))+(t.transit&&t.transit.length?`<small>quá cảnh ${esc(t.transit.join(', '))}</small>`:''))}${row('Vùng',REG[t.reg])}${row('Ngày đi',fd(fromIso(t.dep)))}${row('Ngày về',fd(fromIso(t.ret)))}${row('Số ngày',t.days)}${row('Số người',t.pax?t.pax+(t.kids?` <small>${t.kids} trẻ em</small>`:'')+(t.family?' <small>hợp đồng gia đình</small>':''):'')}</dl>
+  <dl class="trip two">${row('Gói',esc((r.plan&&r.plan.code?'Gói '+r.plan.code+' · ':'')+(r.plan&&r.plan.label||'')))}${row('Phí theo biểu phí',r.premium_est?money(r.premium_est):'')}${row('Đại lý báo',r.price_quoted?money(r.price_quoted)+'/người':'')}${row('Hoá đơn',r.invoice?'Có xuất hoá đơn':'Không')}${r.cert?row('Số GCN',esc(r.cert)):''}${r.premium_final?row('Phí chính thức',money(r.premium_final)):''}${r.pay_link?row('Link thanh toán',/^https:\/\//.test(r.pay_link)?`<a href="${esc(r.pay_link)}" target="_blank" rel="noopener noreferrer">${esc(r.pay_link)}</a>`:esc(r.pay_link)):''}${r.status=='Chờ thanh toán'?row('Thanh toán',r.paid_claim?'<b>Đại lý báo khách đã thanh toán</b> — kiểm tra tiền về':'Chờ khách thanh toán'):''}</dl>
+  <h3>Hành khách</h3><div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th><th>Hạn HC</th></tr></thead><tbody>${(r.people||[]).map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}${p.age!=null?`<small>${p.age} tuổi${p.relation?' · '+esc(p.relation):''}</small>`:''}</td><td>${fd(fromIso(p.dob))}</td><td>${esc(p.passport||'')}</td><td>${fd(fromIso(p.expiry))}</td></tr>`).join('')}</tbody></table></div>
+  ${checks?`<h3>PCV cần kiểm tra</h3><ul class="chk">${checks}</ul>`:''}`:`<h3>Nội dung</h3><p>${esc(r.context||'')}</p>`}
+  <h3>Ghi chú nội bộ</h3><div class="note"><textarea id="a_notes" rows="2">${esc(r.notes||'')}</textarea><button type="button" id="a_savenote">Lưu ghi chú</button></div>
+  <h3>Lịch sử</h3><ol class="hist">${(r.history||[]).slice().reverse().map(h=>`<li><b>${esc(h.by)}</b> · ${new Date(h.at).toLocaleString('vi-VN')}<span>${esc(h.text)}</span></li>`).join('')}</ol>
+  ${r.changes&&r.changes.length?`<details><summary>Thay đổi trong lúc chat (${r.changes.length})</summary><ol class="hist">${r.changes.map(h=>`<li><b>${esc(h.by)}</b> · ${new Date(h.at).toLocaleString('vi-VN')}<span>${esc((h.changes||[]).join('; '))}</span></li>`).join('')}</ol></details>`:''}
+  <details><summary>Tin nhắn gốc (${(r.msgs||[]).length})</summary><pre>${esc((r.msgs||[]).join('\n—\n'))}</pre></details>
+  </div>`;
+}
+// Link thanh toán GIẢ ĐỊNH (example.com là tên miền dành cho ví dụ) — bản thật thay bằng cổng thanh toán của PCV.
+const payLinkFor=r=>{const t=(window.__TB_USER||{}).payLink||'';return t?t.replace('{id}',encodeURIComponent(r.id)).replace('{amount}',String(r.premium_final||r.premium_est||0)):''};
+// Số giấy chứng nhận tự chạy: TF + năm + số thứ tự 6 chữ số, nối tiếp số lớn nhất đã cấp.
+function nextCert(){
+  const yy=String(todayD().getFullYear()).slice(2),re=new RegExp('^TF'+yy+'-(\\d{6})$');
+  const max=BK.list.reduce((m,r)=>{const x=re.exec(r.cert||'');return x?Math.max(m,+x[1]):m},0);
+  return `TF${yy}-${String(max+1).padStart(6,'0')}`;
+}
+async function adminAct(id,a,vals){
+  const r=findBK(id);if(!r)return;
+  const P={take:[{status:'Đang xử lý'},'Nhân viên PCV nhận xử lý'],
+    confirm:[{status:'Chờ thanh toán',premium_final:vals.fee||null,pay_link:/^https:\/\//.test(vals.link||'')?vals.link:null,paid_claim:false},`Xác nhận${vals.fee?' phí '+money(vals.fee):''} · gửi link thanh toán`],
+    need:[{status:'Cần bổ sung',notes:vals.note},'Cần bổ sung: '+vals.note],
+    done:[{status:'Hoàn tất',cert:vals.cert,premium_final:vals.fee||r.premium_final||null,paid:true},`Đã thanh toán · GCN ${vals.cert}${vals.fee?' · phí '+money(vals.fee):''}`],
+    cancel:[{status:'Đã huỷ'},'Huỷ booking'+(vals.note?': '+vals.note:'')],
+    confirmCancel:[{status:'Đã huỷ'},'Xác nhận huỷ'+(vals.note?': '+vals.note:'')],
+    rejectCancel:[{status:'Đang xử lý'},'Từ chối huỷ'+(vals.note?': '+vals.note:'')],
+    resolve:[{status:'Đã xử lý'},'Đã xử lý'+(vals.note?': '+vals.note:'')]}[a];
+  await updateBooking(id,P[0],'PCV',P[1]);A.filter='Tất cả';A.sel=id;
+}
+$('vadmin').addEventListener('click',async e=>{
+  const t=e.target;
+  const bk=t.closest('[data-bk]');if(bk){A.sel=bk.dataset.bk;A.act=null;return renderAdmin()}
+  if(t.dataset.f){A.filter=t.dataset.f;A.sel=null;A.act=null;return renderAdmin()}
+  if(t.dataset.act){A.act=t.dataset.act;if(A.act=='take'){A.act=null;try{await adminAct(A.sel,'take',{})}catch(err){alertMsg('Không cập nhật được (cần tài khoản nhân viên PCV).')}}return renderAdmin()}
+  if(t.id=='a_x'){A.act=null;return renderAdmin()}
+  if(t.id=='a_savenote'){const r=findBK(A.sel);try{await updateBooking(A.sel,{notes:$('a_notes').value.slice(0,1000)},'PCV','Cập nhật ghi chú');t.textContent='Đã lưu ✓'}catch(err){t.textContent='Không lưu được'}}
+});
+$('vadmin').addEventListener('submit',async e=>{
+  e.preventDefault();const vals={link:$('a_link')?.value.trim(),cert:$('a_cert')?.value.trim(),fee:+String($('a_fee')?.value||'').replace(/\D/g,'')||null,note:$('a_note')?.value.trim()};
+  const a=A.act;A.act=null;try{await adminAct(A.sel,a,vals)}catch(err){alertMsg('Không cập nhật được (cần tài khoản nhân viên PCV).')}renderAdmin();
+});
+$('vadmin').addEventListener('input',e=>{if(e.target.id=='aq'){A.q=e.target.value;const pos=e.target.selectionStart;renderAdmin();const i=$('aq');i.focus();i.setSelectionRange(pos,pos)}});
+function alertMsg(s){const d=document.createElement('div');d.className='toast';d.textContent=s;document.body.append(d);setTimeout(()=>d.remove(),3500)}
+for(const b of document.querySelectorAll('.tabs button'))b.addEventListener('click',()=>showView(b.dataset.view));
+
+renderLearn();initLearn();
+addMsg('bot','Chào anh/chị! Dán hoặc chuyển tiếp tin nhắn booking vào đây. Em đọc và điền bảng báo giá bên cạnh; đủ thông tin là gửi Booking Request cho PCV luôn, thiếu gì em hỏi một lần. Đại lý chỉ có ảnh hộ chiếu thì bấm nút kẹp giấy (ảnh, file PDF, hoặc cả file ZIP; dán, kéo thả cũng được), Claude đọc và tự điền họ tên, ngày sinh, số hộ chiếu. Có thể tra trạng thái ("tình trạng BK-…"), sửa ("BK-… đổi ngày đi…"), huỷ, hỏi về gói, hoặc gặp nhân viên PCV.\n\nEm đọc sai thì anh/chị cứ gõ "sai rồi, …" (vd: sai rồi, ngày mai là 20/12), Claude sẽ đề xuất sửa và dạy lại em.');
+offerDraft();
+chips();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+"""Máy chủ web: trang chat + hàng chờ PCV, API dữ liệu, cầu nối Claude, webhook Zalo.
+
+Chạy:  uvicorn app.server:app --host 0.0.0.0 --port 8000
+"""
+import base64
+import contextlib
+import json
+import os
+import time
+from collections import defaultdict, deque
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.routing import Route
+
+from . import auth, claude_api, config, store
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WEB = os.path.join(ROOT, "web")
+
+# Booking: các trường chỉ nhân viên PCV được đổi, và trạng thái đại lý được tự đặt
+PCV_ONLY_FIELDS = {"cert", "premium_final", "pay_link", "paid", "notes"}
+AGENT_STATUSES = {"Mới", "Đã cập nhật", "Đã bổ sung", "Yêu cầu huỷ"}
+_calls = defaultdict(deque)
+
+
+def _user(request: Request):
+    return auth.read_cookie(request.cookies.get(auth.COOKIE))
+
+
+def _deny(msg, code=403):
+    return JSONResponse({"error": {"code": "forbidden" if code == 403 else "bad_request", "message": msg}}, status_code=code)
+
+
+# ---------------------------------------------------------------- trang & đăng nhập
+LOGIN_HTML = """<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đăng nhập · Bot báo giá bảo hiểm du lịch</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#f3f6f6;display:grid;place-items:center;min-height:100vh;margin:0}
+form{background:#fff;padding:28px;border-radius:14px;box-shadow:0 2px 14px rgba(0,0,0,.08);width:min(340px,90vw)}
+h1{font-size:20px;margin:0 0 16px}label{display:block;margin:10px 0 4px;font-size:14px;color:#555}
+input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #ccd;border-radius:9px;font-size:16px}
+button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:10px;background:#0e5c5c;color:#fff;font-weight:600;font-size:16px}
+.err{color:#b00020;font-size:14px;margin-top:10px}</style>
+<form method="post" action="/login"><h1>Bot báo giá bảo hiểm du lịch</h1>
+<label for="u">Tên đăng nhập</label><input id="u" name="username" autocomplete="username" required>
+<label for="p">Mật khẩu</label><input id="p" name="password" type="password" autocomplete="current-password" required>
+<button>Đăng nhập</button>{err}</form></html>"""
+
+
+async def login_page(request):
+    return HTMLResponse(LOGIN_HTML.replace("{err}", ""))
+
+
+async def login_post(request):
+    form = await request.form()
+    name, pw = str(form.get("username", "")).strip(), str(form.get("password", ""))
+    u = auth.load_users().get(name)
+    if not u or not auth.verify_password(pw, u["hash"]):
+        time.sleep(0.5)
+        return HTMLResponse(LOGIN_HTML.replace("{err}", '<p class="err">Sai tên đăng nhập hoặc mật khẩu.</p>'), status_code=401)
+    r = RedirectResponse("/", status_code=303)
+    r.set_cookie(auth.COOKIE, auth.make_cookie(name, u["role"]), max_age=auth.MAX_AGE, httponly=True,
+                 secure=config.COOKIE_SECURE, samesite="lax")
+    return r
+
+
+async def logout(request):
+    r = RedirectResponse("/login", status_code=303)
+    r.delete_cookie(auth.COOKIE)
+    return r
+
+
+def _page_html(user):
+    with open(os.path.join(WEB, "app.html"), encoding="utf-8") as f:
+        page = f.read()
+    boot = (f'<script>window.__TB_USER={json.dumps({"name": user["name"], "role": user["role"], "claude": bool(config.ANTHROPIC_API_KEY), "payLink": config.PAY_LINK_TEMPLATE})};</script>'
+            '<script src="/bridge.js"></script>')
+    i = page.find("<script")
+    return page[:i] + boot + page[i:]
+
+
+async def index(request):
+    user = _user(request)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    return HTMLResponse(_page_html(user), headers={"Cache-Control": "no-store"})
+
+
+async def bridge_js(request):
+    with open(os.path.join(WEB, "bridge.js"), encoding="utf-8") as f:
+        return Response(f.read(), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+async def healthz(request):
+    return PlainTextResponse("ok")
+
+
+async def me(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    return JSONResponse({**user, "claude": bool(config.ANTHROPIC_API_KEY)})
+
+
+# ---------------------------------------------------------------- dữ liệu
+def _check_col(col):
+    return col in store.COLLECTIONS - {"zalo_sessions"}
+
+
+async def db_list(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    col = request.path_params["col"]
+    if not _check_col(col):
+        return _deny("Không có bảng này", 404)
+    q = request.query_params
+    ver = store.version(col)
+    if q.get("v") == ver:
+        return JSONResponse({"version": ver, "unchanged": True})
+    owner = user["name"] if (col == "bookings" and user["role"] != "pcv") else None
+    docs = store.list_docs(col, order=q.get("order") or None, desc=q.get("dir", "desc") == "desc",
+                           limit=min(int(q.get("limit", 500)), 1000), owner=owner)
+    return JSONResponse({"version": ver, "docs": [{"id": d["id"], "data": d["data"]} for d in docs]})
+
+
+def _booking_write_ok(user, old, new, is_patch):
+    if user["role"] == "pcv":
+        return None
+    if old is not None and old.get("_owner") not in (None, user["name"]):
+        return "Booking này không phải của anh/chị"
+    base = old or {}
+    for k in PCV_ONLY_FIELDS:
+        if k in new and new[k] != base.get(k) and not (old is None and new[k] in (None, "", False)):
+            return f"Chỉ nhân viên PCV được đổi {k}"
+    st = new.get("status")
+    if st is not None and st != base.get("status") and st not in AGENT_STATUSES:
+        return f"Đại lý không được đặt trạng thái {st}"
+    return None
+
+
+async def db_write(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    col, id_ = request.path_params["col"], request.path_params["id"]
+    if not _check_col(col) or len(id_) > 120:
+        return _deny("Không có bảng này", 404)
+    if request.method == "DELETE":
+        if user["role"] != "pcv":
+            return _deny("Chỉ nhân viên PCV được xoá")
+        store.delete(col, id_)
+        return JSONResponse({"ok": True})
+    try:
+        body = await request.json()
+    except ValueError:
+        return _deny("Dữ liệu không hợp lệ", 400)
+    if not isinstance(body, dict) or len(json.dumps(body)) > 400_000:
+        return _deny("Dữ liệu không hợp lệ hoặc quá lớn", 400)
+    old = store.get(col, id_)
+    if col == "bookings":
+        why = _booking_write_ok(user, old, body, request.method == "PATCH")
+        if why:
+            return _deny(why)
+    if request.method == "PATCH":
+        if old is None:
+            return _deny("Không tìm thấy", 404)
+        store.patch(col, id_, body)
+    else:
+        if col == "bookings" and old is None:
+            body.setdefault("created_by", user["name"])
+        store.put(col, id_, body, owner=user["name"] if old is None else None)
+    return JSONResponse({"ok": True})
+
+
+# ---------------------------------------------------------------- Claude
+def _rate_ok(name):
+    q, now = _calls[name], time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= config.CLAUDE_CALLS_PER_HOUR:
+        return False
+    q.append(now)
+    return True
+
+
+async def claude(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    if not config.ANTHROPIC_API_KEY:
+        return JSONResponse({"error": {"code": "not_configured", "message": "Máy chủ chưa đặt ANTHROPIC_API_KEY"}}, status_code=503)
+    if not _rate_ok(user["name"]):
+        return JSONResponse({"error": {"code": "rate_limited", "message": "Quá số lượt Claude trong giờ"}}, status_code=429)
+    try:
+        body = await request.json()
+        images = [(base64.b64decode(i["data"]), i.get("type", "image/jpeg")) for i in (body.get("images") or [])[:10]]
+        prompt, messages = body.get("prompt"), body.get("messages")
+        if messages is not None and not (isinstance(messages, list) and all(isinstance(m, dict) for m in messages)):
+            return _deny("messages không hợp lệ", 400)
+        if body.get("json"):
+            text = claude_api.ask((prompt or "") + "\n\nChỉ trả về đúng một đối tượng JSON, không thêm chữ nào khác.",
+                                  images=images) if messages is None else claude_api.ask(messages=messages)
+            return JSONResponse({"value": claude_api.parse_json(text)})
+        text = claude_api.ask(prompt, messages=messages, images=images)
+        return JSONResponse({"text": text})
+    except claude_api.ClaudeError as e:
+        status = {"rate_limited": 429, "not_configured": 503}.get(e.code, 502 if e.code in ("network", "api_error") else 400)
+        return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=status)
+    except (ValueError, KeyError, TypeError):
+        return _deny("Dữ liệu gửi Claude không hợp lệ", 400)
+
+
+# ---------------------------------------------------------------- Zalo
+async def zalo_webhook(request):
+    from . import zalo
+    if config.ZALO_WEBHOOK_SECRET and request.headers.get("x-bot-api-secret-token") != config.ZALO_WEBHOOK_SECRET:
+        return PlainTextResponse("forbidden", status_code=403)
+    try:
+        update = await request.json()
+    except ValueError:
+        return PlainTextResponse("bad", status_code=400)
+    zalo.handle_update(update)
+    return JSONResponse({"ok": True})
+
+
+def _startup():
+    if not config.SECRET_KEY:
+        print("CẢNH BÁO: chưa đặt SECRET_KEY – không đăng nhập được.")
+    if not auth.load_users():
+        print("CẢNH BÁO: chưa có người dùng nào trong USERS – tạo bằng: python -m app.auth <mật_khẩu>")
+    if not config.ANTHROPIC_API_KEY:
+        print("CẢNH BÁO: chưa đặt ANTHROPIC_API_KEY – bot chỉ dùng quy tắc, không đọc được ảnh hộ chiếu.")
+    store.conn()
+    if config.ZALO_BOT_TOKEN and config.ZALO_MODE == "webhook":
+        from . import zalo
+        zalo.start_watcher()
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(app):
+    _startup()
+    yield
+
+
+app = Starlette(routes=[
+    Route("/", index),
+    Route("/login", login_page, methods=["GET"]),
+    Route("/login", login_post, methods=["POST"]),
+    Route("/logout", logout),
+    Route("/bridge.js", bridge_js),
+    Route("/healthz", healthz),
+    Route("/api/me", me),
+    Route("/api/db/{col}", db_list),
+    Route("/api/db/{col}/{id}", db_write, methods=["PUT", "PATCH", "DELETE"]),
+    Route("/api/claude", claude, methods=["POST"]),
+    Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
+], lifespan=_lifespan)

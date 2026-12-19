@@ -1,0 +1,1053 @@
+"""
+nhan_dien.py — Bộ nhận diện tin nhắn khách hàng mua bảo hiểm du lịch.
+
+Hai lớp:
+  1. QUY TẮC (miễn phí, chạy tức thì): đọc tiếng Việt có dấu / không dấu / viết tắt /
+     sai chính tả tên nước, khoảng ngày "20-27/12", "ngày 20 tháng 12", "5n4đ",
+     "vợ chồng + 2 bé", số viết bằng chữ, ngân sách "tầm 1tr/người"...
+  2. AI MÃ NGUỒN MỞ (chỉ gọi khi lớp 1 còn thiếu): mô hình Qwen3 (Apache 2.0) chạy
+     ngay trên máy văn phòng bằng Ollama, ép trả JSON theo schema.
+     Dữ liệu khách KHÔNG gửi ra ngoài. Nếu không có Ollama mà có ANTHROPIC_API_KEY
+     thì dùng Claude thay thế.
+
+Cài lớp AI (một lần):
+    1. Tải Ollama: https://ollama.com/download
+    2. ollama pull qwen3:8b        (máy yếu dùng qwen3:4b)
+    3. Đặt biến OLLAMA_MODEL=qwen3:8b (mặc định đã là qwen3:8b)
+
+Tuỳ chọn: pip install rapidfuzz   (dò tên nước viết sai nhanh hơn; không có thì dùng difflib)
+
+Học từ trang chat (Claude dạy):
+    Trên trang chat bấm "Xuất dữ liệu học", dán vào file bai_hoc.json để cạnh file này.
+    Khi chạy, bot tự nạp: từ mới -> thêm vào quy tắc; bài học -> làm ví dụ cho AI Qwen3.
+    python3 nhan_dien.py hoc     # đo: quy tắc hiện tại tự đọc đúng bao nhiêu bài học
+
+Chạy kiểm thử:  python3 nhan_dien.py
+"""
+
+import json
+import os
+import re
+import unicodedata
+from datetime import date, timedelta
+
+try:
+    from rapidfuzz.distance import Levenshtein as _lev
+
+    def similar(a, b):
+        return _lev.normalized_similarity(a, b)
+except ImportError:                                   # không có rapidfuzz -> tự tính Levenshtein
+    def similar(a, b):
+        prev = list(range(len(b) + 1))
+        for i, ca in enumerate(a, 1):
+            cur = [i]
+            for j, cb in enumerate(b, 1):
+                cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+            prev = cur
+        return 1 - prev[-1] / max(len(a), len(b), 1)
+
+# ---------------------------------------------------------------------------
+# DỮ LIỆU: vùng theo form Pacific Cross. Thêm tên/biệt danh khách hay dùng vào đây.
+#   SEA = Đông Nam Á, ASIA = Châu Á, WW = Toàn cầu
+# ---------------------------------------------------------------------------
+REGIONS = {"SEA": "Đông Nam Á", "ASIA": "Châu Á", "WW": "Toàn cầu"}
+RANK = {"SEA": 1, "ASIA": 2, "WW": 3}
+
+COUNTRIES = {
+    # tên chuẩn: (vùng, [biệt danh không dấu, viết thường])
+    "Thái Lan":   ("SEA", ["thai lan", "thailand", "bangkok", "phuket", "pattaya", "chiang mai", "di thai", "sang thai", "qua thai", "bkk"]),
+    "Singapore":  ("SEA", ["singapore", "sing", "sin", "sg", "singapo"]),
+    "Malaysia":   ("SEA", ["malaysia", "malay", "kuala lumpur", "penang", "ma lai"]),
+    "Indonesia":  ("SEA", ["indonesia", "indo", "bali", "jakarta"]),
+    "Philippines": ("SEA", ["philippines", "philippine", "phi", "manila", "boracay", "cebu"]),
+    "Campuchia":  ("SEA", ["campuchia", "cambodia", "cam pu chia", "siem reap", "phnom penh", "nam vang"]),
+    "Lào":        ("SEA", ["lao", "laos", "vientiane", "luang prabang"]),
+    "Brunei":     ("SEA", ["brunei"]),
+    "Myanmar":    ("SEA", ["myanmar", "yangon", "mien dien"]),
+    "Nhật Bản":   ("ASIA", ["nhat ban", "nhat", "japan", "jp", "tokyo", "osaka", "kyoto", "hokkaido", "fukuoka"]),
+    "Hàn Quốc":   ("ASIA", ["han quoc", "korea", "hq", "seoul", "busan", "jeju", "xu han", "di han", "sang han", "qua han"]),
+    "Trung Quốc": ("ASIA", ["trung quoc", "china", "tq", "bac kinh", "thuong hai", "truong gia gioi", "phuong hoang co tran", "quang chau", "di trung", "sang trung"]),
+    "Đài Loan":   ("ASIA", ["dai loan", "taiwan", "dai bac", "taipei"]),
+    "Hồng Kông":  ("ASIA", ["hong kong", "hongkong", "hk", "macau", "ma cao"]),
+    "Ấn Độ":      ("ASIA", ["an do", "india"]),
+    "Sri Lanka":  ("ASIA", ["sri lanka", "colombo"]),
+    "Nepal/Bhutan": ("WW", ["nepal", "bhutan", "kathmandu"]),
+    "Mông Cổ":    ("ASIA", ["mong co", "mongolia"]),
+    "Dubai/UAE":  ("WW", ["dubai", "uae", "abu dhabi"]),
+    "Thổ Nhĩ Kỳ": ("WW", ["tho nhi ky", "turkey", "istanbul", "tho"]),
+    "Pháp":       ("WW", ["phap", "france", "paris"]),
+    "Đức":        ("WW", ["duc", "germany", "berlin", "munich"]),
+    "Ý":          ("WW", ["italia", "italy", "nuoc y", "rome", "roma", "milan", "venice"]),
+    "Tây Ban Nha": ("WW", ["tay ban nha", "spain", "barcelona", "madrid"]),
+    "Thụy Sĩ":    ("WW", ["thuy si", "switzerland", "swiss", "zurich"]),
+    "Hà Lan":     ("WW", ["ha lan", "netherlands", "amsterdam"]),
+    "Bỉ":         ("WW", ["nuoc bi", "belgium", "brussels"]),
+    "Áo":         ("WW", ["nuoc ao", "austria", "vienna"]),
+    "Séc":        ("WW", ["czech", "cong hoa sec", "praha", "prague"]),
+    "Đan Mạch":   ("WW", ["dan mach", "denmark", "copenhagen"]),
+    "Na Uy":      ("WW", ["na uy", "norway", "oslo"]),
+    "Thụy Điển":  ("WW", ["thuy dien", "sweden", "stockholm"]),
+    "Phần Lan":   ("WW", ["phan lan", "finland", "helsinki"]),
+    "Bắc Âu":     ("WW", ["bac au", "iceland"]),
+    "Qatar":      ("WW", ["qatar", "doha"]),
+    "Đông Âu":    ("WW", ["dong au", "hungary", "ba lan", "poland", "croatia"]),
+    "Châu Âu":    ("WW", ["chau au", "europe", "eu", "schengen", "au chau"]),
+    "Anh":        ("WW", ["anh quoc", "nuoc anh", "uk", "england", "london", "scotland"]),
+    "Nga":        ("WW", ["nga", "russia", "moscow", "mat xco va"]),
+    "Mỹ":         ("WW", ["my", "hoa ky", "usa", "us", "america", "new york", "california", "los angeles", "las vegas", "san francisco", "miami", "chicago", "houston", "seattle", "boston"]),
+    "Bahrain":    ("WW", ["bahrain", "manama"]),
+    "Canada":     ("WW", ["canada", "toronto", "vancouver"]),
+    "Úc":         ("ASIA", ["uc", "australia", "sydney", "melbourne", "uc chau"]),
+    "New Zealand": ("ASIA", ["new zealand", "nz", "tan tay lan", "auckland"]),
+    "Ai Cập":     ("WW", ["ai cap", "egypt"]),
+}
+# Biệt danh ngắn dễ nhầm -> chỉ nhận khi đứng sau "đi/sang/qua/tới" hoặc dấu phẩy, "và"
+NEEDS_CONTEXT = {"sin", "sg", "phi", "tho", "nga", "my", "us", "uc", "eu", "hk", "jp", "hq", "tq", "nz", "lao",
+                 "nhat", "duc"}   # "nhat" (rẻ nhất), "duc" (tên người như VAN DUC) dễ nhầm
+
+# Mã sân bay (IATA) -> nước. Dùng cho mã đặt chỗ (PNR) và chuỗi hành trình của hãng bay.
+VN_AIRPORTS = {"SGN", "HAN", "DAD", "CXR", "PQC", "HPH", "VCA", "HUI", "VII", "DLI", "UIH", "BMV", "VDO", "THD"}
+VN_PLACES = ["saigon", "sai gon", "tphcm", "tp hcm", "hcm", "ho chi minh", "ha noi", "hanoi", "da nang", "danang",
+             "viet nam", "vietnam", "nha trang", "phu quoc", "hai phong"]
+AIRPORTS = {c: k for k, cs in {
+    "Thái Lan": "BKK DMK HKT CNX USM KBV", "Singapore": "SIN", "Malaysia": "KUL PEN BKI LGK",
+    "Indonesia": "CGK DPS SUB", "Philippines": "MNL CEB CRK", "Campuchia": "PNH REP KTI", "Lào": "VTE LPQ",
+    "Myanmar": "RGN", "Nhật Bản": "NRT HND KIX NGO FUK CTS OKA", "Hàn Quốc": "ICN GMP PUS CJU",
+    "Trung Quốc": "PEK PKX PVG SHA CAN SZX CTU KMG XIY DYG NNG", "Đài Loan": "TPE TSA KHH RMQ",
+    "Hồng Kông": "HKG MFM", "Ấn Độ": "DEL BOM BLR", "Dubai/UAE": "DXB AUH", "Qatar": "DOH", "Bahrain": "BAH",
+    "Thổ Nhĩ Kỳ": "IST SAW", "Pháp": "CDG ORY NCE", "Đức": "FRA MUC BER", "Ý": "FCO MXP VCE",
+    "Tây Ban Nha": "MAD BCN", "Thụy Sĩ": "ZRH GVA", "Hà Lan": "AMS", "Bỉ": "BRU", "Áo": "VIE", "Séc": "PRG",
+    "Đan Mạch": "CPH", "Na Uy": "OSL", "Thụy Điển": "ARN", "Phần Lan": "HEL", "Đông Âu": "BUD WAW",
+    "Anh": "LHR LGW MAN", "Nga": "SVO DME", "Mỹ": "LAX SFO JFK EWR ORD SEA IAD IAH DFW ATL BOS LAS",
+    "Canada": "YVR YYZ YUL", "Úc": "SYD MEL BNE PER ADL", "New Zealand": "AKL CHC", "Ai Cập": "CAI",
+}.items() for c in cs.split()}
+MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+MON_RE = "|".join(MONTHS)
+
+# ---------------------------------------------------------------------------
+# DỮ LIỆU HỌC (xuất từ trang chat): từ mới + bài học do Claude / nhân viên dạy
+# ---------------------------------------------------------------------------
+LEARN_FILE = os.environ.get("BAI_HOC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bai_hoc.json"))
+LESSONS: list = []
+LEARNED_WORDS: list = []
+
+
+def load_learning(path: str = LEARN_FILE) -> int:
+    """Nạp bai_hoc.json. Trả về số từ mới đã thêm. Không có file thì bỏ qua."""
+    if not os.path.exists(path):
+        return 0
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    added = 0
+    for a in data.get("aliases", []):
+        word = re.sub(r"[^a-z0-9 ]", " ", strip_accents(str(a.get("word", "")))).strip()
+        word = re.sub(r"\s+", " ", word)
+        country, reg = str(a.get("country", "")).strip(), a.get("reg") if a.get("reg") in REGIONS else "WW"
+        if len(word) < 2 or not country:
+            continue
+        if country not in COUNTRIES:
+            COUNTRIES[country] = (reg, [])
+        if word not in COUNTRIES[country][1]:
+            COUNTRIES[country][1].append(word)
+            LEARNED_WORDS.append((word, country))
+            added += 1
+    LESSONS[:] = [l for l in data.get("lessons", []) if isinstance(l, dict) and l.get("msg") and isinstance(l.get("expect"), dict)]
+    return added
+
+
+PLAN_KEYWORDS = {
+    "SUGGESTED": ["goi goi y", "goi y", "mac dinh", "goi co ban", "goi re nhat"],
+}
+NUM_WORDS = {"mot": 1, "hai": 2, "ba": 3, "bon": 4, "nam": 5, "sau": 6, "bay": 7, "tam": 8, "chin": 9, "muoi": 10}
+
+
+def strip_accents(text: str) -> str:
+    text = text.replace("đ", "d").replace("Đ", "D")
+    text = unicodedata.normalize("NFD", text)
+    return "".join(c for c in text if unicodedata.category(c) != "Mn").lower()
+
+
+# ---------------------------------------------------------------------------
+# LỚP 1: QUY TẮC
+# ---------------------------------------------------------------------------
+def _prepare(text: str, today: date) -> str:
+    n = " " + strip_accents(text) + " "
+    n = re.sub(r"[đ]", "d", n)
+    # số viết bằng chữ trước đơn vị: "hai người", "năm ngày", "ba bé"
+    units = r"(nguoi|ngay|dem|tuan|be|chau|tre|khach|nguoi lon|thang)"
+    n = re.sub(rf"\b({'|'.join(NUM_WORDS)})\s+{units}\b", lambda m: f"{NUM_WORDS[m.group(1)]} {m.group(2)}", n)
+    # "ngày 20 tháng 12 (năm 2026)" / "20 tháng 12" -> 20/12(/2026)
+    n = re.sub(r"(?:ngay|mung|mong)?\s*\b(\d{1,2})\s*thang\s*(\d{1,2})(?:\s*nam\s*(\d{4}))?",
+               lambda m: f" {m.group(1)}/{m.group(2)}" + (f"/{m.group(3)}" if m.group(3) else ""), n)
+    # "mùng 3/1" -> "3/1"
+    n = re.sub(r"\b(?:mung|mong)\s+(\d{1,2}[/.])", r"\1", n)
+    # hai ngày đủ năm dính dấu gạch: "20/01/2027-25/01/2027" -> "20/01/2027 - 25/01/2027"
+    n = re.sub(r"(\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\s*[-–~]\s*(?=\d{1,2}[/.]\d{1,2})", r"\1 - ", n)
+    # khoảng ngày cùng tháng: "20-27/12", "20 đến 27/12", "20 -> 27.12"
+    n = re.sub(r"(?<![\d/.])(\d{1,2})\s*(?:-|–|~|->|>|den|toi|\bve\b)\s*(\d{1,2})\s*[/.](\d{1,2})(?:[/.](\d{2,4}))?(?![/.]?\d)",
+               lambda m: f" {m.group(1)}/{m.group(3)} - {m.group(2)}/{m.group(3)}" + (f"/{m.group(4)}" if m.group(4) else ""), n)
+    # "14jan", "24JAN 2027" -> "14/1", "24/1/2027"
+    n = re.sub(rf"\b(\d{{1,2}})\s*({MON_RE})\b(?:\s*(\d{{4}}))?",
+               lambda m: f" {m.group(1)}/{MONTHS[m.group(2)]}" + (f"/{m.group(3)}" if m.group(3) else ""), n)
+    # "5n4đ", "5N4D" -> "5 ngay 4 dem"
+    n = re.sub(r"\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b", r"\1 ngay \2 dem", n)
+    return n
+
+
+def _parse_date(d, m, y, today):
+    year = int(y) if y else today.year
+    if year < 100:
+        year += 2000
+    try:
+        result = date(year, int(m), int(d))
+    except ValueError:
+        return None
+    if not y and result < today and (today - result).days > 60:   # quá 60 ngày -> năm sau
+        result = result.replace(year=year + 1)
+    if y and (today - result).days > 60:      # ghi rõ năm mà đã qua lâu: là ngày sinh, không phải ngày đi
+        return None
+    return result
+
+
+def parse_budget(n: str):
+    pre = r"(duoi|toi da|khong qua|khoang|tam|tren|tu|hon|ngan sach|budget)"
+    per = r"((?:/|1|mot|moi)\s*(?:nguoi|ng|pax)\b)?"
+    m = re.search(rf"\b{pre}\s*(\d+(?:[.,]\d+)?)\s*(trieu|tr|cu|k|nghin|ngan)\b\s*{per}", n)
+    if m:
+        v = float(m.group(2).replace(",", ".")) * (1e6 if m.group(3) in ("trieu", "tr", "cu") else 1e3)
+    else:
+        m = re.search(rf"\b{pre}\s*(\d{{1,3}}(?:\.\d{{3}}){{1,2}})\s*(d|dong|vnd)?\b\s*{per}", n)
+        if not m:
+            return None
+        v = float(m.group(2).replace(".", ""))
+    return {"value": int(v), "min": bool(m.group(1) and m.group(1) in ("tren", "tu", "hon")),
+            "total": bool(re.search(r"tong|ca nha|tat ca|ca doan", n)) and not m.group(4),
+            "raw": m.group(0)}
+
+
+def find_countries(n: str):
+    found, region, pos = [], None, {}
+
+    def add(name, at=10**6):
+        nonlocal region
+        pos[name] = min(pos.get(name, at), at)
+        if name not in found:
+            found.append(name)
+            r = COUNTRIES[name][0]
+            if region is None or RANK[r] > RANK[region]:
+                region = r
+
+    # 1) khớp chính xác (cụm dài trước)
+    aliases = sorted(((a, name) for name, (_, al) in COUNTRIES.items() for a in al), key=lambda x: -len(x[0]))
+    taken = n
+    for alias, name in aliases:
+        if alias in NEEDS_CONTEXT:
+            pat = rf"(?:^\s*|\b(?:di|sang|qua|toi|den|bay|ve|bh|bhdl)\s+|,\s*|\bva\s+|\+\s*){re.escape(alias)}\b"
+        else:
+            pat = rf"\b{re.escape(alias)}\b"
+        if m := re.search(pat, taken):
+            add(name, m.start())
+            taken = re.sub(rf"\b{re.escape(alias)}\b", " ", taken)
+    # "Ý" đứng sau dấu phẩy / "và" / "đi"
+    if m := re.search(r"(?:,|\bva|\bdi|\bsang|\bqua)\s+y\b(?!\s*te)", n):
+        add("Ý", m.start())
+    # 2) dò tên viết sai: "thai lam", "singapor", "nhạt bản", "han quc"
+    words = re.findall(r"[a-z]+", taken)
+    stop = {"bao", "hiem", "hiem", "du", "lich", "nguoi", "ngay", "thang", "chi", "anh", "em", "oi", "cho", "mua", "goi", "khach", "can", "muon", "di"}
+    for size in (3, 2, 1):
+        for i in range(len(words) - size + 1):
+            chunk = " ".join(words[i:i + size])
+            if len(chunk) < 5 or any(w in stop for w in words[i:i + size]):
+                continue
+            for alias, name in aliases:
+                if len(alias) >= 5 and abs(len(alias) - len(chunk)) <= 2 and similar(chunk, alias) >= 0.84:
+                    add(name, n.find(words[i]))
+                    break
+    return sorted(found, key=lambda x: pos[x]), region
+
+
+# ---------------------------------------------------------------------------
+# TIN NHẮN KIỂU ĐẠI LÝ VÉ: chuỗi hộ chiếu, PNR, danh sách người kèm ngày sinh
+# ---------------------------------------------------------------------------
+TITLE_SEX = {"mr": "M", "mstr": "M", "ms": "F", "mrs": "F", "miss": "F"}
+
+
+def _ddmmmyy(s, today, kind="dob"):
+    """'27SEP92' -> date. kind='dob': năm 2 số ở tương lai thì lùi 100 năm."""
+    m = re.fullmatch(r"(\d{1,2})([a-z]{3})(\d{2}|\d{4})?", s.lower())
+    if not m or m.group(2) not in MONTHS:
+        return None
+    y = m.group(3)
+    if y is None:
+        return _parse_date(m.group(1), MONTHS[m.group(2)], None, today)
+    y = int(y) if len(y) == 4 else 2000 + int(y)
+    if kind == "dob" and y > today.year:
+        y -= 100
+    try:
+        return date(y, MONTHS[m.group(2)], int(m.group(1)))
+    except ValueError:
+        return None
+
+
+def _any_date(tok, today, kind="dob"):
+    tok = tok.strip(" .,;:")
+    if m := re.fullmatch(r"(\d{1,2})([/.\-])(\d{1,2})\2(\d{2}|\d{4})", tok):
+        y = int(m.group(4)) if len(m.group(4)) == 4 else 2000 + int(m.group(4))
+        if kind == "dob" and len(m.group(4)) == 2 and y > today.year:
+            y -= 100
+        try:
+            return date(y, int(m.group(3)), int(m.group(1)))
+        except ValueError:
+            return None
+    return _ddmmmyy(tok, today, kind)
+
+
+# Họ Việt phổ biến (không dấu): tên người bắt đầu bằng một họ, đứng gần ngày sinh / số hộ chiếu
+SURNAMES = set(("nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly dinh doan trinh lam mai cao ta "
+                "giap lai chau to ha luong thai kieu quach trieu vuong luu tang la au phung than khuc tieu dam diep "
+                "tong luc mac nghiem ton thach quan kha ong").split())
+# Từ không bao giờ là một phần của tên
+NAME_STOP = set(("di ve den toi ngay thang nguoi khach goi mua bh bhdl bao hiem du lich cho va voi cung chi anh em oi nhe "
+                 "sinh sn dob ns hc exp het han passport so chieu mr mrs ms miss mstr con vo chong me nha tre be "
+                 "khoang tam duoi tren phi ty trieu tong ngay plan muc loai").split())
+TITLES = {"mr", "mrs", "ms", "miss", "mstr"}
+DATE_TOKEN = r"(?<![\d/.\-])(?:\d{1,2}([/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d/.\-a-z])"
+
+
+def _classify_date(tok, before, today):
+    """Ngày trong tin là ngày sinh, hạn hộ chiếu hay ngày đi? Trả về ('dob'|'exp', date) hoặc None (= ngày đi)."""
+    if re.search(r"(?:dob|ngay sinh|\bns|\bsinh|\bsn)\W*$", before):
+        return ("dob", _any_date(tok, today, "dob"))
+    if re.search(r"(?:\bexp|het han|\bhan)\W*$", before):
+        return ("exp", _any_date(tok, today, "exp"))
+    m = re.search(r"(\d{4}|\d{2})$", tok)
+    if not m or not re.search(r"[/.\-]\d{1,2}[/.\-]|\d[a-z]{3}\d", tok):
+        return None                                   # không có năm -> ngày đi
+    y = m.group(1)
+    full = int(y) if len(y) == 4 else 2000 + int(y)
+    if full <= today.year - 2 or (len(y) == 2 and full > today.year + 2):
+        return ("dob", _any_date(tok, today, "dob"))
+    return None
+
+
+def find_free_people(n, today):
+    """Nhận dạng người trong cả đoạn chữ (không cần mỗi dòng một người).
+    n: chữ không dấu, viết thường. Trả về (danh sách người, chữ đã xoá tên/ngày sinh/hộ chiếu)."""
+    ents = []
+    for m in re.finditer(DATE_TOKEN, n):
+        c = _classify_date(m.group(0), n[max(0, m.start() - 16):m.start()], today)
+        if c and c[1]:
+            ents.append({"k": c[0], "v": c[1], "s": m.start(), "e": m.end()})
+    for m in re.finditer(r"\b([a-z]\d{7,9})\b", n):
+        ents.append({"k": "pp", "v": m.group(1).upper(), "s": m.start(), "e": m.end()})
+    ents.sort(key=lambda x: x["s"])
+    # tên: họ + 1..4 chữ, chỉ cách nhau bằng khoảng trắng
+    words = list(re.finditer(r"(?<![a-z0-9])[a-z]+(?![a-z0-9])", n))
+    names, i = [], 0
+    while i < len(words):
+        w = words[i]
+        if w.group(0) in SURNAMES:
+            j = i + 1
+            while j < len(words) and j - i < 5:
+                prev, cur = words[j - 1], words[j]
+                gap = n[prev.end():cur.start()]
+                if not re.fullmatch(r"[ \t]+", gap) or cur.group(0) in NAME_STOP:
+                    break
+                if cur.group(0) == "tu" and re.match(r"\s+\d", n[cur.end():]):   # "từ 20/12" không phải tên
+                    y = re.match(r"\s+\d{1,2}[/.\-]\d{1,2}[/.\-](\d{4})", n[cur.end():])
+                    if not (y and int(y.group(1)) <= today.year - 2):   # "Tư 01/01/1945" = tên + ngày sinh
+                        break
+                if cur.group(0) == "gia" and j + 1 < len(words) and words[j + 1].group(0) == "dinh":   # "gia đình"
+                    break
+                j += 1
+            if j - i >= 2:
+                title = None
+                if j < len(words) and words[j].group(0) in TITLES and re.fullmatch(r"[ \t]+", n[words[j - 1].end():words[j].start()]):
+                    title = words[j].group(0)
+                rel = re.search(r"(?:^|[\s,;:\-•*])(ba noi|ba ngoai|ba|bo|me|con|vo|chong|ong|chau)\s*[:\-]?\s*$", n[max(0, w.start() - 12):w.start()])
+                names.append({"name": " ".join(x.group(0) for x in words[i:j]).upper(), "s": w.start(), "e": words[j - 1].end(),
+                              "title": title.upper() if title else None, "sex": TITLE_SEX.get(title or ""),
+                              "relation": rel.group(1) if rel else None, "dob": None, "passport": None, "expiry": None})
+                i = j
+                continue
+        i += 1
+    # gán ngày sinh / hộ chiếu / hạn cho tên gần nhất (ưu tiên tên đứng trước nếu còn trống)
+    field = {"dob": "dob", "pp": "passport", "exp": "expiry"}
+    for e in ents:
+        f = field[e["k"]]
+        prev = [x for x in names if x["e"] <= e["s"]]
+        nxt = [x for x in names if x["s"] >= e["e"]]
+        prev = prev[-1] if prev else None
+        nxt = nxt[0] if nxt else None
+        near = lambda x, d: x is not None and d <= 60
+        if prev and prev[f] is None and near(prev, e["s"] - prev["e"]):
+            prev[f] = e["v"]
+        elif nxt and nxt[f] is None and near(nxt, nxt["s"] - e["e"]):
+            nxt[f] = e["v"]
+    people = [x for x in names if x["dob"] or x["passport"]]
+    # xoá tên + ngày sinh + hạn + hộ chiếu khỏi chữ để không lẫn với ngày đi / tên nước
+    chars = list(n)
+    for x in people + ents:
+        for k in range(x["s"], x["e"]):
+            if chars[k] != "\n":
+                chars[k] = " "
+    for x in people:
+        for k in ("s", "e"):
+            x.pop(k, None)
+    return people, "".join(chars)
+
+
+_LET = r"[^\W\d_]"
+_UNIT = r"(?:người|nguoi|ng\b|khách|khach|pax|ngày|ngay|bé|be\b|trẻ|tre\b)"
+
+
+def normalize_seps(t: str) -> str:
+    """Dấu / - ; dùng để NGĂN CÁCH thông tin (không phải dấu trong ngày tháng) -> thành ' ; '.
+    "An/12/03/1985/C1234567" -> "An ; 12/03/1985 ; C1234567";  "20/12/2 người" -> "20/12 ; 2 người"."""
+    t = re.sub(rf"(\d{{1,2}}[/.\-]\d{{1,2}}(?:[/.\-]\d{{4}})?)[/;\-](?=\d{{1,2}}\s*{_UNIT})", r"\1 ; ", t, flags=re.I)
+    t = re.sub(rf"(?<={_LET})(?<!\dk)(?<!\dtr)\s*[/;\-]\s*(?=\d)", " ; ", t, flags=re.I)
+    t = re.sub(rf"(?<=\d)\s*[/;\-]\s*(?={_LET})(?!{_UNIT})", " ; ", t, flags=re.I)
+    return t
+
+
+# HỌ/TÊN (danh xưng) rồi có thể kèm ngày sinh, hộ chiếu, hạn: "SMITH/JOHN MR 12/03/1985 P1234567"
+SLASH_NAME = r"^([A-Z][A-Z'\-]+)\s*/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|[A-Z]\d{7,9}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$"
+
+
+TITLE_LINE = r"^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9/.\-]+){1,4})\s*$"
+
+
+def extract_people(text, today):
+    """Tách hành khách. Trả về (danh sách người, phần chữ còn lại, phần chữ còn lại đã xoá thông tin người)."""
+    people, rest = [], []
+
+    def add(**p):
+        p["name"] = re.sub(r"\s+", " ", strip_accents(p.get("name", "")).upper()).strip()
+        if p["name"] and not any(x["name"] == p["name"] and x.get("dob") == p.get("dob") for x in people):
+            people.append(p)
+
+    for line in text.splitlines():
+        s = line.strip()
+        # 1) Chuỗi hộ chiếu của hãng bay (DOCS): P/VNM/E01234567/VNM/27SEP92/M/09SEP34/TRAN/VAN AN
+        if m := re.match(r"^([PFI])/([A-Z]{3})/([A-Z0-9]{5,12})/([A-Z]{3})/(\d{2}[A-Z]{3}\d{2})/([MF])/(\d{2}[A-Z]{3}\d{2})/([^/]+)/([^/]+?)$", s, re.I):
+            add(name=f"{m.group(8)} {m.group(9)}", passport=m.group(3).upper(), nationality=m.group(4).upper(),
+                dob=_ddmmmyy(m.group(5), today), sex=m.group(6).upper(), expiry=_ddmmmyy(m.group(7), today, "exp"))
+            continue
+        # 2) Danh sách tên trong PNR: 1.1VU/THI THANH HUYEN  2.1YANG/TUE NGHI MISS*P-C09 DOB14DEC17
+        if re.search(r"(?:^|\s)\d+\.\d+[A-Z]+/", s):
+            for chunk in re.split(r"\s+(?=\d+\.\d+[A-Z])", s):
+                if m := re.match(r"^\d+\.\d+([A-Z][A-Z\-']*)/([A-Z][A-Z ]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?(?:\*P-C(\d+))?(?:\s+DOB(\d{2}[A-Z]{3}\d{2}))?\s*$", chunk.strip()):
+                    t = (m.group(3) or "").lower()
+                    add(name=f"{m.group(1)} {m.group(2)}", title=t.upper() or None, sex=TITLE_SEX.get(t),
+                        child_age=int(m.group(4)) if m.group(4) else None,
+                        dob=_ddmmmyy(m.group(5), today) if m.group(5) else None)
+            continue
+        # 3) Dòng tên trong PNR dạng khác: P 1. TRAN/VAN BINH MR  TKNE ...
+        if m := re.match(r"^P\s*\d+\.\s*([A-Z][A-Z\-']*)/([A-Z][A-Z ]*?)\s+(MR|MRS|MS|MISS|MSTR)\b", s):
+            t = m.group(3).lower()
+            add(name=f"{m.group(1)} {m.group(2)}", title=m.group(3), sex=TITLE_SEX[t])
+            if re.search(r"\bWCHR\b", s):
+                people[-1]["wheelchair"] = True
+            continue
+        # 4) Dòng chỉ có tên kiểu vé máy bay: SMITH/ANNA MARIE  hoặc  LE/VAN MOT MR
+        u = strip_accents(s).upper()
+        if (m := re.match(SLASH_NAME, u)) and s == s.upper() \
+                and not (len(m.group(1)) == 3 and len(m.group(2).strip()) == 3):
+            t = (m.group(3) or "").lower()
+            ds = [_any_date(x, today) for x in re.findall(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}", m.group(4))]
+            pp = re.search(r"\b([A-Z]\d{7,9})\b", m.group(4))
+            add(name=f"{m.group(1)} {m.group(2)}", title=m.group(3), sex=TITLE_SEX.get(t),
+                dob=ds[0] if ds else None, expiry=_any_date(re.findall(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}", m.group(4))[1], today, "exp") if len(ds) > 1 else None,
+                passport=pp.group(1) if pp else None)
+            continue
+        # 5) Dòng HỌ TÊN + danh xưng + ngày sinh / hộ chiếu (thứ tự bất kỳ): "SANTOS MARIA LUZ  MS  14/02/1970  P1234567A"
+        if (m := re.match(TITLE_LINE, u)) and s == s.upper():
+            toks = m.group(3).split()
+            ds = [x for x in toks if re.fullmatch(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}", x)]
+            pp = [x for x in toks if x not in ds and re.fullmatch(r"(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}", x)]
+            if ds or pp:
+                t = m.group(2).lower()
+                add(name=m.group(1), title=m.group(2), sex=TITLE_SEX.get(t), dob=_any_date(ds[0], today) if ds else None,
+                    expiry=_any_date(ds[1], today, "exp") if len(ds) > 1 else None, passport=pp[0] if pp else None)
+                continue
+        rest.append(line)
+    # 6) Phần còn lại: nhận dạng tên, ngày sinh, hộ chiếu ở bất kỳ đâu trong đoạn chữ
+    rest_text = normalize_seps("\n".join(rest))
+    free, cleaned = find_free_people(strip_accents(rest_text), today)
+    for p in free:
+        add(**{k: v for k, v in p.items()})
+    return people, rest_text, cleaned
+
+
+def extract_segments(text, today):
+    """Chặng bay từ PNR (14DEC HANAUH) hoặc chữ ('saigon - london 14jan'). Trả về (chặng, các dòng đã dùng)."""
+    segs, used = [], set()
+    for i, line in enumerate(text.splitlines()):
+        up = line.upper()
+        if m := re.search(rf"\b(\d{{1,2}})({MON_RE.upper()})\s+([A-Z]{{3}})([A-Z]{{3}})\b", up):
+            a, b = m.group(3), m.group(4)
+            if (a in AIRPORTS or a in VN_AIRPORTS) and (b in AIRPORTS or b in VN_AIRPORTS):
+                segs.append({"day": int(m.group(1)), "mon": MONTHS[m.group(2).lower()],
+                             "from": "VN" if a in VN_AIRPORTS else AIRPORTS[a], "to": "VN" if b in VN_AIRPORTS else AIRPORTS[b],
+                             "overnight": bool(re.search(r"#\d{3,4}|\+1\b", up[m.end():]))})
+                used.add(i)
+                continue
+        n = strip_accents(line).lower()
+        if m := re.search(rf"([a-z][a-z ]{{2,24}}?)\s*(?:-|–|->|>|\bden\b|\bto\b)\s*([a-z][a-z ]{{2,24}}?)\s+(\d{{1,2}})\s*({MON_RE})\b", n):
+            def place(p):
+                p = p.strip()
+                if any(re.search(rf"\b{v}\b", p) for v in VN_PLACES):
+                    return "VN"
+                c, _ = find_countries(f" di {p} ")
+                return c[0] if c else None
+            a, b = place(m.group(1)), place(m.group(2))
+            if a and b and a != b:
+                segs.append({"day": int(m.group(3)), "mon": MONTHS[m.group(4)], "from": a, "to": b, "overnight": False})
+                used.add(i)
+    # gán năm: chặng đầu theo hôm nay, các chặng sau không lùi ngày
+    prev = None
+    for s in segs:
+        d = _parse_date(s["day"], s["mon"], None, today) if prev is None else date(prev.year, s["mon"], s["day"])
+        if prev and d < prev:
+            d = d.replace(year=d.year + 1)
+        s["date"] = prev = d
+    return segs, used
+
+
+def _place(p):
+    p = p.strip()
+    if not p:
+        return None
+    if any(re.search(rf"\b{v}\b", p) for v in VN_PLACES) or p.upper() in VN_AIRPORTS:
+        return "VN"
+    if p.upper() in AIRPORTS:
+        return AIRPORTS[p.upper()]
+    c, _ = find_countries(f" di {p} ")
+    return c[0] if c else None
+
+
+def route_line(text):
+    """Dòng hành trình không ghi ngày: 'Hành trình: HONGKONG - SGN - HONGKONG', 'SGN - TYO - SGN'."""
+    for line in text.splitlines():
+        n = strip_accents(line).lower()
+        n = re.sub(r"^.*?(?:hanh trinh|lich trinh|route|chang bay)\s*:?", " ", n)
+        if re.search(r"\d", n):
+            continue
+        parts = [x for x in re.split(r"\s*(?:-|–|->|>|→)\s*", n) if x.strip()]
+        if len(parts) < 2:
+            continue
+        pl = [_place(x) for x in parts]
+        if None in pl or "VN" not in pl:
+            continue
+        if pl[0] != "VN" and pl[-1] != "VN":       # nước ngoài -> Việt Nam -> nước ngoài
+            path = [("Việt Nam" if x == "VN" else x) for x in pl]
+            return {"inbound": True, "origin": pl[0], "path": path, "countries": [], "transit": []}
+        dests = [x for x in pl[1:-1] if x != "VN"] if pl[0] == "VN" and pl[-1] == "VN" else [x for x in pl if x != "VN"]
+        if dests:
+            return {"inbound": False, "countries": list(dict.fromkeys(dests)), "transit": [], "path": pl}
+    return None
+
+
+def split_batch(text):
+    """Một tin có nhiều nhóm khách, ngăn bằng dòng ===, ---, ***, ___ -> danh sách đoạn."""
+    blocks = [b.strip() for b in re.split(r"(?m)^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$", text)]
+    return [b for b in blocks if b] if len([b for b in blocks if b]) >= 2 else [text]
+
+
+def trip_from_segments(segs):
+    if not segs:
+        return None
+    dests, transit = [], []
+    for i, s in enumerate(segs):
+        if s["to"] == "VN":
+            continue
+        nxt = segs[i + 1] if i + 1 < len(segs) else None
+        is_transit = nxt and nxt["from"] == s["to"] and (nxt["date"] - s["date"]).days <= 1
+        (transit if is_transit else dests).append(s["to"])
+    dests = list(dict.fromkeys(dests)) or list(dict.fromkeys(transit))
+    transit = [t for t in dict.fromkeys(transit) if t not in dests]
+    last = segs[-1]
+    ret = last["date"] + timedelta(days=1 if last["overnight"] else 0) if last["to"] == "VN" else None
+    return {"countries": dests, "transit": transit, "depart": segs[0]["date"] if segs[0]["from"] == "VN" else None, "return": ret}
+
+
+def parse_price(n):
+    """Giá khách/đại lý báo (không có chữ 'tầm, dưới...'): '904k', '452,000/người', '3632k'."""
+    for m in re.finditer(r"(?<![\d/.,])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d)?)\s*(k|tr|trieu|nghin|ngan|d|dong|vnd)?\b", n):
+        num, unit = m.group(1), m.group(2)
+        before = n[max(0, m.start() - 18):m.start()]
+        if re.search(r"(duoi|toi da|khong qua|khoang|tam|tren|\btu|hon|ngan sach|budget)\s*$", before):
+            continue
+        if unit in ("k", "nghin", "ngan"):
+            v = float(num.replace(",", ".")) * 1e3
+        elif unit in ("tr", "trieu"):
+            v = float(num.replace(",", ".")) * 1e6
+        elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", num):
+            v = float(re.sub(r"[.,]", "", num))
+        else:
+            continue
+        if 30_000 <= v <= 100_000_000:
+            return int(v)
+    return None
+
+
+def extract_rules(text: str, today: date | None = None) -> dict:
+    today = today or date.today()
+    out = {"countries": [], "region": None, "depart": None, "return": None, "days": None,
+           "travellers": None, "children": 0, "family": False, "plan": None, "budget": None,
+           "people": [], "transit": [], "plan_code": None, "quoted_price": None, "intent": None,
+           "invoice": False, "warnings": []}
+    whole = " " + strip_accents(text).lower() + " "
+
+    # Tách hành khách và chặng bay trước để tên/ngày sinh không làm nhiễu
+    people, rest, cleaned = extract_people(text, today)
+    segs, used = extract_segments(rest, today)
+    rest = "\n".join(l for i, l in enumerate(cleaned.splitlines()) if i not in used)
+    rest = re.sub(r"(?i)\bVND\s*[\d.,]+", " ", rest)          # giá vé máy bay trong PNR
+    if segs:                                                   # PNR: bỏ các dòng mã hệ thống còn lại
+        rest = "\n".join(l for l in rest.splitlines() if not re.search(r"(?i)\b[A-Z0-9]{5,6}/\d+|\bTKNE\b|\bHK\d\b", l))
+    out["people"] = people
+    n = _prepare(rest, today)
+
+    seg_trip = trip_from_segments(segs)
+    route = None if seg_trip and seg_trip["countries"] else route_line(rest)
+    if seg_trip and seg_trip["countries"]:
+        out["countries"], out["transit"] = seg_trip["countries"], seg_trip["transit"]
+        out["region"] = max((COUNTRIES[c][0] for c in out["countries"]), key=RANK.get)
+    elif route and route["inbound"]:
+        out["countries"], out["region"], out["origin"] = ["Việt Nam"], "SEA", route["origin"]
+        out["inbound"] = route["path"]      # khách nước ngoài vào Việt Nam: vùng Đông Nam Á (PCV đã xác nhận)
+    elif route and route["countries"]:
+        out["countries"], out["transit"] = route["countries"], route["transit"]
+        out["region"] = max((COUNTRIES[c][0] for c in out["countries"]), key=RANK.get)
+    else:
+        out["countries"], out["region"] = find_countries(n)
+    if re.search(r"\btoan cau\b|worldwide|the gioi", n):
+        out["region"] = "WW"
+
+    b = parse_budget(n)
+    if b:
+        out["budget"] = b
+        n = n.replace(b["raw"], " ")
+
+    # ngày
+    dates, has_year = [], []
+    for d, m, y in re.findall(r"(?<![\d/.])(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{4}|\d{2})(?![\d/]|[.\-]\d))?(?![\d/])", n):
+        dt = _parse_date(d, m, y, today)
+        if dt:
+            dates.append(dt)
+            has_year.append(bool(y))
+    if not dates:   # ngày tương đối: "từ mai", "ngày mốt", "hôm nay"
+        if re.search(r"\b(?:tu|ngay|sang|toi|chieu|trua)\s+mai\b|\bmai\s+(?:di|bay|khoi hanh|xuat phat)\b", n):
+            dates = [today + timedelta(days=1)]
+        elif re.search(r"\bngay mot\b", n):
+            dates = [today + timedelta(days=2)]
+        elif re.search(r"\b(?:tu|di|bay)\s+hom nay\b|\bhom nay\s+(?:di|bay)\b", n):
+            dates = [today]
+    if seg_trip and seg_trip["depart"]:
+        dates = [seg_trip["depart"]] + ([seg_trip["return"]] if seg_trip["return"] else [])
+    if dates:
+        out["depart"] = dates[0]
+    if len(dates) >= 2:
+        ret = dates[1]
+        if ret < out["depart"]:
+            ret = ret.replace(year=ret.year + 1)
+        out["return"] = ret
+        # không ghi năm mà cả chuyến đã kết thúc -> là chuyến năm sau (không ai mua bảo hiểm cho chuyến đã xong)
+        if not seg_trip and not any(has_year[:2]) and ret < today:
+            out["depart"], out["return"] = out["depart"].replace(year=out["depart"].year + 1), ret.replace(year=ret.year + 1)
+    elif out["depart"]:
+        # "đi 20/12 về 27" -> về ngày 27 cùng tháng (hoặc tháng sau)
+        m = re.search(r"\bve\s*(?:ngay\s*)?(\d{1,2})\b(?!\s*[/.\-]\d)(?!\s*(?:ngay|dem|nguoi))", n)
+        if m:
+            d = int(m.group(1))
+            dep = out["depart"]
+            try:
+                ret = dep.replace(day=d)
+                if ret < dep:
+                    ret = (dep.replace(day=1) + timedelta(days=32)).replace(day=d)
+                out["return"] = ret
+            except ValueError:
+                pass
+
+    # số ngày
+    if m := re.search(r"\b(\d{1,3})\s*(?:ngay|days?)\b", n):
+        out["days"] = int(m.group(1))
+    elif m := re.search(r"\b(\d{1,3})\s*(?:dem|nights?)\b", n):
+        out["days"] = int(m.group(1)) + 1
+    elif m := re.search(r"\b(\d{1,2})\s*tuan\b", n):
+        out["days"] = 7 * int(m.group(1))
+    elif re.search(r"\bnua thang\b", n):
+        out["days"] = 15
+    elif m := re.search(r"\b(\d{1,2})\s*thang\b(?!\s*\d)", n):
+        out["days"] = 30 * int(m.group(1))
+
+    # số người
+    adults = sum(int(x) for x in re.findall(r"\b(\d{1,2})\s*(?:nguoi lon|nl|nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))", n))
+    kids = sum(int(x) for x in re.findall(r"\b(\d{1,2})\s*(?:be|chau|tre em|tre|con|em be)\b", n))
+    if re.search(r"\b(vo chong|2 vo chong|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b", n) and not adults:
+        adults = 2
+    if re.search(r"\b(1 minh|mot minh|di le|ca nhan|minh em|minh toi)\b", n) and not adults:
+        adults = 1
+    if m := re.search(r"\b(?:gia dinh|ca nha|doan)\s*(\d{1,2})\b", n):
+        adults = adults or int(m.group(1))
+    if adults or kids:
+        out["travellers"] = adults + kids
+        out["children"] = kids
+        out["family"] = bool(kids) and bool(re.search(r"vo chong|bo me|ba me|ca nha|gia dinh|vc\b", n))
+
+    # gói
+    if re.search(r"goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat", n):
+        out["plan"] = {"med": 1, "pa": 400, "extra": False}
+    if m := re.search(r"y te\s*(1[.,]5|1|2)\s*ty", n):
+        out["plan"] = {**(out["plan"] or {"med": 1, "pa": 400, "extra": False}), "med": float(m.group(1).replace(",", "."))}
+    if m := re.search(r"tai nan\s*(400|1|2|5)\b", n):
+        p = out["plan"] or {"med": 1, "pa": 400, "extra": False}
+        p["pa"] = 400 if m.group(1) == "400" else int(m.group(1)) * 1000
+        out["plan"] = p
+    if re.search(r"hanh ly|bat ngo|tre chuyen|delay|hoan huy", n):
+        out["plan"] = {**(out["plan"] or {"med": 1, "pa": 400}), "extra": True}
+
+    # gói theo mã / giá đại lý báo / yêu cầu
+    if m := re.search(r"\b(?:goi|plan|muc|hang|loai)\s*([a-c])\b", n):
+        out["plan_code"] = m.group(1).upper()
+    elif re.search(r"co ban|re nhat|loai re", n):
+        out["plan_code"] = "CƠ BẢN"
+    out["quoted_price"] = parse_price(n)
+    out["intent"] = "báo giá" if re.search(r"bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien", whole) else \
+        "mua" if re.search(r"\bmua\b|\bxuat\b|lam giup|nho em|\bbook", whole) else None
+    out["invoice"] = bool(re.search(r"hoa don|\bvat\b|xuat hd", whole))
+    stated_days = int(m.group(1)) if (m := re.search(r"tong\s*(?:cong\s*)?(\d{1,3})\s*ngay", n)) else None
+
+    # tính bù ngày về / số ngày
+    if out["depart"] and out["return"]:
+        out["days"] = (out["return"] - out["depart"]).days + 1
+    elif out["depart"] and out["days"]:
+        out["return"] = out["depart"] + timedelta(days=out["days"] - 1)
+
+    # số người từ danh sách hành khách
+    W = out["warnings"]
+    if people:
+        ref = out["depart"] or today
+        for p in people:
+            if p.get("dob"):
+                p["age"] = ref.year - p["dob"].year - ((ref.month, ref.day) < (p["dob"].month, p["dob"].day))
+            elif p.get("child_age") is not None:
+                p["age"] = p["child_age"]
+        kids = sum(1 for p in people if p.get("age") is not None and p["age"] < 18)
+        if out["travellers"] and out["travellers"] != len(people):
+            W.append(f"Tin ghi {out['travellers']} người nhưng có {len(people)} hành khách trong danh sách")
+        out["travellers"] = max(out["travellers"] or 0, len(people))
+        out["children"] = kids
+        if any(p.get("relation") for p in people) or re.search(r"gia dinh|ca nha", whole):
+            adults_kids = [p for p in people if p.get("relation") == "con" and p.get("age", 0) >= 18]
+            out["family"] = kids > 0 and not adults_kids
+            for p in adults_kids:
+                W.append(f"{p['name']} ({p['age']} tuổi) là con nhưng từ 18 tuổi trở lên: hợp đồng gia đình chỉ nhận con dưới 18, nên mua cá nhân")
+        for p in people:
+            if p.get("expiry") and out["return"] and p["expiry"] < out["return"]:
+                W.append(f"Hộ chiếu {p['name']} hết hạn {p['expiry']:%d/%m/%Y}, trước ngày về")
+        for p in people:
+            if p.get("passport") and not re.fullmatch(r"[A-Z]\d{7,9}|[A-Z0-9]{8,12}", p["passport"]):
+                W.append(f"Số hộ chiếu {p['passport']} có vẻ sai định dạng (thường 1 chữ cái + 7–8 số)")
+        no_pp = [p["name"] for p in people if not p.get("passport")]
+        if no_pp and len(no_pp) < len(people) + 1 and any(p.get("passport") for p in people):
+            W.append("Thiếu số hộ chiếu: " + ", ".join(no_pp))
+
+    # cảnh báo
+    if out["depart"] and out["depart"] < today:
+        W.append(f"Ngày đi {out['depart']:%d/%m/%Y} đã qua: kiểm tra lại ngày/năm")
+    if stated_days and out["days"] and stated_days != out["days"]:
+        W.append(f"Tin ghi tổng {stated_days} ngày nhưng ngày đi–về tính ra {out['days']} ngày")
+    if out["days"] and out["days"] > 180:
+        W.append(f"Chuyến {out['days']} ngày vượt mức tối đa 180 ngày của form")
+    if re.search(r"\bwchr\b|xe lan|mang thai|co bau|dang dieu tri|benh nen", whole) or any(p.get("wheelchair") for p in people):
+        W.append("Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán")
+    if out["travellers"] and out["travellers"] > 30:
+        W.append(f"{out['travellers']} người: form một đơn tối đa 30 người, cần tách đơn")
+    return out
+
+
+def missing_fields(r: dict) -> list:
+    miss = []
+    if not r.get("countries") and not r.get("region"):
+        miss.append("nước đến")
+    if not r.get("depart"):
+        miss.append("ngày đi")
+    if not r.get("return") and not r.get("days"):
+        miss.append("ngày về / số ngày")
+    return miss
+
+
+# ---------------------------------------------------------------------------
+# LỚP 2: AI MÃ NGUỒN MỞ (Qwen3 qua Ollama) — chỉ gọi khi lớp 1 còn thiếu
+# ---------------------------------------------------------------------------
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "countries": {"type": "array", "items": {"type": "string"}, "description": "Destination countries, Vietnamese names"},
+        "region": {"type": ["string", "null"], "enum": ["SEA", "ASIA", "WW", None]},
+        "depart": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+        "return": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+        "days": {"type": ["integer", "null"]},
+        "travellers": {"type": ["integer", "null"]},
+        "children": {"type": ["integer", "null"]},
+        "budget_per_person_vnd": {"type": ["integer", "null"]},
+    },
+    "required": ["countries", "region", "depart", "return", "days", "travellers", "children", "budget_per_person_vnd"],
+}
+
+
+def similar_lessons(text, k=3):
+    w = set(re.findall(r"[a-z]{2,}", strip_accents(text)))
+    scored = []
+    for l in LESSONS:
+        v = set(re.findall(r"[a-z]{2,}", strip_accents(l["msg"])))
+        inter = len(w & v)
+        if inter:
+            scored.append((inter / (len(w | v) or 1), l))
+    return [l for _, l in sorted(scored, key=lambda x: -x[0])[:k]]
+
+
+def _prompt(text, today):
+    words = "; ".join(f'"{w}" = {c}' for w, c in LEARNED_WORDS)
+    shots = "\n\n".join(f"Tin: {l['msg'][:500]}\nĐáp án đúng: {json.dumps(l['expect'], ensure_ascii=False)}" for l in similar_lessons(text))
+    return (
+        f"Hôm nay là {today.isoformat()}. Đây là tin nhắn Zalo của khách hỏi mua bảo hiểm du lịch "
+        "(tiếng Việt, có thể không dấu, viết tắt, sai chính tả).\n"
+        "Trích thông tin, chỉ điền điều tin nhắn nói hoặc ngụ ý rõ, còn lại để null.\n"
+        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei); "
+        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal...). Nhiều nước thì lấy vùng rộng nhất.\n"
+        "- Ngày không ghi năm là lần gần nhất sắp tới. '5 ngày 4 đêm' = 5 ngày. 'Tết' = Tết Nguyên Đán gần nhất.\n"
+        "- travellers = tổng số người kể cả trẻ em ('vợ chồng + 2 bé' = 4).\n"
+        + (f"Từ đã được dạy: {words}\n" if words else "")
+        + (f"Ví dụ đã được xác nhận đúng:\n{shots}\n" if shots else "")
+        + f"Tin nhắn: \"{text}\"\n"
+        f"Trả về JSON đúng schema: {json.dumps(SCHEMA, ensure_ascii=False)}"
+    )
+
+
+def extract_ai(text: str, today: date | None = None) -> dict | None:
+    """Gọi Qwen3 cục bộ qua Ollama; không có thì thử Claude; lỗi thì trả None."""
+    import requests
+    today = today or date.today()
+    data = None
+    try:
+        r = requests.post(os.environ.get("OLLAMA_URL", "http://localhost:11434") + "/api/chat", json={
+            "model": os.environ.get("OLLAMA_MODEL", "qwen3:8b"),
+            "messages": [{"role": "user", "content": _prompt(text, today)}],
+            "format": SCHEMA, "stream": False, "think": False,
+            "options": {"temperature": 0},
+        }, timeout=60)
+        r.raise_for_status()
+        data = json.loads(r.json()["message"]["content"])
+    except Exception as e:
+        print("Ollama không dùng được:", e)
+        if os.environ.get("ANTHROPIC_API_KEY"):
+            try:
+                r = requests.post("https://api.anthropic.com/v1/messages", headers={
+                    "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01"},
+                    json={"model": os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5"), "max_tokens": 500,
+                          "tools": [{"name": "save", "description": "Lưu thông tin", "input_schema": SCHEMA}],
+                          "tool_choice": {"type": "tool", "name": "save"},
+                          "messages": [{"role": "user", "content": _prompt(text, today)}]}, timeout=30)
+                r.raise_for_status()
+                data = next(b["input"] for b in r.json()["content"] if b["type"] == "tool_use")
+            except Exception as e2:
+                print("Claude không dùng được:", e2)
+    return _validate(data, today) if data else None
+
+
+def _validate(d: dict, today: date) -> dict:
+    """Không tin tuyệt đối AI: kiểm tra kiểu, ngày hợp lệ, vùng đúng danh sách."""
+    out = {}
+    for k in ("depart", "return"):
+        try:
+            v = date.fromisoformat(d.get(k) or "")
+            if today - timedelta(days=1) <= v <= today + timedelta(days=400):
+                out[k] = v
+        except ValueError:
+            pass
+    if d.get("region") in REGIONS:
+        out["region"] = d["region"]
+    if isinstance(d.get("countries"), list):
+        out["countries"] = [str(c)[:40] for c in d["countries"]][:10]
+    for k in ("days", "travellers", "children"):
+        if isinstance(d.get(k), int) and 0 <= d[k] <= (180 if k == "days" else 30):
+            out[k] = d[k]
+    if isinstance(d.get("budget_per_person_vnd"), int) and 50_000 <= d["budget_per_person_vnd"] <= 50_000_000:
+        out["budget"] = {"value": d["budget_per_person_vnd"], "min": False, "total": False}
+    return out
+
+
+def extract(text: str, today: date | None = None, use_ai: bool = True) -> dict:
+    """Quy tắc trước; còn thiếu thì hỏi AI và chỉ lấy những ô quy tắc chưa điền."""
+    today = today or date.today()
+    r = extract_rules(text, today)
+    r["source"] = "quy tắc"
+    if use_ai and missing_fields(r):
+        ai = extract_ai(text, today)
+        if ai:
+            for k, v in ai.items():
+                if v not in (None, [], 0) and not r.get(k):
+                    r[k] = v
+            if r.get("depart") and r.get("return"):
+                r["days"] = (r["return"] - r["depart"]).days + 1
+            elif r.get("depart") and r.get("days") and not r.get("return"):
+                r["return"] = r["depart"] + timedelta(days=r["days"] - 1)
+            r["source"] = "quy tắc + AI"
+    return r
+
+
+# ---------------------------------------------------------------------------
+# KIỂM THỬ: (tin nhắn, kết quả mong đợi). Hôm nay giả định 13/12/2026.
+# ---------------------------------------------------------------------------
+TODAY = date(2026, 12, 13)
+TESTS = [
+    ("Chị ơi mua bảo hiểm du lịch đi Thái Lan từ 20/12 đến 27/12 cho 2 người",
+     dict(region="SEA", depart="2026-12-20", ret="2026-12-27", days=8, pax=2)),
+    ("bh di nhat 25/12, 7 ngay, 2 nguoi", dict(region="ASIA", depart="2026-12-25", days=7, pax=2)),
+    ("e đi sing 20-24/12 1 mình", dict(region="SEA", depart="2026-12-20", ret="2026-12-24", pax=1)),
+    ("vợ chồng + 2 bé đi Hàn ngày 15 tháng 1 năm 2027, 5n4đ", dict(region="ASIA", depart="2027-01-15", days=5, pax=4, family=True)),
+    ("đi thai lam 2 ng 3/1 về 8/1", dict(region="SEA", depart="2027-01-03", ret="2027-01-08", pax=2)),
+    ("bao hiem di singapor 10 ngay tu 5/2 cho hai nguoi", dict(region="SEA", depart="2027-02-05", days=10, pax=2)),
+    ("Đi Pháp, Ý, Thụy Sĩ 15/1-29/1 cả nhà 4 người, tầm 2tr/người", dict(region="WW", depart="2027-01-15", ret="2027-01-29", pax=4, budget=2000000)),
+    ("di my 1 thang tu 10/3, 1 nguoi", dict(region="WW", depart="2027-03-10", days=30, pax=1)),
+    ("Tokyo + Osaka 28/12 - 3/1, 2 người lớn 1 trẻ em", dict(region="ASIA", depart="2026-12-28", ret="2027-01-03", pax=3)),
+    ("mua bh cho 3 khách đi Bali 20/12 về 25", dict(region="SEA", depart="2026-12-20", ret="2026-12-25", pax=3)),
+    ("đi châu âu nửa tháng từ ngày 2 tháng 2", dict(region="WW", depart="2027-02-02", days=15)),
+    ("Anh muốn mua BH đi Úc 1 tuần, bay 10.1.2027", dict(region="ASIA", depart="2027-01-10", days=7)),
+    ("đi Thái 20/01/2027-25/01/2027 1 người gói C", dict(region="SEA", depart="2027-01-20", days=6, pax=1)),
+    ("Bh đi Đài Loan 3 người 20->26/12, dưới 500k/người", dict(region="ASIA", depart="2026-12-20", ret="2026-12-26", pax=3, budget=500000)),
+    ("qua HQ chơi 6 ngày 5 đêm từ mùng 3/1, đi 2 vc", dict(region="ASIA", depart="2027-01-03", days=6, pax=2)),
+    ("e cần bảo hiểm đi Dubai và Thổ Nhĩ Kỳ 10/2 - 20/2 năm người", dict(region="WW", depart="2027-02-10", ret="2027-02-20", pax=5)),
+    ("mua bảo hiểm du lịch", dict(region=None, depart=None)),
+    ("di nhat ban va han quoc 12 ngay khoi hanh 22/12", dict(region="ASIA", depart="2026-12-22", days=12)),
+    ("hàn quốc 3 ngày từ mai, 1 người", dict(region="ASIA", depart="2026-12-14", ret="2026-12-16", days=3, pax=1)),
+    ("đi hàn 20-25/12 nguyễn văn an 12/03/1985 C1234567 trần thị bình 05/07/1990 C7654321 gói A",
+     dict(region="ASIA", depart="2026-12-20", ret="2026-12-25", pax=2)),
+    ("bh nhật cho Lê Văn Đức sinh 3/4/88 hộ chiếu C2345678, bay 10/1 về 15/1",
+     dict(region="ASIA", depart="2027-01-10", ret="2027-01-15", pax=1)),
+    ("12/03/1985 Nguyễn Văn An C1234567, 05/07/1990 Trần Thị Bình C7654321 đi Thái 5 ngày từ 2/2",
+     dict(region="SEA", depart="2027-02-02", days=5, pax=2)),
+    ("đi Nhật 20/12-25/12, Nguyễn Văn An/12/03/1985/C1234567", dict(region="ASIA", depart="2026-12-20", ret="2026-12-25", pax=1)),
+    ("đi Nhật 20/12-25/12; Nguyễn Văn An-12-03-1985-C1234567", dict(region="ASIA", depart="2026-12-20", ret="2026-12-25", pax=1)),
+    ("đi hàn/20/12/2 người/gói A/5 ngày", dict(region="ASIA", depart="2026-12-20", days=5, pax=2)),
+    ("Trần Thị Bình;05/07/1990;C7654321;đi Thái 2/2-8/2", dict(region="SEA", depart="2027-02-02", ret="2027-02-08", pax=1)),
+    ("Nguyễn Gia Huy 01/02/2021 C1111111, Đinh Công Đình 02/03/1980 C2222222 đi Nhật 10/1-15/1 gia đình 2 người",
+     dict(region="ASIA", depart="2027-01-10", ret="2027-01-15", pax=2)),
+    ("Bảo hiểm đi Malaysia 20/12, về 23/12, bố mẹ + 1 cháu", dict(region="SEA", depart="2026-12-20", ret="2026-12-23", pax=3, family=True)),
+]
+
+
+# Tin nhắn THẬT của đại lý (đã thay tên, số hộ chiếu, ngày sinh bằng dữ liệu giả). Hôm nay giả định 19/12/2026.
+TODAY_REAL = date(2026, 12, 19)
+REAL_TESTS = [
+    ("SANTOS MARIA LUZ  MS  14/02/1970  P1234567A\nKAUR PREET MS  19/06/2001   AB123456\nTHAPA RAM MR  24/08/1980  123456789\nLE VAN MOT  MR  C1234567  09/08/1997\nSMITH ANNA  MS  987654321  29/04/1998",
+     dict(people=5, pax=5)),
+    ("SANTOS/MARIA LUZ \nKAUR/PREET\nHành trình : HONGKONG- SGN - HONGKONG\n20/11 - 07/12",
+     dict(countries=["Việt Nam"], region="SEA", depart="2027-11-20", ret="2027-12-07", days=18, pax=2, people=2, warn=[])),
+    ("LE/VAN MOT  \nPHAM/THI HAI\nHành trình : SIN - HCM - SIN\n20/11 - 13/12",
+     dict(countries=["Việt Nam"], region="SEA", depart="2027-11-20", ret="2027-12-13", days=24, pax=2, people=2)),
+    ("SMITH/ANNA\nHành trình : SGN - MIAMI - SGN\n18/11 - 08/12",
+     dict(countries=["Mỹ"], region="WW", depart="2027-11-18", days=21, pax=1, people=1)),
+    ("Em mua cho chị bảo hiểm cho 3 khách sau nhé cũng gói A 904k em ạ\n"
+     "P/VNM/E01234567/VNM/27SEP92/M/09SEP34/TRAN/VAN AN\nP/VNM/Q00123456/VNM/25APR93/M/19APR34/LE/VAN BINH\n"
+     "F/VNM/V00012345/VNM/06JUL96/F/27NOV31/PHAM/THI CUC\nNgày 29/11 – 06/12",
+     dict(countries=[], depart="2027-11-29", ret="2027-12-06", days=8, pax=3, plan="A", price=904000, people=3, warn=[])),
+    ("Cần mua BHDL TOÀN CẦU từ ngày 02/01/2027 đến hết 16/01/2027. Tổng 15 ngày.\n\nChi phí: 452,000/ người",
+     dict(region="WW", depart="2027-01-02", ret="2027-01-16", days=15, price=452000, warn=[])),
+    ("mua giúp a BH toàn cầu 180 ngày  mức C 3632k  từ 21/12 nhé",
+     dict(region="WW", depart="2026-12-21", days=180, plan="C", price=3632000)),
+    ("Nhờ em mua giúp BHDL - Plan A cho khách này đi Đan Mạch từ 10JAN đến hết 24JAN 2027. Có xuất hoá đơn.",
+     dict(countries=["Đan Mạch"], depart="2027-01-10", ret="2027-01-24", days=15, plan="A", invoice=True)),
+    ("bảo hiểm du lịch:\nsaigon - london 14jan \nlondon - saigon 23jan\ngói cơ bản\n"
+     "nguyen thi hoa ms - C1234567 - dob: 18sep71. exp: 20jan30\nKhách chọn loại rẻ nhất 408k/1nguoi e à",
+     dict(countries=["Anh"], depart="2027-01-14", ret="2027-01-23", days=10, pax=1, plan="CƠ BẢN", price=408000, people=1)),
+    ("S 1. BR  0396 V  19DEC SGNTPE\n   P 1. TRAN/VAN BINH MR   TKNE HK 1  6950000000000C1\n"
+     "   P 1. TRAN/VAN BINH MR   WCHR KK 1  GOOD HEALTHY\nS 2. BR  0016 V  19DEC TPELAX\n"
+     "S 3. BR  0005 V  27JAN LAXTPE\nS 4. BR  0381 V  28JAN TPESGN",
+     dict(countries=["Mỹ"], transit=["Đài Loan"], depart="2026-12-19", ret="2027-01-28", days=41, pax=1, warn=["sức khoẻ"])),
+    ("ABC123/62 QSBSB  0600000 AG 30000000 08DEC  \n 1.1LE/THI MAI  2.1LE/BAO NGOC MISS*P-C09 DOB14DEC17 \n"
+     " 1 . EY  433 P  14DEC HANAUH HK2  0815   1240  O*        E MO    1   \n"
+     " 2 . EY   33 P  14DEC AUHCDG HK2  1435   1855  O*        E MO    1   \n"
+     " 3 . EY   32 P  25DEC CDGAUH HK2  0955   1935  O*        E FR    2   \n"
+     " 4 . EY  432 P  25DEC AUHHAN HK2  2050  #0610  O*        E FR/SA 2   \n\n*  VND 57000000",
+     dict(countries=["Pháp"], transit=["Dubai/UAE"], depart="2026-12-14", ret="2026-12-26", days=13, pax=2, people=2, warn=["đã qua"])),
+    ("Ba: Nguyễn Văn Ba: 12/12/1973\nmẹ: Trần Thị Tư: 20/1/1975\ncon: Nguyễn Trần Năm, 18/4/2001\n"
+     "C ơi báo giá giúp em bảo hiểm gia đinh đi new zealand nhé\n- 3 người cùng 1 gia đình\n"
+     "- thời gian mua: 3/2/27 đến 13/2/27 ạ",
+     dict(countries=["New Zealand"], depart="2027-02-03", ret="2027-02-13", days=11, pax=3, people=3, intent="báo giá", warn=["dưới 18"])),
+]
+
+
+def run_real_tests():
+    ok = 0
+    for msg, exp in REAL_TESTS:
+        r = extract_rules(msg, TODAY_REAL)
+        got = dict(countries=r["countries"], transit=r["transit"], region=r["region"],
+                   depart=r["depart"] and r["depart"].isoformat(), ret=r["return"] and r["return"].isoformat(),
+                   days=r["days"], pax=r["travellers"], plan=r["plan_code"], price=r["quoted_price"],
+                   people=len(r["people"]), invoice=r["invoice"], intent=r["intent"])
+        bad = {k: (v, got[k]) for k, v in exp.items() if k != "warn" and got[k] != v}
+        for w in exp.get("warn", []):
+            if not any(w in x for x in r["warnings"]):
+                bad["cảnh báo"] = (w, r["warnings"])
+        if exp.get("warn") == [] and r["warnings"]:
+            bad["cảnh báo thừa"] = r["warnings"]
+        ok += not bad
+        first = msg.splitlines()[0][:70]
+        print("OK  " if not bad else "SAI ", first, "" if not bad else f"\n     mong đợi/nhận: {bad}")
+    print(f"\n{ok}/{len(REAL_TESTS)} tin nhắn đại lý (kiểu thật) đọc đúng")
+
+
+def run_lesson_tests():
+    """Đo mức 'đã học': quy tắc hiện tại tự đọc đúng bao nhiêu bài học (không cần AI)."""
+    if not LESSONS:
+        print("Chưa có bai_hoc.json (hoặc file rỗng).")
+        return
+    ok = 0
+    for l in LESSONS:
+        e = l["expect"]
+        t = date.fromisoformat(l["today"]) if l.get("today") else date.today()
+        r = extract_rules(l["msg"], t)
+        bad = []
+        if e.get("to") and sorted(r["countries"]) != sorted(e["to"]): bad.append("nước")
+        if e.get("reg") and r["region"] != e["reg"]: bad.append("vùng")
+        if e.get("dep") and (r["depart"] and r["depart"].isoformat()) != e["dep"]: bad.append("ngày đi")
+        if e.get("ret") and (r["return"] and r["return"].isoformat()) != e["ret"]: bad.append("ngày về")
+        if e.get("pax") and r["travellers"] != e["pax"]: bad.append("số người")
+        if e.get("planCode") and r["plan_code"] != e["planCode"]: bad.append("gói")
+        ok += not bad
+        if bad:
+            print("CHƯA ĐÚNG", ", ".join(bad), "|", l["msg"].splitlines()[0][:70])
+    print(f"Quy tắc tự đọc đúng {ok}/{len(LESSONS)} bài học. Bài chưa đúng: AI (Qwen3) đọc, có ví dụ từ bài học.")
+
+
+def run_tests():
+    ok = 0
+    for msg, exp in TESTS:
+        r = extract(msg, TODAY, use_ai=False)
+        got = dict(region=r["region"], depart=r["depart"] and r["depart"].isoformat(),
+                   ret=r["return"] and r["return"].isoformat(), days=r["days"], pax=r["travellers"],
+                   family=r["family"], budget=r["budget"] and r["budget"]["value"])
+        bad = {k: (v, got[k]) for k, v in exp.items() if got[k] != v}
+        ok += not bad
+        print("OK  " if not bad else "SAI ", msg, "" if not bad else f"\n     mong đợi/nhận: {bad}")
+        if not bad:
+            print("     →", r["countries"], REGIONS.get(r["region"]), got["depart"], "→", got["ret"],
+                  f"{got['days']} ngày, {got['pax']} người", f"ngân sách {got['budget']:,}" if got["budget"] else "")
+    print(f"\n{ok}/{len(TESTS)} tin nhắn đọc đúng bằng quy tắc (chưa cần AI)")
+
+
+load_learning()
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "hoc":
+        print(f"Đã nạp {len(LEARNED_WORDS)} từ mới, {len(LESSONS)} bài học từ {LEARN_FILE}")
+        run_lesson_tests()
+    else:
+        run_tests()
+        print()
+        run_real_tests()
