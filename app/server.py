@@ -394,7 +394,8 @@ async def ai_status(request):
                                  "note": "Đã hết lượt AI trong giờ của tài khoản này trên web."}, headers={"Cache-Control": "no-store"})
         checks = await run_in_threadpool(claude_api.check_providers)
     return JSONResponse({"providers": checks, "used": used, "limit": config.CLAUDE_CALLS_PER_HOUR,
-                         "configured": claude_api.providers()}, headers={"Cache-Control": "no-store"})
+                         "configured": claude_api.providers(), "keys": claude_api.key_info(),
+                         "version": os.environ.get("RENDER_GIT_COMMIT", "")[:7] or "local"}, headers={"Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------- Excel (rooming list, danh sách khách)

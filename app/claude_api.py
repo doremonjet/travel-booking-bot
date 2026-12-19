@@ -24,12 +24,27 @@ class ClaudeError(Exception):
         self.code = code
 
 
+def _clean(v):
+    # bỏ khoảng trắng, xuống dòng, dấu nháy lỡ dán kèm trên Render
+    return v.strip().strip('"').strip("'").strip()
+
+
 def _key():
-    return os.environ.get("GEMINI_API_KEY", "").strip()
+    return _clean(os.environ.get("GEMINI_API_KEY", ""))
+
+
+def key_info():
+    """Mô tả khoá (không lộ khoá) để chẩn đoán: có thấy biến không, kiểu khoá, độ dài."""
+    def one(v):
+        if not v:
+            return "chưa thấy biến"
+        kind = "AQ. (khoá mới của AI Studio)" if v.startswith("AQ.") else "AIza (khoá cũ)" if v.startswith("AIza") else "gsk_ (Groq)" if v.startswith("gsk_") else "dạng lạ"
+        return f"{kind}, dài {len(v)} ký tự, đuôi …{v[-4:]}"
+    return {"gemini": one(_key()), "groq": one(_groq_key())}
 
 
 def _groq_key():
-    return os.environ.get("GROQ_API_KEY", "").strip()
+    return _clean(os.environ.get("GROQ_API_KEY", ""))
 
 
 def groq_model():
