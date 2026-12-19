@@ -47,7 +47,7 @@ def passport_result(details):
     surname = details.get("surname", "").strip()
     given = details.get("given_name", "").strip()
     pp = details.get("document_number", "")
-    if not surname or not re.fullmatch(r"[A-Z0-9]{5,9}", pp):
+    if not surname or not isinstance(pp, str) or not re.fullmatch(r"[A-Z0-9]{1,9}", pp):
         return None
     try:
         dob = date.fromisoformat(details["birth_date"])
@@ -154,8 +154,10 @@ def visual_result(text, source="tesseract"):
         if not value and i + 1 < len(lines) and (lines[i + 1] in ("HO", "TEN") or not _row(lines[i + 1])):
             value = lines[i + 1]
         if field == "passport_no":
-            value = value.replace(" ", "")
-            value = value if re.fullmatch(r"[A-Z0-9]{6,12}", value) and any(c.isdigit() for c in value) else None
+            # Số hộ chiếu in trên giấy có thể ngắn/dài, có chữ, số hoặc dấu phân cách.
+            # Không xóa ký tự; VIZ luôn yêu cầu nhân viên đối chiếu với bản gốc.
+            value = value.strip()
+            value = value if 1 <= len(value) <= 64 and re.search(r"[A-Z0-9]", value) and re.fullmatch(r"[A-Z0-9][A-Z0-9 .\/\-]*", value) and not _row(value) else None
         elif field in ("dob", "expiry", "issue_date"):
             value = _printed_date(value, label)
         elif field in ("surname", "given_names", "full_name", "nationality"):
