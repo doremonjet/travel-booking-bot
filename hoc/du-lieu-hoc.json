@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797707379,
+ "saved_at": 1797707499,
  "lessons": [
   {
    "id": "mgbxwn5",
@@ -16,10 +16,10 @@
      "dep": "2027-02-15",
      "ret": "2027-02-28",
      "pax": 3,
-     "planCode": null
+     "planCode": "C"
     },
     "today": "2026-12-20",
-    "at": 1797707377700,
+    "at": 1797707438846,
     "source": "claude",
     "verified": false
    }
