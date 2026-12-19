@@ -214,3 +214,54 @@ globalThis.fetch = async (url, opts) => {
 """
     proc = subprocess.run(["node", "-"], input=js, text=True, capture_output=True, timeout=20)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_passport_international_formats():
+    from datetime import date
+    from app import engine, nhan_dien, passport_ocr
+    for code in ("1234567", "A1234", "AB-1234", "P1234567A", "9876543210123456789", "ABCDEF", "AB 1234"):
+        p = passport_ocr.visual_result("PASSPORT\nPassport No. " + code + "\nFull name NGUYEN VAN TEST\nDate of birth 02 JAN 1985")
+        assert p and p["passport_no"] == code and p["requires_review"] and not p["checksum_valid"], code
+        b = engine.blank()
+        b["people"] = [{"name": "NGUYEN VAN TEST", "dob": "1985-01-02", "passport": code}]
+        errors, warns = engine.validate(b)
+        assert not any("hộ chiếu" in x for x in errors), (code, errors)
+    # Dữ liệu nhập tay không bị chặn bởi mẫu quốc gia, ký tự lạ chỉ cảnh báo.
+    b = engine.blank()
+    b["people"] = [{"name": "NGUYEN VAN TEST", "dob": "1985-01-02", "passport": "A#12"}]
+    errors, warns = engine.validate(b)
+    assert not any("hộ chiếu" in x for x in errors) and any("đối chiếu" in x for x in warns)
+    for code in ("1234567", "A1234", "AB-1234", "P1234567A", "9876543210123456789"):
+        people, _, _ = nhan_dien.extract_people("NGUYEN VAN TEST MR 02/01/1985 " + code, date(2026, 12, 19))
+        assert people and people[0]["passport"] == code, (code, people)
+    people, _, _ = nhan_dien.extract_people("NGUYEN VAN TEST\nDOB 02/01/1985\nPassport No: AB-1234", date(2026, 12, 19))
+    assert people and people[0]["passport"] == "AB-1234", people
+
+
+def test_browser_passport_rules():
+    import pathlib
+    import re
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("node"):
+        pytest.skip("Node.js not installed")
+    html = (pathlib.Path(__file__).parents[1] / "web" / "app.html").read_text(encoding="utf-8")
+    script = re.search(r"<script>([\s\S]*?)</script>", html).group(1)
+    check = subprocess.run(["node", "--check"], input=script, text=True, capture_output=True, timeout=20)
+    assert check.returncode == 0, check.stderr
+    start = html.index("const passportText=")
+    end = html.index("function classifyDate", start)
+    js = html[start:end] + """
+const assert=require('node:assert/strict');
+for (const code of ['1234567','A1234','AB-1234','P1234567A','ABCDEF','AB 1234','1234567890123456789']) {
+ assert.equal(passportText(code), code); assert.equal(passportTypical(code),true);
+}
+assert.equal(passportText('  AB#12  '),'AB#12');assert.equal(passportTypical('AB#12'),false);
+assert.equal(passportCandidates('passport no: AB-1234')[0].v,'AB-1234');
+assert.equal(passportCandidates('passport no: 1234567')[0].v,'1234567');
+assert.equal(passportToken('02/01/1985'),false);
+assert.equal(passportCandidates('5n4d 1500k 20DEC2026').length,0);
+"""
+    proc = subprocess.run(["node", "-"], input=js, text=True, capture_output=True, timeout=20)
+    assert proc.returncode == 0, proc.stderr
