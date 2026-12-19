@@ -221,6 +221,9 @@ const MONS='jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),MON=Obje
 let ALIASES=Object.entries(CD.C).flatMap(([name,[r,al]])=>al.map(a=>[a,name,r])).sort((a,b)=>b[0].length-a[0].length);
 const NC=new Set(CD.NC),VNA=new Set(CD.VNA),NUMW={mot:1,hai:2,ba:3,bon:4,nam:5,sau:6,bay:7,tam:8,chin:9,muoi:10};
 const STOP=new Set(['bao','hiem','du','lich','nguoi','ngay','thang','chi','anh','em','oi','cho','mua','goi','khach','can','muon','di']);
+// Ngữ cảnh nhân viên đã dạy là KHÔNG phải số hộ chiếu (chữ đứng ngay trước mã), vd "no" trong "NO. 9A99"
+let NOTPP=new Set();
+const ADDRESS_LINE=/^(?:add|addr|address|dc|d\/c|dia chi|cho o|noi o)\b\s*[:.]?/;
 const TITLE_SEX={mr:'M',mstr:'M',ms:'F',mrs:'F',miss:'F'};
 const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c.push(Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1])));p=c}return 1-p[b.length]/Math.max(a.length,b.length,1)}
@@ -321,7 +324,8 @@ function findFreePeople(n,today){
   const ents=[];
   for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/.\-a-z])/g)){
     const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today);if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
-  for(const p of passportCandidates(n))if(!ents.some(e=>p.s<e.e&&p.e>e.s))ents.push(p);
+  const prevW=s=>{const m=/([a-z]+)[^a-z0-9]*$/.exec(n.slice(Math.max(0,s-24),s));return m?m[1]:''};
+  for(const p of passportCandidates(n))if(!ents.some(e=>p.s<e.e&&p.e>e.s)&&!NOTPP.has(prevW(p.s)))ents.push(p);
   ents.sort((a,b)=>a.s-b.s);
   const words=[...n.matchAll(/(?<![a-z0-9])[a-z]+(?![a-z0-9])/g)].map(m=>({w:m[0],s:m.index,e:m.index+m[0].length}));
   const names=[];
@@ -356,6 +360,8 @@ function extractPeople(text,today){
     const k=d=>d?+d:null;if(p.name&&!people.some(x=>x.name==p.name&&k(x.dob)===k(p.dob)))people.push(p)};
   for(const line of text.split(/\r?\n/)){
     const s=line.trim();let m;
+    // dòng địa chỉ (ADD:, Address, ĐC, Địa chỉ): không đọc tên / số hộ chiếu trong địa chỉ (vd "NO. 9A99")
+    if(ADDRESS_LINE.test(sa(s)))continue;
     if(m=/^([PFI])\/([A-Z]{3})\/([A-Z0-9.\-]{1,64})\/([A-Z]{3})\/(\d{2}[A-Z]{3}\d{2})\/([MF])\/(\d{2}[A-Z]{3}\d{2})\/([^\/]+)\/([^\/]+?)$/i.exec(s)){
       add({name:m[8]+' '+m[9],passport:m[3].toUpperCase(),nationality:m[4].toUpperCase(),dob:ddmmm(m[5],today),sex:m[6].toUpperCase(),expiry:ddmmm(m[7],today,'exp')});continue}
     if(/(?:^|\s)\d+\.\d+[A-Z]+\//.test(s)){
@@ -374,6 +380,9 @@ function extractPeople(text,today){
     if((m=/^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9\/.\-]+){1,4})\s*$/.exec(u))&&s==s.toUpperCase()){
       const tk=m[3].trim().split(/\s+/),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&passportToken(x));
       if(ds.length||pp.length){add({name:m[1],title:m[2],sex:TITLE_SEX[m[2].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
+    // dòng chỉ có họ tên viết hoa, chưa kèm ngày sinh / hộ chiếu: "TRAN THI MAU"
+    {const w=sa(s).split(/\s+/).filter(Boolean);
+      if(s&&s==s.toUpperCase()&&w.length>=2&&w.length<=5&&SURNAMES.has(w[0])&&w.every(x=>/^[a-z]+$/.test(x))&&!w.slice(1).some(x=>NAME_STOP.has(x))&&!CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(w.join(' ')))){add({name:w.join(' ').toUpperCase()});continue}}
     rest.push(line);
   }
   const restText=normalizeSeps(rest.join('\n'));let fr=findFreePeople(sa(rest.join('\n')),today);
@@ -492,7 +501,7 @@ function extract(text,today=todayD()){
   if(m=/y te\s*(1[.,]5|1|2)\s*ty/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),med:+m[1].replace(',','.')};
   if(m=/tai nan\s*(400|1|2|5)\b/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),pa:m[1]=='400'?400:m[1]*1000};
   if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy/.test(n))o.plan={...(o.plan||{med:1,pa:400}),ex:true};
-  if(m=/\b(?:goi|plan|muc|hang|loai)\s*([a-c])\b/.exec(n))o.planCode=m[1].toUpperCase();else if(/co ban|re nhat|loai re/.test(n))o.planCode='CƠ BẢN';
+  if(m=/\b(?:goi|plan|muc|hang|loai)\s*([a-c])([125])?\b/.exec(n))o.planCode=m[1].toUpperCase()+(m[2]||'');else if(/co ban|re nhat|loai re/.test(n))o.planCode='CƠ BẢN';
   o.price=parsePrice(n);
   o.intent=/bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien/.test(whole)?'báo giá':/\bmua\b|\bxuat\b|lam giup|nho em|\bbook/.test(whole)?'mua':null;
   o.invoice=/hoa don|\bvat\b|xuat hd/.test(whole);
@@ -519,6 +528,8 @@ const mkPlan=(cls,pa,inc,car=false)=>({cls,med:MEDV[cls],pa,inc,car});
 // Gói đại lý hay gọi: C = y tế C + tai nạn 400tr + sự cố bất ngờ C (khớp 2 báo giá thật 452k, 408k, 3.632k);
 // A = y tế A + tai nạn 5 tỷ + sự cố A (khớp báo giá thật 904k); B: mức tai nạn CHƯA có báo giá thật để đối chiếu.
 const CODE={A:mkPlan('A',5000,'A'),B:mkPlan('B',1000,'B'),C:mkPlan('C',400,'C')};CODE['CƠ BẢN']=CODE.C;
+// Đại lý viết "A2" = hạng A + tai nạn 2 tỷ (+ sự cố bất ngờ cùng hạng): PLAN A2 toàn cầu 14 ngày = 854k khớp biểu phí
+for(const c of 'ABC')for(const k of [1,2,5])CODE[c+k]=mkPlan(c,k*1000,c);
 const SUGG=CODE.C;
 const PLANS=[];for(const c of['C','B','A'])for(const pa of[400,1000,2000,5000])for(const inc of[null,c])PLANS.push(mkPlan(c,pa,inc));
 const paName=pa=>!pa?'không':pa==400?'400 triệu':pa/1000+' tỷ';
@@ -535,7 +546,7 @@ function priceMatches(b){
   if(!b.price||!b.reg||!b.days)return[];const f=b.family?1:0,out=[];
   for(const c of['A','B','C'])for(const pa of[0,400,1000,2000,5000])for(const inc of[null,'A','B','C']){
     const p=mkPlan(c,pa,inc),x=parts({...b,pax:1},p);if(x&&Math.abs(x.unit-b.price)<1000)out.push(p)}
-  const code=b.planCode&&b.planCode!='CƠ BẢN'?b.planCode:null;
+  const code=b.planCode&&b.planCode!='CƠ BẢN'?b.planCode[0]:null;
   return out.sort((p,q)=>(q.cls==code)-(p.cls==code)||(q.inc==q.cls)-(p.inc==p.cls));
 }
 function planOf(b){
@@ -584,7 +595,9 @@ function mergeInto(b,o,text){
   // số hộ chiếu / ngày sinh gửi lẻ -> điền cho người còn thiếu, theo thứ tự
   const known=new Set(b.people.map(p=>p.passport));
   const onlyCodes=text.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-  const loosePP=[...new Set([...passportCandidates(sa(text)).map(x=>x.v),...(onlyCodes.every(x=>x.length>=4&&passportToken(x))?onlyCodes.map(passportText):[])])].filter(x=>!known.has(x));
+  const ppText=sa(text).split('\n').filter(l=>!ADDRESS_LINE.test(l.trim())).join('\n');   // bỏ dòng địa chỉ
+  const ppPrev=(t,s)=>{const m=/([a-z]+)[^a-z0-9]*$/.exec(t.slice(Math.max(0,s-24),s));return m?m[1]:''};
+  const loosePP=[...new Set([...passportCandidates(ppText).filter(x=>!NOTPP.has(ppPrev(ppText,x.s))).map(x=>x.v),...(onlyCodes.every(x=>x.length>=4&&passportToken(x))?onlyCodes.map(passportText):[])])].filter(x=>!known.has(x));
   for(const pp of loosePP){const q=b.people.find(p=>!p.passport);if(q){q.passport=pp;known.add(pp)}}
   const ag=agesFrom(text);if(ag.length){b.ages=ag;if(!b.statedPax)b.statedPax=ag.length}
   contacts(b,text);
@@ -660,7 +673,7 @@ async function route(raw){
   if(it.k=='inquiry'&&!o.to.length&&!o.reg&&!o.dep&&!o.people.length&&!S.editing)return doInquiry(raw);
   if(L.sample&&$('aimode').checked){
     const t=typing('AI đang đọc tin…');
-    try{const a=await aiExtract(text);if(a){o=combine(a,o);src='AI đọc tin';fromClaude=true}}
+    S.lastText=text;try{const a=await aiExtract(text);if(a){o=combine(a,o);src='AI đọc tin';fromClaude=true}}
     catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src=e&&e.code=='rate_limited'?'Quy tắc đọc tin (AI đang quá giới hạn)':'Quy tắc đọc tin (AI chưa đọc được)'}
     t.remove();
   }
@@ -707,6 +720,7 @@ const L={db:null,sample:null,aliases:[],lessons:[],mode:'loading',canWrite:true}
 const iso=d=>d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):null;
 const fromIso=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?mk(+m[1],+m[2],+m[3]):null};
 function applyAliases(){
+  NOTPP=new Set(L.aliases.filter(a=>a.kind=='notpp'&&a.word).map(a=>a.word));
   for(const a of L.aliases)if(a.country&&!CD.C[a.country])CD.C[a.country]=[REG[a.reg]?a.reg:'WW',[]];
   ALIASES=BASE_ALIASES.concat(L.aliases.filter(a=>a.word&&CD.C[a.country]).map(a=>[a.word,a.country,CD.C[a.country][0]])).sort((x,y)=>y[0].length-x[0].length);
 }
@@ -805,7 +819,8 @@ Quy tắc:
 - region: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác. Nhiều nước thì lấy vùng rộng nhất. "toàn cầu" = WW.
 - Ngày không ghi năm là lần gần nhất sắp tới (nếu đã qua dưới 60 ngày thì vẫn năm nay). "đến hết 16/1" thì ngày về là 16/1. PNR: ngày đi = chặng đầu rời Việt Nam, ngày về = chặng cuối về Việt Nam (+1 ngày nếu có #). "5 ngày 4 đêm" = days 5.
 - travellers = tổng số người kể cả trẻ em. people = từng người có tên trong tin; name in hoa không dấu theo thứ tự HỌ TÊN; năm sinh 2 chữ số là thế kỷ 20 nếu thành năm tương lai.
-- plan_code: "gói A", "plan A", "mức C" -> "A"/"C"; "gói cơ bản", "loại rẻ nhất" -> "CƠ BẢN".
+- plan_code: "gói A", "plan A", "mức C" -> "A"/"C"; "PLAN A2", "gói B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "gói cơ bản", "loại rẻ nhất" -> "CƠ BẢN".
+- passport: chỉ điền khi tin ghi rõ là hộ chiếu (HC, PP, passport) hoặc mã đứng cùng dòng với họ tên/ngày sinh. KHÔNG lấy số nhà, số phòng, số căn hộ trong địa chỉ (dòng ADD:, Address, Địa chỉ, ĐC), mã chuyến bay, mã đặt chỗ, số điện thoại.
 - quoted_price_per_person: giá đại lý/khách ghi ("904k" = 904000). budget: chỉ khi khách nói ngân sách ("tầm", "dưới", "trên").
 - health_flag: true nếu có WCHR, xe lăn, bệnh, mang thai.
 ${words}${ctx}${ex?'Ví dụ nhân viên đã xác nhận đúng:\n'+ex+'\n':''}Trả về đúng một đối tượng JSON, không thêm chữ nào khác:
@@ -818,7 +833,16 @@ ${text.slice(0,4000)}
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000);
   try{const v=await L.sample.json(prompt,{signal:ctl.signal});return v&&typeof v=='object'&&!Array.isArray(v)?v:null}finally{clearTimeout(tm)}
 }
+// Mã nằm trong dòng địa chỉ, hoặc đứng sau chữ nhân viên đã dạy là "không phải hộ chiếu" -> không phải số hộ chiếu
+function notPassportInText(pp,text){
+  const lines=sa(text).split('\n'),c=sa(pp);
+  const inAddr=lines.some(l=>ADDRESS_LINE.test(l.trim())&&l.includes(c)),other=lines.some(l=>!ADDRESS_LINE.test(l.trim())&&l.includes(c));
+  if(inAddr&&!other)return true;
+  const t=sa(text),i=t.indexOf(c);if(i<0)return false;const m=/([a-z]+)[^a-z0-9]*$/.exec(t.slice(Math.max(0,i-24),i));
+  return !!(m&&NOTPP.has(m[1]));
+}
 function combine(a,r){
+  const joinedText=(r&&r.raw)||S.lastText||'';
   const today=todayD(),int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi?x:null;
   const canon=x=>{x=String(x||'').trim().slice(0,40);return Object.keys(CD.C).find(c=>sa(c)==sa(x))||x};
   const okTrip=d=>d&&dayDiff(d,today)>=-60&&dayDiff(d,today)<=400;
@@ -827,7 +851,8 @@ function combine(a,r){
   let dep=fromIso(a.depart);if(!okTrip(dep))dep=null;
   let ret=fromIso(a.return);if(!(ret&&dep&&ret>=dep&&dayDiff(ret,dep)<=400))ret=null;
   const people=(Array.isArray(a.people)?a.people:[]).slice(0,40).map(p=>{
-    const dob=fromIso(p&&p.dob),exp=fromIso(p&&p.passport_expiry),pp=passportText(p&&p.passport);
+    const dob=fromIso(p&&p.dob),exp=fromIso(p&&p.passport_expiry);let pp=passportText(p&&p.passport);
+    if(pp&&notPassportInText(pp,joinedText))pp=null;   // AI lấy nhầm số trong địa chỉ / ngữ cảnh đã dạy
     return{name:sa(String(p&&p.name||'')).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
       dob:dob&&dob<=today&&dob.getFullYear()>=1900?dob:null,passport:pp,expiry:exp,
       sex:['M','F'].includes(p&&p.sex)?p.sex:null,relation:p&&p.relation?sa(String(p.relation)).slice(0,12):null}}).filter(p=>p.name);
@@ -836,7 +861,7 @@ function combine(a,r){
   const reg=['SEA','ASIA','WW'].includes(a.region)?a.region:(to.length?to.map(c=>CD.C[c]?.[0]).filter(Boolean).reduce((x,y)=>RANK[y]>RANK[x]?y:x,'SEA'):null);
   const bv=int(a.budget_per_person,50000,50000000);
   const o={to:to.length?to:r.to,transit:to.length?transit:r.transit,reg:reg||r.reg,dep:dep||r.dep,ret:ret||(dep?null:r.ret),days:int(a.days,1,400)||(dep?null:r.days),
-    people:people.length?people:r.people,plan:r.plan,planCode:typeof a.plan_code=='string'&&/^([A-C]|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():r.planCode,
+    people:people.length?people:r.people,plan:r.plan,planCode:typeof a.plan_code=='string'&&/^([A-C][125]?|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():r.planCode,
     price:int(a.quoted_price_per_person,30000,100000000)||r.price,budget:bv?{v:bv,min:a.budget_type=='min',total:false,raw:''}:r.budget,
     intent:['mua','báo giá'].includes(a.intent)?a.intent:r.intent,invoice:!!a.invoice||r.invoice,
     statedPax:int(a.travellers,1,60)||r.statedPax,kidsStated:int(a.children,0,30)||r.kidsStated||0,familyStated:r.familyStated,
@@ -866,7 +891,7 @@ function validTrip(a){
   const nw=a.new_word&&typeof a.new_word=='object'?a.new_word:{};
   const word=sa(String(nw.word||'')).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim().slice(0,30);
   return{to,reg:['SEA','ASIA','WW'].includes(a.region)?a.region:null,dep,ret,days:int(a.days,1,180),pax:int(a.travellers,1,60),
-    planCode:typeof a.plan_code=='string'&&/^([A-C]|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():null,
+    planCode:typeof a.plan_code=='string'&&/^([A-C][125]?|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():null,
     word:word.length>=2?word:null,wordCountry:nw.country?canon(nw.country):null,explain:typeof a.explain=='string'?a.explain.slice(0,300):''};
 }
 async function aiFix(hint){
@@ -989,6 +1014,14 @@ function learnFromEdit(){
       today:iso(todayD()),at:Date.now()},'m'+hashStr(msgs.join('\n')))}catch(e){}
   },800);
 }
+// Nhân viên bỏ/sửa một số hộ chiếu bot đọc từ tin -> nhớ chữ đứng trước mã đó là ngữ cảnh "không phải hộ chiếu"
+async function learnNotPassport(code){
+  const n=sa(S.msgs.join('\n')),c=sa(code),i=n.indexOf(c);if(i<0)return;
+  const m=/([a-z]+)[^a-z0-9]*$/.exec(n.slice(Math.max(0,i-24),i));const w=m&&m[1];
+  if(!w||/^(hc|pp|passport|chieu|so|number|no)$/.test(w)&&!/\b(add|address|dia chi|dc)\b/.test(n.slice(Math.max(0,i-60),i)))return;
+  NOTPP.add(w);const doc={kind:'notpp',word:w,source:'staff',at:Date.now()};
+  try{if(L.db)await L.db.collection('aliases').doc('notpp-'+w).set(doc);else{L.aliases=L.aliases.filter(a=>a.id!='notpp-'+w).concat({id:'notpp-'+w,...doc});saveLocal()}}catch(e){}
+}
 let editNote=null;
 function noteEdit(label){
   // gom các lần sửa liên tiếp vào 1 tin nhắn để chat không bị dài
@@ -1008,8 +1041,10 @@ async function applyEdit(fn,label){
   const b=S.b;
   if(S.stage=='sent'){S.editing=S.lastId;S.stage='collect'}
   S.undo=(S.undo||[]).slice(-19);S.undo.push({b:JSON.stringify(enc(b)),label});
-  const before=snapOf(b);
+  const before=snapOf(b),ppBefore=new Set(b.people.map(p=>p.passport).filter(Boolean));
   const r=fn(b);if(r===false){S.undo.pop();return bot('Em chưa hiểu giá trị mới, anh/chị kiểm tra lại giúp em.')}
+  const ppAfter=new Set(b.people.map(p=>p.passport).filter(Boolean));
+  for(const old of ppBefore)if(!ppAfter.has(old))learnNotPassport(old);
   b.diff=[];finalize(b,todayD());
   if(!track(b,before,'Nhân viên').length)(b.hist=b.hist||[]).push({at:Date.now(),by:'Nhân viên',changes:[label]});
   if(S.stage=='confirm')S.stage='collect';

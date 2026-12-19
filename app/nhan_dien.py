@@ -428,6 +428,7 @@ def normalize_seps(t: str) -> str:
 SLASH_NAME = r"^([A-Z][A-Z'\-]+)\s*/\s*([A-Z][A-Z' \-]*?)(?:\s+(MR|MRS|MS|MISS|MSTR))?((?:[\s,;:]+(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|(?=[A-Z0-9.\-]*\d)[A-Z0-9][A-Z0-9.\-]{1,63}|DOB|NS|HC|PP|EXP))*)[\s,;:.]*$"
 
 
+ADDRESS_LINE = re.compile(r"^(?:add|addr|address|dc|d/c|dia chi|cho o|noi o)\b\s*[:.]?")
 TITLE_LINE = r"^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9/.\-]+){1,4})\s*$"
 
 
@@ -442,6 +443,9 @@ def extract_people(text, today):
 
     for line in text.splitlines():
         s = line.strip()
+        # 0) Dòng địa chỉ (ADD:, Address, ĐC, Địa chỉ): không đọc tên / số hộ chiếu trong địa chỉ (vd "NO. 9A99")
+        if ADDRESS_LINE.match(strip_accents(s).lower()):
+            continue
         # 1) Chuỗi hộ chiếu của hãng bay (DOCS): P/VNM/E01234567/VNM/27SEP92/M/09SEP34/TRAN/VAN AN
         if m := re.match(r"^([PFI])/([A-Z]{3})/([A-Z0-9.\-]{1,64})/([A-Z]{3})/(\d{2}[A-Z]{3}\d{2})/([MF])/(\d{2}[A-Z]{3}\d{2})/([^/]+)/([^/]+?)$", s, re.I):
             add(name=f"{m.group(8)} {m.group(9)}", passport=m.group(3).upper(), nationality=m.group(4).upper(),
@@ -484,8 +488,14 @@ def extract_people(text, today):
                 add(name=m.group(1), title=m.group(2), sex=TITLE_SEX.get(t), dob=_any_date(ds[0], today) if ds else None,
                     expiry=_any_date(ds[1], today, "exp") if len(ds) > 1 else None, passport=pp[0] if pp else None)
                 continue
+        # 6) Dòng chỉ có họ tên viết hoa, chưa kèm ngày sinh / hộ chiếu: "TRAN THI MAU"
+        w = strip_accents(s).lower().split()
+        if s and s == s.upper() and 2 <= len(w) <= 5 and w[0] in SURNAMES and all(re.fullmatch(r"[a-z]+", x) for x in w) \
+                and not any(x in NAME_STOP for x in w[1:]) and not any(re.search(rf"\b{v}\b", " ".join(w)) for v in VN_PLACES):
+            add(name=" ".join(w).upper())
+            continue
         rest.append(line)
-    # 6) Phần còn lại: nhận dạng tên, ngày sinh, hộ chiếu ở bất kỳ đâu trong đoạn chữ
+    # 7) Phần còn lại: nhận dạng tên, ngày sinh, hộ chiếu ở bất kỳ đâu trong đoạn chữ
     rest_text = normalize_seps("\n".join(rest))
     # Đọc trên chữ gốc trước (giữ số hộ chiếu có "/" hoặc "-"); nếu tên bị dính dấu "/", "-", ";"
     # (vd "Nguyễn Văn An/12/03/1985/C1234567") thì đọc lại trên chữ đã tách dấu và lấy kết quả nhiều người hơn.
@@ -729,8 +739,8 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["plan"] = {**(out["plan"] or {"med": 1, "pa": 400}), "extra": True}
 
     # gói theo mã / giá đại lý báo / yêu cầu
-    if m := re.search(r"\b(?:goi|plan|muc|hang|loai)\s*([a-c])\b", n):
-        out["plan_code"] = m.group(1).upper()
+    if m := re.search(r"\b(?:goi|plan|muc|hang|loai)\s*([a-c])([125])?\b", n):
+        out["plan_code"] = m.group(1).upper() + (m.group(2) or "")     # "A2" = hạng A, tai nạn 2 tỷ
     elif re.search(r"co ban|re nhat|loai re", n):
         out["plan_code"] = "CƠ BẢN"
     out["quoted_price"] = parse_price(n)
@@ -959,6 +969,8 @@ TESTS = [
 # Tin nhắn THẬT của đại lý (đã thay tên, số hộ chiếu, ngày sinh bằng dữ liệu giả). Hôm nay giả định 19/12/2026.
 TODAY_REAL = date(2026, 12, 19)
 REAL_TESTS = [
+    ("BOOK GIÚP EM BẢO HIỂM ĐI PHÁP – TOÀN CẦU\nTRAN THI MAU\nADD: No. 10, Alley 10, Pho Mau Street, Ward 1, Province X\nLE VAN THU\nADD: NO. 9A99, Building C6, Toa Mau, 119 Pho Thu Street, Ward 2, Hanoi\nTHỜI GIAN: TỪ 07/01/2027 ĐẾN 20/01/2027\nPLAN  A2 854K",
+     dict(countries=["Pháp"], region="WW", depart="2027-01-07", ret="2027-01-20", days=14, pax=2, plan="A2", price=854000, people=2)),
     ("SANTOS MARIA LUZ  MS  14/02/1970  P1234567A\nKAUR PREET MS  19/06/2001   AB123456\nTHAPA RAM MR  24/08/1980  123456789\nLE VAN MOT  MR  C1234567  09/08/1997\nSMITH ANNA  MS  987654321  29/04/1998",
      dict(people=5, pax=5)),
     ("SANTOS/MARIA LUZ \nKAUR/PREET\nHành trình : HONGKONG- SGN - HONGKONG\n20/11 - 07/12",
