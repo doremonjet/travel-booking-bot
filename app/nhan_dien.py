@@ -487,8 +487,13 @@ def extract_people(text, today):
         rest.append(line)
     # 6) Phần còn lại: nhận dạng tên, ngày sinh, hộ chiếu ở bất kỳ đâu trong đoạn chữ
     rest_text = normalize_seps("\n".join(rest))
+    # Đọc trên chữ gốc trước (giữ số hộ chiếu có "/" hoặc "-"); nếu tên bị dính dấu "/", "-", ";"
+    # (vd "Nguyễn Văn An/12/03/1985/C1234567") thì đọc lại trên chữ đã tách dấu và lấy kết quả nhiều người hơn.
     free, cleaned = find_free_people(strip_accents("\n".join(rest)), today)
     cleaned = normalize_seps(cleaned)
+    free2, cleaned2 = find_free_people(strip_accents(rest_text), today)
+    if len(free2) > len(free):
+        free, cleaned = free2, cleaned2
     for p in free:
         add(**{k: v for k, v in p.items()})
     return people, rest_text, cleaned

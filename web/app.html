@@ -375,8 +375,10 @@ function extractPeople(text,today){
       if(ds.length||pp.length){add({name:m[1],title:m[2],sex:TITLE_SEX[m[2].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
     rest.push(line);
   }
-  const restText=normalizeSeps(rest.join('\n')),fr=findFreePeople(sa(rest.join('\n')),today);
+  const restText=normalizeSeps(rest.join('\n'));let fr=findFreePeople(sa(rest.join('\n')),today);
   fr.cleaned=normalizeSeps(fr.cleaned);
+  // tên dính dấu "/", "-", ";": đọc lại trên chữ đã tách dấu, lấy kết quả nhiều người hơn
+  {const fr2=findFreePeople(sa(restText),today);if(fr2.people.length>fr.people.length)fr=fr2}
   for(const p of fr.people)add(p);
   return{people,rest:restText,cleaned:fr.cleaned};
 }
