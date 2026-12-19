@@ -152,13 +152,13 @@ Render gói Free không có ổ đĩa: mỗi lần deploy / khởi động lại
 - Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate: Repository access = Only select repositories (repo này), Permissions → Repository → **Contents: Read and write**.
 - Kiểm tra trong chat: gõ "kiểm tra sao lưu"; nhân viên PCV gõ "sao lưu ngay" để ghi ngay. API: `GET /api/backup/status`, `POST /api/backup/now` (PCV).
 
-## Quy tắc và AI đọc song song
+## Kết quả cuối là của AI; quy tắc làm bản nháp và học từ AI
 
-Mỗi tin booking: AI (Gemini → Groq) **bắt đầu đọc ngay**, cùng lúc quy tắc đọc. Quy tắc trả kết quả trước (gần như tức thì); AI xong thì tự đối chiếu (`reconcileAI`):
+Mỗi tin booking (khi bật AI): bộ quy tắc đọc xong tức thì → **bản nháp** gửi kèm cho AI (Gemini → Groq). AI chỉ đối chiếu, giữ chỗ đúng, sửa chỗ sai, bổ sung chỗ thiếu → bot **chỉ trả một kết quả: kết quả cuối của AI**.
 
-- **Khớp** → không làm gì thêm; nếu đơn đủ và bật "Tự gửi" thì lúc này mới gửi PCV (đang chờ AI thì không tự gửi).
-- **Khác** → sửa đơn theo AI (ưu tiên AI), báo rõ chỗ khác ("ngày đi: 10/01 → 11/01"), có nút **Giữ theo quy tắc (hoàn tác)**; lưu bài học AI (chờ xác nhận) để lần sau đọc đúng; đơn chuyển sang chờ bấm gửi.
-- Quy tắc không chắc (`ruleGap`) → chờ AI luôn (AI đã chạy từ trước nên chờ ít hơn). AI lỗi / hết lượt → giữ kết quả quy tắc.
+- Chỗ quy tắc đọc khác AI được ghi trên dòng nguồn ("bot học từ AI: quy tắc đọc sai …"), lưu bài học (chờ xác nhận khi PCV hoàn tất đơn) và từ mới; nếu AI đề xuất quy tắc theo khuôn (từ chỉ nước, cụm chữ → lệnh, cụm chữ → gói, chữ không-phải-hộ-chiếu) thì lưu luôn để lần sau quy tắc tự đọc đúng.
+- Ghi chú (bot học, quy tắc mới, câu hỏi lại, AI không chạy) nằm chung trong một tin trả lời.
+- AI lỗi / hết lượt → trả kết quả quy tắc, kèm lý do. Câu chào, "ok", lệnh có sẵn (tra trạng thái, huỷ, sửa ô…) không gọi AI.
 
 ## Quy tắc trước, AI khi cần (nhanh) + bot tự học quy tắc
 
