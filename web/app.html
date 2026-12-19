@@ -283,7 +283,7 @@ function parseBudget(n){
   let m=new RegExp(`\\b${pre}\\s*(\\d+(?:[.,]\\d+)?)\\s*(trieu|tr|cu|k|nghin|ngan)\\b\\s*${per}`).exec(n),v;
   if(m)v=parseFloat(m[2].replace(',','.'))*(/^(trieu|tr|cu)$/.test(m[3])?1e6:1e3);
   else{m=new RegExp(`\\b${pre}\\s*(\\d{1,3}(?:\\.\\d{3}){1,2})\\s*(d|dong|vnd)?\\b\\s*${per}`).exec(n);if(!m)return null;v=+m[2].replace(/\./g,'')}
-  return{v:Math.trunc(v),min:['tren','tu','hon'].includes(m[1]),total:/tong|ca nha|tat ca|ca doan/.test(n)&&!m[4],raw:m[0]};
+  return{v:Math.trunc(v),min:['tren','tu','hon'].includes(m[1]),approx:['khoang','tam','ngan sach','budget'].includes(m[1]),total:/tong|ca nha|tat ca|ca doan/.test(n)&&!m[4],raw:m[0]};
 }
 function parsePrice(n){
   for(const m of n.matchAll(/(?<![\d\/.,])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d)?)\s*(k|tr|trieu|nghin|ngan|d|dong|vnd)?\b/g)){
@@ -543,7 +543,16 @@ function extract(text,today=todayD()){
   if(m=/y te\s*(1[.,]5|1|2)\s*ty/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),med:+m[1].replace(',','.')};
   if(m=/tai nan\s*(400|1|2|5)\b/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),pa:m[1]=='400'?400:m[1]*1000};
   if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy/.test(n))o.plan={...(o.plan||{med:1,pa:400}),ex:true};
+  // Quyền lợi y tế -> gói (theo anh Đạt): 2 tỷ = A, 1,5 tỷ (1 tỷ rưỡi) = B, 1 tỷ = C. Không áp dụng cho "tai nạn ... tỷ".
+  o._medCls=null;
+  for(const mm of n.matchAll(/(?:quyen loi|y te|chi phi y te|muc bao hiem|so tien bao hiem|goi)\s*(?:y te\s*)?(?:khoang|tam|la|toi da|muc|tri gia|co|:)?\s*(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b/g)){
+    if(/tai nan\s*$/.test(n.slice(Math.max(0,mm.index-12),mm.index)))continue;
+    const v=mm[2]?1.5:+mm[1].replace(',','.'),cls=MED2CLS[v];
+    if(cls){if(o.plan&&/tai nan\s*(400|1|2|5)\b/.test(n))o.plan={...o.plan,med:v};else o._medCls=cls}
+    break}
   if(m=/\b(?:goi|plan|muc|hang|loai)\s*([a-c])([125])?\b/.exec(n))o.planCode=m[1].toUpperCase()+(m[2]||'');else if(/co ban|re nhat|loai re/.test(n))o.planCode='CƠ BẢN';
+  if(!o.planCode&&o._medCls){o.planCode=o._medCls;o.plan=null}
+  delete o._medCls;
   o.price=parsePrice(n);
   o.intent=/bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien/.test(whole)?'báo giá':/\bmua\b|\bxuat\b|lam giup|nho em|\bbook/.test(whole)?'mua':null;
   o.invoice=/hoa don|\bvat\b|xuat hd/.test(whole);
@@ -749,7 +758,8 @@ Quy tắc đọc dữ liệu (data):
 - countries: nước đến bằng tiếng Việt, không gồm nước quá cảnh (đưa vào transit). region: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = còn lại; khách nước ngoài vào Việt Nam = SEA. "toàn cầu" = WW.
 - Ngày không ghi năm là lần gần nhất sắp tới; "14/12 - 18/12/2027" thì ngày đi cùng năm ngày về. Ngày dạng YYYY-MM-DD.
 - people: name in hoa không dấu theo thứ tự HỌ TÊN; với "edit" muốn sửa một khách thì ghi "index" (số thứ tự trong đơn) hoặc đúng tên. Không lấy số nhà / số phòng trong địa chỉ, mã chuyến bay, số điện thoại làm hộ chiếu.
-- plan_code: "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất" -> "CƠ BẢN". quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
+- plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất" -> "CƠ BẢN". quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
+- budget_per_person + budget_type: ngân sách khách nói, tính trên 1 người; budget_type "max" (dưới / tối đa / không quá), "min" (trên / từ), "about" (khoảng / tầm / ngân sách).
 - flags.per_person: true khi yêu cầu xuất giấy chứng nhận riêng từng người ("mỗi người 1 file"); flags.invoice: true khi cần xuất hoá đơn.
 - requests: yêu cầu khác của người gửi mà các trường trên không chứa (ghi ngắn bằng tiếng Việt), để PCV đọc.
 Hỏi lại và ghi nhớ:
@@ -1228,7 +1238,7 @@ Quy tắc:
 - health_flag: true nếu có WCHR, xe lăn, bệnh, mang thai.
 ${words}${ctx}${ex?'Ví dụ nhân viên đã xác nhận đúng:\n'+ex+'\n':''}Trả về đúng một đối tượng JSON, không thêm chữ nào khác:
 {"countries":[],"transit":[],"region":null,"depart":null,"return":null,"days":null,"travellers":null,"children":null,"people":[{"name":"","dob":null,"passport":null,"passport_expiry":null,"sex":null,"relation":null}],"plan_code":null,"quoted_price_per_person":null,"budget_per_person":null,"budget_type":null,"intent":null,"invoice":false,"health_flag":false,"email":null,"phone":null,"address":null}
-(intent: "mua" | "báo giá" | null; budget_type: "max" | "min" | null; ngày dạng YYYY-MM-DD)
+(intent: "mua" | "báo giá" | null; budget_type: "max" (dưới/tối đa) | "min" (trên/từ) | "about" (khoảng/tầm) | null; quyền lợi y tế 2 tỷ = plan_code "A", 1,5 tỷ = "B", 1 tỷ = "C"; ngày dạng YYYY-MM-DD)
 TIN MỚI:
 """
 ${text.slice(0,4000)}
@@ -1265,7 +1275,7 @@ function combine(a,r){
   const bv=int(a.budget_per_person,50000,50000000);
   const o={to:to.length?to:r.to,transit:to.length?transit:r.transit,reg:reg||r.reg,dep:dep||r.dep,ret:ret||(dep?null:r.ret),days:int(a.days,1,400)||(dep?null:r.days),
     people:people.length?people:r.people,plan:r.plan,planCode:typeof a.plan_code=='string'&&/^([A-C][125]?|CƠ BẢN)$/.test(a.plan_code.trim().toUpperCase())?a.plan_code.trim().toUpperCase():r.planCode,
-    price:int(a.quoted_price_per_person,30000,100000000)||r.price,budget:bv?{v:bv,min:a.budget_type=='min',total:false,raw:''}:r.budget,
+    price:int(a.quoted_price_per_person,30000,100000000)||r.price,budget:bv?{v:bv,min:a.budget_type=='min',approx:!['min','max'].includes(a.budget_type),total:false,raw:''}:r.budget,
     intent:['mua','báo giá'].includes(a.intent)?a.intent:r.intent,invoice:!!a.invoice||r.invoice,
     statedPax:int(a.travellers,1,60)||r.statedPax,kidsStated:int(a.children,0,30)||r.kidsStated||0,familyStated:r.familyStated,
     statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,
@@ -1562,11 +1572,18 @@ async function initLearn(){
 function suggestions(b){
   const pax=b.pax||1,per=b.budget.total?b.budget.v/pax:b.budget.v;
   const all=PLANS.map(p=>({p,v:parts(b,p).unit})).sort((a,c)=>a.v-c.v);
-  let pick=b.budget.min?all.filter(x=>x.v>=per).slice(0,3):all.filter(x=>x.v<=per).slice(-3).reverse();
-  let head=b.budget.min?`Khách muốn từ ${money(per)}/người:`:`Ngân sách khoảng ${money(per)}/người, gợi ý:`;
-  if(!pick.length){pick=b.budget.min?all.slice(-3).reverse():all.slice(0,1);head+=b.budget.min?' (gói cao nhất)':' (thấp hơn gói rẻ nhất)'}
+  // "khoảng / tầm": gói GẦN ngân sách nhất (trên hay dưới đều được); "dưới / tối đa": gói cao nhất không vượt; "trên / từ": gói thấp nhất không dưới
+  let pick,head;
+  if(b.budget.approx){pick=[...all].sort((x,y)=>Math.abs(x.v-per)-Math.abs(y.v-per)||x.v-y.v).slice(0,3);head=`Ngân sách khoảng ${money(per)}/người, gói gần nhất:`}
+  else{pick=b.budget.min?all.filter(x=>x.v>=per).slice(0,3):all.filter(x=>x.v<=per).slice(-3).reverse();
+    head=b.budget.min?`Khách muốn từ ${money(per)}/người:`:`Ngân sách tối đa ${money(per)}/người, gợi ý:`;
+    if(!pick.length){pick=b.budget.min?all.slice(-3).reverse():all.slice(0,1);head+=b.budget.min?' (gói cao nhất)':' (thấp hơn gói rẻ nhất)'}}
+  // gói chuẩn A / B / C gần ngân sách nhất
+  const stdAll=['A','B','C'].map(c=>({c,v:parts(b,CODE[c]).unit})).sort((x,y)=>Math.abs(x.v-per)-Math.abs(y.v-per));
+  const std=(b.budget.approx?stdAll:stdAll.filter(x=>b.budget.min?x.v>=per:x.v<=per))[0]||stdAll[0];
+  head=`Gói chuẩn gần ngân sách nhất: gói ${std.c} · ${money(std.v)}/người (${std.v>per?'cao hơn':std.v<per?'thấp hơn':'bằng'} ${money(Math.abs(std.v-per))}).\n`+head;
   log('Tính '+PLANS.length+' tổ hợp gói theo ngân sách '+money(per)+'/người');
-  return{text:head+'\n'+pick.map((x,i)=>`${i+1}. ${planLabel(x.p)} · ${money(x.v)}/người`).join('\n'),btns:pick.map((x,i)=>['Phương án '+(i+1),()=>setPlan(x.p,'Chọn phương án '+(i+1)),i==0])};
+  return{text:head+'\n'+pick.map((x,i)=>`${i+1}. ${planLabel(x.p)} · ${money(x.v)}/người`).join('\n'),btns:[[`Gói ${std.c}`,()=>setPlan({...CODE[std.c]},'Chọn gói '+std.c),1],...pick.map((x,i)=>['Phương án '+(i+1),()=>setPlan(x.p,'Chọn phương án '+(i+1)),0])]};
 }
 // ===================== GIAO DIỆN: chat + bảng báo giá =====================
 // Chữ để gửi lại đại lý: chép nguyên văn câu trả lời của bot (chỉ bỏ chữ trên các nút bấm)

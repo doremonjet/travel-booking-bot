@@ -215,6 +215,7 @@ def parse_budget(n: str):
             return None
         v = float(m.group(2).replace(".", ""))
     return {"value": int(v), "min": bool(m.group(1) and m.group(1) in ("tren", "tu", "hon")),
+            "approx": m.group(1) in ("khoang", "tam", "ngan sach", "budget"),
             "total": bool(re.search(r"tong|ca nha|tat ca|ca doan", n)) and not m.group(4),
             "raw": m.group(0)}
 
@@ -852,6 +853,19 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["plan_code"] = m.group(1).upper() + (m.group(2) or "")     # "A2" = hạng A, tai nạn 2 tỷ
     elif re.search(r"co ban|re nhat|loai re", n):
         out["plan_code"] = "CƠ BẢN"
+    # Quyền lợi y tế -> gói (theo anh Đạt): 2 tỷ = A, 1,5 tỷ (1 tỷ rưỡi) = B, 1 tỷ = C. Không áp dụng cho "tai nạn ... tỷ".
+    if not out["plan_code"]:
+        for m in re.finditer(r"(?:quyen loi|y te|chi phi y te|muc bao hiem|so tien bao hiem|goi)\s*(?:y te\s*)?(?:khoang|tam|la|toi da|muc|tri gia|co|\:)?\s*(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b", n):
+            if re.search(r"tai nan\s*$", n[max(0, m.start() - 12):m.start()]):
+                continue
+            v = 1.5 if m.group(2) else float(m.group(1).replace(",", "."))
+            cls = {2.0: "A", 1.5: "B", 1.0: "C"}.get(v)
+            if cls:
+                if out["plan"] and re.search(r"tai nan\s*(400|1|2|5)\b", n):
+                    out["plan"]["med"] = v               # có chọn riêng mức tai nạn: giữ gói tự chọn
+                else:
+                    out["plan_code"], out["plan"] = cls, None
+            break
     out["quoted_price"] = parse_price(n)
     out["intent"] = "báo giá" if re.search(r"bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien", whole) else \
         "mua" if re.search(r"\bmua\b|\bxuat\b|lam giup|nho em|\bbook", whole) else None
