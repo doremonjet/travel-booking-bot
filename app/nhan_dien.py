@@ -5,15 +5,9 @@ Hai lớp:
   1. QUY TẮC (miễn phí, chạy tức thì): đọc tiếng Việt có dấu / không dấu / viết tắt /
      sai chính tả tên nước, khoảng ngày "20-27/12", "ngày 20 tháng 12", "5n4đ",
      "vợ chồng + 2 bé", số viết bằng chữ, ngân sách "tầm 1tr/người"...
-  2. AI MÃ NGUỒN MỞ (chỉ gọi khi lớp 1 còn thiếu): mô hình Qwen3 (Apache 2.0) chạy
-     ngay trên máy văn phòng bằng Ollama, ép trả JSON theo schema.
-     Dữ liệu khách KHÔNG gửi ra ngoài. Nếu không có Ollama mà có ANTHROPIC_API_KEY
-     thì dùng Claude thay thế.
-
-Cài lớp AI (một lần):
-    1. Tải Ollama: https://ollama.com/download
-    2. ollama pull qwen3:8b        (máy yếu dùng qwen3:4b)
-    3. Đặt biến OLLAMA_MODEL=qwen3:8b (mặc định đã là qwen3:8b)
+  2. AI (chỉ gọi khi lớp 1 còn thiếu): OpenAI trước, Claude dự phòng.
+     Nếu cấu hình OLLAMA_URL thì có thể dùng Ollama khi API không khả dụng.
+     Tin nhắn gửi cloud có thể chứa thông tin khách, cần kiểm soát dữ liệu.
 
 Tuỳ chọn: pip install rapidfuzz   (dò tên nước viết sai nhanh hơn; không có thì dùng difflib)
 
@@ -828,34 +822,30 @@ def _prompt(text, today):
 
 
 def extract_ai(text: str, today: date | None = None) -> dict | None:
-    """Gọi Qwen3 cục bộ qua Ollama; không có thì thử Claude; lỗi thì trả None."""
-    import requests
+    """OpenAI trước, Claude dự phòng; Ollama nếu được cấu hình riêng."""
     today = today or date.today()
     data = None
-    try:
-        r = requests.post(os.environ.get("OLLAMA_URL", "http://localhost:11434") + "/api/chat", json={
-            "model": os.environ.get("OLLAMA_MODEL", "qwen3:8b"),
-            "messages": [{"role": "user", "content": _prompt(text, today)}],
-            "format": SCHEMA, "stream": False, "think": False,
-            "options": {"temperature": 0},
-        }, timeout=60)
-        r.raise_for_status()
-        data = json.loads(r.json()["message"]["content"])
-    except Exception as e:
-        print("Ollama không dùng được:", e)
-        if os.environ.get("ANTHROPIC_API_KEY"):
-            try:
-                r = requests.post("https://api.anthropic.com/v1/messages", headers={
-                    "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01"},
-                    json={"model": os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5"), "max_tokens": 500,
-                          "tools": [{"name": "save", "description": "Lưu thông tin", "input_schema": SCHEMA}],
-                          "tool_choice": {"type": "tool", "name": "save"},
-                          "messages": [{"role": "user", "content": _prompt(text, today)}]}, timeout=30)
-                r.raise_for_status()
-                data = next(b["input"] for b in r.json()["content"] if b["type"] == "tool_use")
-            except Exception as e2:
-                print("Claude không dùng được:", e2)
-    return _validate(data, today) if data else None
+    if __package__:
+        from . import claude_api
+        try:
+            data = claude_api.ask_json(_prompt(text, today), max_tokens=1500, timeout=25)
+        except claude_api.ClaudeError as exc:
+            if exc.code == "refused":
+                return None
+    if data is None and os.environ.get("OLLAMA_URL"):
+        import requests
+        try:
+            r = requests.post(os.environ["OLLAMA_URL"].rstrip("/") + "/api/chat", json={
+                "model": os.environ.get("OLLAMA_MODEL", "qwen3:8b"),
+                "messages": [{"role": "user", "content": _prompt(text, today)}],
+                "format": SCHEMA, "stream": False, "think": False,
+                "options": {"temperature": 0},
+            }, timeout=25)
+            r.raise_for_status()
+            data = json.loads(r.json()["message"]["content"])
+        except Exception:
+            return None
+    return _validate(data, today) if isinstance(data, dict) and data else None
 
 
 def _validate(d: dict, today: date) -> dict:
