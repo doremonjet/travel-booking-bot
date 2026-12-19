@@ -75,7 +75,7 @@ async def logout(request):
 def _page_html(user):
     with open(os.path.join(WEB, "app.html"), encoding="utf-8") as f:
         page = f.read()
-    boot = (f'<script>window.__TB_USER={json.dumps({"name": user["name"], "role": user["role"], "claude": bool(config.ANTHROPIC_API_KEY), "payLink": config.PAY_LINK_TEMPLATE})};</script>'
+    boot = (f'<script>window.__TB_USER={json.dumps({"name": user["name"], "role": user["role"], "claude": bool(claude_api.providers()), "ai_providers": claude_api.providers(), "payLink": config.PAY_LINK_TEMPLATE})};</script>'
             '<script src="/bridge.js"></script>')
     i = page.find("<script")
     return page[:i] + boot + page[i:]
@@ -101,7 +101,7 @@ async def me(request):
     user = _user(request)
     if not user:
         return _deny("Chưa đăng nhập", 401)
-    return JSONResponse({**user, "claude": bool(config.ANTHROPIC_API_KEY)})
+    return JSONResponse({**user, "claude": bool(claude_api.providers()), "ai_providers": claude_api.providers()})
 
 
 # ---------------------------------------------------------------- dữ liệu
@@ -190,27 +190,23 @@ async def claude(request):
     user = _user(request)
     if not user:
         return _deny("Chưa đăng nhập", 401)
-    if not config.ANTHROPIC_API_KEY:
-        return JSONResponse({"error": {"code": "not_configured", "message": "Máy chủ chưa đặt ANTHROPIC_API_KEY"}}, status_code=503)
+    if not claude_api.providers():
+        return JSONResponse({"error": {"code": "not_configured", "message": "Máy chủ chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY"}}, status_code=503)
     if not _rate_ok(user["name"]):
-        return JSONResponse({"error": {"code": "rate_limited", "message": "Quá số lượt Claude trong giờ"}}, status_code=429)
+        return JSONResponse({"error": {"code": "rate_limited", "message": "Quá số lượt AI trong giờ"}}, status_code=429)
     try:
         body = await request.json()
         images = [(base64.b64decode(i["data"]), i.get("type", "image/jpeg")) for i in (body.get("images") or [])[:10]]
         prompt, messages = body.get("prompt"), body.get("messages")
         if messages is not None and not (isinstance(messages, list) and all(isinstance(m, dict) for m in messages)):
             return _deny("messages không hợp lệ", 400)
-        if body.get("json"):
-            text = claude_api.ask((prompt or "") + "\n\nChỉ trả về đúng một đối tượng JSON, không thêm chữ nào khác.",
-                                  images=images) if messages is None else claude_api.ask(messages=messages)
-            return JSONResponse({"value": claude_api.parse_json(text)})
-        text = claude_api.ask(prompt, messages=messages, images=images)
-        return JSONResponse({"text": text})
+        value, provider = await run_in_threadpool(claude_api.ask_result, prompt, messages=messages, images=images, json_output=bool(body.get("json")))
+        return JSONResponse({"value" if body.get("json") else "text": value, "provider": provider}, headers={"Cache-Control": "no-store"})
     except claude_api.ClaudeError as e:
-        status = {"rate_limited": 429, "not_configured": 503}.get(e.code, 502 if e.code in ("network", "api_error") else 400)
+        status = {"rate_limited": 429, "not_configured": 503}.get(e.code, 502 if e.code in ("network", "api_error", "bad_response", "bad_json") else 400)
         return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=status)
     except (ValueError, KeyError, TypeError):
-        return _deny("Dữ liệu gửi Claude không hợp lệ", 400)
+        return _deny("Dữ liệu gửi AI không hợp lệ", 400)
 
 
 # ---------------------------------------------------------------- OCR hộ chiếu (không cần Claude API Key)
@@ -262,8 +258,8 @@ def _startup():
         print("CẢNH BÁO: chưa đặt SECRET_KEY – không đăng nhập được.")
     if not auth.load_users():
         print("CẢNH BÁO: chưa có người dùng nào trong USERS – tạo bằng: python -m app.auth <mật_khẩu>")
-    if not config.ANTHROPIC_API_KEY:
-        print("CẢNH BÁO: chưa đặt ANTHROPIC_API_KEY – bot đọc tin bằng quy tắc; OCR hộ chiếu vẫn dùng FastMRZ.")
+    if not claude_api.providers():
+        print("CẢNH BÁO: chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY – bot đọc tin bằng quy tắc; OCR hộ chiếu vẫn dùng FastMRZ.")
     store.conn()
     if config.ZALO_BOT_TOKEN and config.ZALO_MODE == "webhook":
         from . import zalo
@@ -286,6 +282,7 @@ app = Starlette(routes=[
     Route("/api/me", me),
     Route("/api/db/{col}", db_list),
     Route("/api/db/{col}/{id}", db_write, methods=["PUT", "PATCH", "DELETE"]),
+    Route("/api/ai", claude, methods=["POST"]),
     Route("/api/claude", claude, methods=["POST"]),
     Route("/api/ocr/passport", passport_ocr_api, methods=["POST"]),
     Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
