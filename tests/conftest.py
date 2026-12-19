@@ -14,7 +14,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-FAKE_REPLY = {"text": "{}"}     # câu trả lời Claude giả, mỗi test tự đặt
+FAKE_REPLY = {"text": "{}"}     # câu trả lời Gemini giả, mỗi test tự đặt
 
 
 def free_port():
@@ -30,7 +30,9 @@ class FakeClaude(BaseHTTPRequestHandler):
         n = int(self.headers.get("content-length", 0))
         body = json.loads(self.rfile.read(n))
         FAKE_REPLY["last"] = body
-        out = json.dumps({"content": [{"type": "text", "text": FAKE_REPLY["text"]}]}).encode()
+        FAKE_REPLY["path"] = self.path
+        FAKE_REPLY["key"] = self.headers.get("x-goog-api-key")
+        out = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": FAKE_REPLY["text"]}]}, "finishReason": "STOP"}]}).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
         self.end_headers()
@@ -47,7 +49,8 @@ def server():
     fake = HTTPServer(("127.0.0.1", cport), FakeClaude)
     threading.Thread(target=fake.serve_forever, daemon=True).start()
     os.environ.update({"DATA_DIR": tmp, "SECRET_KEY": "test-secret", "COOKIE_SECURE": "0", "ZALO_MODE": "off",
-                       "ANTHROPIC_API_KEY": "test-key", "ANTHROPIC_API_URL": f"http://127.0.0.1:{cport}/v1/messages"})
+                       "GEMINI_API_KEY": "test-key", "GEMINI_API_URL": f"http://127.0.0.1:{cport}/v1beta",
+                       "GEMINI_MODEL": "gemini-test", "GEMINI_FALLBACK_MODEL": ""})
     from app import auth
     os.environ["USERS"] = f"pcv1:{auth.hash_password('pcv-pass')}:pcv,daily1:{auth.hash_password('daily-pass')}:agent,daily2:{auth.hash_password('daily2-pass')}:agent"
     import importlib

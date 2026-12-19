@@ -202,7 +202,7 @@ async def claude(request):
     if not user:
         return _deny("Chưa đăng nhập", 401)
     if not claude_api.providers():
-        return JSONResponse({"error": {"code": "not_configured", "message": "Máy chủ chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY"}}, status_code=503)
+        return JSONResponse({"error": {"code": "not_configured", "message": "Máy chủ chưa đặt GEMINI_API_KEY"}}, status_code=503)
     if not _rate_ok(user["name"]):
         return JSONResponse({"error": {"code": "local_limit", "message": f"Đã dùng hết {config.CLAUDE_CALLS_PER_HOUR} lượt AI trong 1 giờ của tài khoản này trên web (giới hạn CLAUDE_CALLS_PER_HOUR). Chờ ít phút hoặc tăng giới hạn trên Render."}}, status_code=429)
     try:
@@ -480,7 +480,7 @@ def _startup():
     if not auth.load_users():
         print("CẢNH BÁO: chưa có người dùng nào trong USERS – tạo bằng: python -m app.auth <mật_khẩu>")
     if not claude_api.providers():
-        print("CẢNH BÁO: chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY – bot đọc tin bằng quy tắc; OCR hộ chiếu vẫn dùng FastMRZ.")
+        print("CẢNH BÁO: chưa đặt GEMINI_API_KEY – bot đọc tin bằng quy tắc; OCR hộ chiếu vẫn dùng FastMRZ.")
     store.conn()
     if config.ZALO_BOT_TOKEN and config.ZALO_MODE == "webhook":
         from . import zalo

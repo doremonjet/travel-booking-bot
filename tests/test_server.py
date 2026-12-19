@@ -68,49 +68,46 @@ def test_claude_proxy(server):
     FAKE_REPLY["text"] = '```json\n{"is_passport": true, "full_name": "TRAN THI AN"}\n```'
     r = a.post(server + "/api/claude", json={"prompt": "đọc ảnh", "json": True, "images": [{"data": "aGVsbG8=", "type": "image/jpeg"}]})
     assert r.ok and r.json()["value"]["full_name"] == "TRAN THI AN"
-    content = FAKE_REPLY["last"]["messages"][0]["content"]
-    assert content[0]["type"] == "image" and content[-1]["type"] == "text"
+    parts = FAKE_REPLY["last"]["contents"][0]["parts"]
+    assert "inline_data" in parts[0] and "text" in parts[-1]
+    assert FAKE_REPLY["path"].endswith("/models/gemini-test:generateContent") and FAKE_REPLY["key"] == "test-key"
     FAKE_REPLY["text"] = "Xin chào"
     assert a.post(server + "/api/claude", json={"prompt": "hi"}).json()["text"] == "Xin chào"
     bad = a.post(server + "/api/claude", json={"prompt": "x", "images": [{"data": "aGVsbG8=", "type": "image/heic"}]})
     assert bad.status_code == 400 and bad.json()["error"]["code"] == "bad_image"
 
 
-def test_ai_provider_order_and_fallback(monkeypatch):
+def test_ai_gemini_fallback_and_mask(monkeypatch):
     import pytest
     from app import claude_api as ai
-    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-key")
-    monkeypatch.setattr(ai.config, "ANTHROPIC_API_KEY", "fake-anthropic-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-main")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-lite")
     calls = []
 
-    def fake_post(url, headers, payload, timeout, provider):
-        calls.append(provider)
-        if provider == "OpenAI":
-            assert headers["Authorization"] == "Bearer fake-openai-key"
-            assert payload["store"] is False
-            assert payload["text"]["format"]["type"] == "json_object"
-            return {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": '{"ok": true}'}]}]}
-        return {"content": [{"type": "text", "text": '{"ok": true}'}]}
+    def ok(url, headers, payload, timeout, provider):
+        calls.append(url.rsplit("/", 1)[1])
+        assert headers["x-goog-api-key"] == "fake-gemini-key"
+        assert payload["generationConfig"]["responseMimeType"] == "application/json"
+        sent = " ".join(p.get("text", "") for c in payload["contents"] for p in c["parts"])
+        assert "C1234567" not in sent and "HCX0001" in sent and "12/03/1985" in sent   # số hộ chiếu bị che, ngày giữ nguyên
+        return {"candidates": [{"content": {"parts": [{"text": '{"passport": "HCX0001", "note": "HCX0001 ok"}'}]}, "finishReason": "STOP"}]}
 
-    monkeypatch.setattr(ai, "_post", fake_post)
-    assert ai.ask_result("test", json_output=True) == ({"ok": True}, "openai")
-    assert calls == ["OpenAI"]
+    monkeypatch.setattr(ai, "_post", ok)
+    assert ai.ask_result("NGUYEN VAN AN 12/03/1985 C1234567", json_output=True) == ({"passport": "C1234567", "note": "C1234567 ok"}, "gemini")
+    assert calls == ["gemini-main:generateContent"]
     calls.clear()
 
-    def fail_openai(url, headers, payload, timeout, provider):
-        if provider == "OpenAI":
-            calls.append(provider)
-            raise ai.ClaudeError("rate_limited")
-        return fake_post(url, headers, payload, timeout, provider)
+    def first_limited(url, headers, payload, timeout, provider):
+        if "gemini-main" in url:
+            calls.append("main")
+            raise ai.ClaudeError("rate_limited", "hết lượt")
+        return ok(url, headers, payload, timeout, provider)
 
-    monkeypatch.setattr(ai, "_post", fail_openai)
-    assert ai.ask_result("test", json_output=True) == ({"ok": True}, "anthropic")
-    assert calls == ["OpenAI", "Claude"]
-    calls.clear()
-    monkeypatch.delenv("OPENAI_API_KEY")
-    assert ai.ask_result("test", json_output=True)[1] == "anthropic"
-    assert calls == ["Claude"]
-    monkeypatch.setattr(ai.config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(ai, "_post", first_limited)
+    assert ai.ask_result("NGUYEN VAN AN 12/03/1985 C1234567", json_output=True)[0]["passport"] == "C1234567"
+    assert calls == ["main", "gemini-lite:generateContent"]
+    monkeypatch.delenv("GEMINI_API_KEY")
     with pytest.raises(ai.ClaudeError) as err:
         ai.ask("test")
     assert err.value.code == "not_configured"
@@ -119,15 +116,16 @@ def test_ai_provider_order_and_fallback(monkeypatch):
 def test_ai_refusal_not_retried(monkeypatch):
     import pytest
     from app import claude_api as ai
-    monkeypatch.setenv("OPENAI_API_KEY", "fake-key")
-    monkeypatch.setattr(ai.config, "ANTHROPIC_API_KEY", "fake-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    calls = []
+
     def fake_post(url, headers, payload, timeout, provider):
-        assert provider == "OpenAI"
-        return {"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}
+        calls.append(url)
+        return {"promptFeedback": {"blockReason": "SAFETY"}}
     monkeypatch.setattr(ai, "_post", fake_post)
     with pytest.raises(ai.ClaudeError) as err:
         ai.ask("test")
-    assert err.value.code == "refused"
+    assert err.value.code == "refused" and len(calls) == 1
 
 
 def _make_zip(entries):
@@ -316,11 +314,9 @@ def test_ai_error_reasons():
 
         def json(self):
             return self._b
-    cases = [(429, {"error": {"code": "insufficient_quota", "type": "insufficient_quota"}}, "quota"),
-             (400, {"error": {"type": "invalid_request_error", "message": "Your credit balance is too low"}}, "quota"),
-             (401, {"error": {"code": "invalid_api_key"}}, "auth"),
-             (404, {"error": {"code": "model_not_found"}}, "bad_model"),
-             (429, {"error": {"code": "rate_limit_exceeded"}}, "rate_limited"),
-             (529, {"error": {"type": "overloaded_error"}}, "overloaded")]
+    cases = [(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota"}}, "rate_limited"),
+             (400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid.", "details": [{"reason": "API_KEY_INVALID"}]}}, "auth"),
+             (404, {"error": {"code": 404, "status": "NOT_FOUND", "message": "models/x is not found"}}, "bad_model"),
+             (503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "The model is overloaded"}}, "overloaded")]
     for st, body, code in cases:
-        assert claude_api._http_error(R(st, body), "X").code == code, (st, body)
+        assert claude_api._http_error(R(st, body), "Gemini").code == code, (st, body)

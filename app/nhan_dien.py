@@ -924,7 +924,7 @@ def _prompt(text, today):
 
 
 def extract_ai(text: str, today: date | None = None) -> dict | None:
-    """OpenAI trước, Claude dự phòng; Ollama nếu được cấu hình riêng."""
+    """Gemini (model chính, rồi model dự phòng); Ollama nếu được cấu hình riêng."""
     today = today or date.today()
     data = None
     if __package__:

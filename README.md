@@ -2,7 +2,7 @@
 
 Nhân viên/đại lý chuyển tiếp tin booking (chữ, ảnh hoặc PDF hộ chiếu, file ZIP) vào **trang chat** hoặc **bot Zalo**. Bot đọc tin, tính phí theo biểu phí **Travel Flex** (brochure PCV 09/2025), hỏi một lần những gì còn thiếu, rồi tạo **Booking Request** vào hàng chờ. Nhân viên PCV xử lý trên **màn hình quản trị**: nhận xử lý → xác nhận và gửi link thanh toán → cấp số giấy chứng nhận (GCN). Mỗi lần đổi trạng thái, bot báo lại cho người gửi.
 
-Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0, PDF text và Tesseract**, không gửi ảnh/PDF đến AI cloud và không cần khoá API. AI là tuỳ chọn cho đọc tin nhắn tự do: OpenAI trước, Claude dự phòng; nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
+Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0, PDF text và Tesseract**, không gửi ảnh/PDF đến AI cloud và không cần khoá API. AI là tuỳ chọn cho đọc tin nhắn tự do (Google Gemini); nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
 
 ## Thành phần
 
@@ -11,7 +11,7 @@ Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0,
 | `app/server.py` | Máy chủ web (Starlette): đăng nhập, phân quyền, API dữ liệu, cầu nối AI, API OCR, webhook Zalo |
 | `app/passport_ocr.py` | FastMRZ TD3, PDF text, Tesseract VIZ, ảnh và PDF từng trang |
 | `web/app.html`, `web/bridge.js` | Trang chat + bảng báo giá + hàng chờ PCV. `bridge.js` nối trang với máy chủ |
-| `app/nhan_dien.py` | Bộ nhận diện tin nhắn (quy tắc + OpenAI/Claude khi cần) |
+| `app/nhan_dien.py` | Bộ nhận diện tin nhắn (quy tắc + Gemini khi cần) |
 | `app/pricing.py` | Gói và biểu phí Travel Flex |
 | `app/engine.py`, `app/zalo.py` | Bot Zalo: gộp tin, tách tin nhiều nhóm (`===`), đọc ảnh hộ chiếu, tạo booking, báo trạng thái |
 | `app/store.py` | Lưu dữ liệu (SQLite trong thư mục `data/`) |
@@ -35,7 +35,7 @@ cp .env.example .env
 python3 -c "import secrets;print(secrets.token_urlsafe(48))"
 # 2) băm mật khẩu cho từng người, rồi ghi vào USERS=ten:<chuỗi băm>:pcv,ten2:<chuỗi băm>:agent
 docker compose run --rm web python -m app.auth 'mat-khau-manh'
-# 3) tuỳ chọn OPENAI_API_KEY / ANTHROPIC_API_KEY cho đọc tin; ZALO_BOT_TOKEN nếu dùng Zalo
+# 3) tuỳ chọn GEMINI_API_KEY cho đọc tin; ZALO_BOT_TOKEN nếu dùng Zalo
 docker compose up -d --build
 ```
 
@@ -45,7 +45,7 @@ Có tên miền: điền `DOMAIN=` trong `.env` rồi chạy `docker compose --p
 
 1. Đăng nhập https://dashboard.render.com bằng tài khoản GitHub, cho phép Render đọc repo này.
 2. **New → Blueprint** → chọn repo `travel-booking-bot` → Render đọc `render.yaml`.
-3. Điền các ô Render hỏi: `USERS` (chuỗi tài khoản đã băm), `ANTHROPIC_API_KEY` (tuỳ chọn, không cần cho OCR), có thể để trống `PAY_LINK_TEMPLATE`, `ZALO_BOT_TOKEN`.
+3. Điền các ô Render hỏi: `USERS` (chuỗi tài khoản đã băm), `GEMINI_API_KEY` (tuỳ chọn, không cần cho OCR), có thể để trống `PAY_LINK_TEMPLATE`, `ZALO_BOT_TOKEN`.
 4. Bấm **Apply**, thanh toán gói có ổ đĩa (Starter). Render tự build, cấp HTTPS và cho địa chỉ dạng `https://travel-booking-bot-xxxx.onrender.com`.
 5. Thêm tài khoản sau này: sửa biến `USERS` trong mục Environment rồi lưu (Render tự khởi động lại).
 
@@ -100,7 +100,7 @@ Kết quả JSON gồm `total_pages`, `processed_pages` và `results` (mỗi m�
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q tests        # máy chủ, phân quyền, Claude giả, bot Zalo, biểu phí
+python -m pytest -q tests        # máy chủ, phân quyền, Gemini giả, bot Zalo, biểu phí
 python app/nhan_dien.py          # bộ tin mẫu của bộ nhận diện
 ```
 
@@ -110,7 +110,7 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 
 - **Không đưa `.env` lên GitHub** (đã có trong `.gitignore`). Khoá API, token Zalo, mật khẩu chỉ nằm trong `.env` trên máy chủ.
 - Mật khẩu lưu dạng băm PBKDF2. Cookie đăng nhập được ký, hết hạn sau 12 giờ.
-- Ảnh/PDF hộ chiếu xử lý OCR cục bộ, **không lưu file, không gửi Claude**. Dữ liệu đã trích xuất (họ tên, ngày sinh, số hộ chiếu, hạn, giới tính) được dùng trong booking; không lưu số cá nhân trong MRZ.
+- Ảnh/PDF hộ chiếu xử lý OCR cục bộ, **không lưu file, không gửi AI**. Dữ liệu đã trích xuất (họ tên, ngày sinh, số hộ chiếu, hạn, giới tính) được dùng trong booking; không lưu số cá nhân trong MRZ.
 - Dữ liệu khách nằm trong `data/travel_booking.sqlite3`: cần sao lưu định kỳ và giới hạn người truy cập máy chủ.
 - Mỗi người dùng tối đa `CLAUDE_CALLS_PER_HOUR` lượt gọi AI mỗi giờ.
 - Bot không bao giờ tự thu tiền hay cấp đơn. Mọi đơn qua tay nhân viên PCV.
@@ -122,33 +122,34 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 - Danh sách tài khoản nhân viên PCV và đại lý.
 - Phase 2: khi có API hệ thống PCV, tạo đơn tự động thay cho bước nhân viên nhập tay.
 
-## AI chat: OpenAI trước, Claude dự phòng
+## AI chat: Google Gemini
 
-Trên Render, mở Web Service → Environment, thêm các biến (không commit khóa bí mật vào GitHub):
+Trên Render, mở Web Service → Environment, thêm các biến (không commit khoá bí mật vào GitHub):
 
 | Key | Value |
 |---|---|
-| OPENAI_API_KEY | API key lấy tại https://platform.openai.com/api-keys |
-| OPENAI_MODEL | gpt-6.1-terra (mặc định, có thể đổi model phù hợp tài khoản) |
-| OPENAI_REASONING_EFFORT | low (mặc định; để trống nếu model không hỗ trợ reasoning) |
-| ANTHROPIC_API_KEY | Tùy chọn; khóa Claude để dự phòng |
+| GEMINI_API_KEY | Khoá lấy tại https://aistudio.google.com (Get API key), gói miễn phí không cần thẻ |
+| GEMINI_MODEL | gemini-3.8-flash (mặc định) |
+| GEMINI_FALLBACK_MODEL | gemini-3.5-flash-lite (mặc định; dùng khi model chính hết lượt miễn phí; để trống nếu không cần) |
 
-Giữ nguyên USERS, SECRET_KEY và các biến đang sử dụng. Bấm Save Changes và deploy commit mới nếu Render chưa tự deploy. API OpenAI tính phí riêng với ChatGPT Plus; thiết lập billing và giới hạn chi phí trước khi dùng. Không chia sẻ key hoặc ghi key vào code.
+Bấm Save Changes để máy chủ khởi động lại. Có thể xoá các biến cũ OPENAI_API_KEY, OPENAI_MODEL, OPENAI_REASONING_EFFORT, ANTHROPIC_API_KEY, CLAUDE_MODEL: bản này không dùng nữa.
 
-Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI lỗi, hết hạn mức, không kết nối hoặc trả kết quả không hợp lệ. Không tự chuyển provider nếu AI từ chối nội dung. POST /api/ai và /api/claude tương thích; phản hồi có trường provider. Zalo vẫn nhận diện bằng quy tắc trước, khi thiếu dữ liệu mới gọi AI; OCR hộ chiếu FastMRZ/Tesseract vẫn chạy cục bộ miễn phí.
+Chat web gọi Gemini generateContent (JSON mode). Model chính lỗi kỹ thuật / hết lượt thì thử model dự phòng; không thử lại khi AI từ chối nội dung. POST /api/ai và /api/claude vẫn giữ tên cũ để tương thích; phản hồi có trường provider = gemini. OCR hộ chiếu FastMRZ/Tesseract vẫn chạy cục bộ, không qua AI.
+
+**Dữ liệu cá nhân:** gói miễn phí của Gemini API có thể được Google dùng để cải thiện sản phẩm (gói trả phí thì không). Trước khi gửi, máy chủ thay số hộ chiếu bằng mã tạm (HCX0001…) và đổi lại số thật khi nhận kết quả; họ tên, ngày sinh vẫn được gửi. Với dữ liệu khách thật, nên hỏi bộ phận pháp chế / bảo mật của PCV hoặc bật thanh toán cho dự án Google (khi đó toàn bộ lượt dùng tính là dịch vụ trả phí).
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
 
 ## AI hiểu lệnh, hỏi lại và ghi nhớ
 
-Khi bật "AI đọc tin trước" (mặc định khi máy chủ có khoá OpenAI/Anthropic), mọi tin nhắn đi qua AI trước (trừ lô nhiều nhóm "==="). AI nhận: tin mới, đơn đang làm, vài lượt chat gần nhất và danh sách **Bot ghi nhớ**, rồi trả về hành động (tạo/bổ sung booking, sửa đơn, tra trạng thái, huỷ, đã thanh toán, gặp nhân viên, hỏi sản phẩm, gửi PCV), dữ liệu, yêu cầu thêm (`requests`, PCV đọc trên đơn), câu hỏi lại khi chưa rõ và `learned`.
+Khi bật "AI đọc tin trước" (mặc định khi máy chủ có GEMINI_API_KEY), mọi tin nhắn đi qua AI trước (trừ lô nhiều nhóm "==="). AI nhận: tin mới, đơn đang làm, vài lượt chat gần nhất và danh sách **Bot ghi nhớ**, rồi trả về hành động (tạo/bổ sung booking, sửa đơn, tra trạng thái, huỷ, đã thanh toán, gặp nhân viên, hỏi sản phẩm, gửi PCV), dữ liệu, yêu cầu thêm (`requests`, PCV đọc trên đơn), câu hỏi lại khi chưa rõ và `learned`.
 
 - Chỗ chưa chắc: bot làm phần rõ, hỏi lại 1 câu và không tự gửi PCV.
 - Người dùng trả lời / giải thích ("đó là ngày sinh viết liền", "từ nay … nghĩa là …"): AI làm lại cho đúng và rút một quy tắc ngắn → lưu vào `aliases` (kind `memo`), đưa vào mọi lần đọc sau. Có nút "Quên điều này"; gõ "bot nhớ gì" để xem/quên/duyệt.
 - Ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho chính đại lý đó tới khi PCV duyệt (máy chủ ép `verified=false` cho đại lý).
 - Không ghi nhớ quy tắc về độ tuổi, điều kiện, quyền lợi, giảm/tăng phí; phí luôn tính theo biểu phí. Tên, số hộ chiếu trong ghi nhớ được che.
-- AI lỗi hoặc hết lượt: tự quay về quy tắc như trước, và báo đúng lý do (hết tiền API, khoá sai, sai model, gửi quá nhanh, hết lượt trong giờ của web).
-- Gõ "kiểm tra AI" trong chat (API `/api/ai/status`): gửi 1 yêu cầu rất ngắn tới từng provider, báo bên nào dùng được, bên nào hết tiền / sai khoá / sai model, và số lượt đã dùng trong giờ. Lưu ý: gói ChatGPT Plus / Claude Pro không dùng cho API; tiền API nạp riêng ở platform.openai.com và console.anthropic.com.
+- AI lỗi hoặc hết lượt: tự quay về quy tắc như trước, và báo đúng lý do (hết lượt miễn phí, khoá sai, sai model, quá tải, hết lượt trong giờ của web).
+- Gõ "kiểm tra AI" trong chat (API `/api/ai/status`): gửi 1 yêu cầu rất ngắn tới model chính và model dự phòng của Gemini, báo model nào dùng được, model nào hết lượt miễn phí / sai khoá / sai tên, và số lượt đã dùng trong giờ.
 
 ## Đọc danh sách khách từ file Excel (rooming list)
 

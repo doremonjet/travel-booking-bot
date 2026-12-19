@@ -823,14 +823,15 @@ async function checkAI(){
   catch(e){err='Trang chưa kết nối máy chủ (bản demo không có máy chủ AI).'}
   t.remove();
   if(!d||err)return bot('Không kiểm tra được AI: '+esc(err||'không rõ lỗi'));
-  const name={openai:'ChatGPT (OpenAI)',anthropic:'Claude (Anthropic)'};
+  const name={gemini:'Gemini'};
   const lines=(d.providers||[]).map(p=>`${p.ok?'✅':'❌'} ${name[p.provider]||p.provider} · model ${esc(p.model||'?')}: ${esc(p.ok?'dùng được':p.message)}`);
-  if(!(d.configured||[]).length)lines.push('❌ Máy chủ chưa đặt OPENAI_API_KEY hoặc ANTHROPIC_API_KEY (Render → Environment).');
+  if(!(d.configured||[]).length)lines.push('❌ Máy chủ chưa đặt GEMINI_API_KEY (Render → Environment).');
   if(d.note)lines.push('⚠ '+esc(d.note));
   const tips=[];
-  if((d.providers||[]).some(p=>p.code=='quota'))tips.push('Hết tiền: nạp thêm ở platform.openai.com → Settings → Billing hoặc console.anthropic.com → Billing (gói ChatGPT Plus / Claude Pro KHÔNG dùng cho API).');
-  if((d.providers||[]).some(p=>p.code=='auth'))tips.push('Khoá sai: tạo khoá mới rồi dán vào Render → Environment, lưu lại để máy chủ khởi động lại.');
-  if((d.providers||[]).some(p=>p.code=='bad_model'))tips.push('Sai model: sửa OPENAI_MODEL / CLAUDE_MODEL trên Render thành tên model tài khoản anh dùng được.');
+  if((d.providers||[]).some(p=>p.code=='rate_limited'))tips.push('Hết lượt miễn phí: chờ vài phút (giới hạn theo phút) hoặc sang ngày mai (giới hạn theo ngày). Bot tự chuyển sang model dự phòng nếu có.');
+  if((d.providers||[]).some(p=>p.code=='quota'))tips.push('Tài khoản Google cần thanh toán / hết credit: kiểm tra ở aistudio.google.com → Billing.');
+  if((d.providers||[]).some(p=>p.code=='auth'))tips.push('Khoá sai: tạo khoá mới ở aistudio.google.com → Get API key, dán vào GEMINI_API_KEY trên Render → Environment rồi lưu.');
+  if((d.providers||[]).some(p=>p.code=='bad_model'))tips.push('Sai model: sửa GEMINI_MODEL / GEMINI_FALLBACK_MODEL trên Render (ví dụ gemini-3.8-flash, gemini-3.5-flash-lite).');
   return bot(`<span class="src">Kiểm tra AI</span>${lines.join('\n')}\nLượt AI trên web của tài khoản này: đã dùng ${d.used}/${d.limit} trong 1 giờ.${tips.length?'\n\n'+tips.map(esc).join('\n'):''}`);
 }
 async function route(raw){
@@ -933,7 +934,7 @@ async function respond(){
   const tripOK=!miss.some(x=>x.k=='trip');
   const teach=['Sửa nhiều ô một lúc',()=>openTeach()];
   if(miss.length){
-    if(!tripOK)log('Quy tắc chưa đọc được: '+miss.filter(x=>x.k=='trip').map(x=>x.t).join(', ')+(L.sample?' → có thể nhờ AI đọc':' → bản thật gửi tin sang AI Qwen3 (Ollama)'));
+    if(!tripOK)log('Quy tắc chưa đọc được: '+miss.filter(x=>x.k=='trip').map(x=>x.t).join(', ')+(L.sample?' → có thể nhờ AI đọc':' → cần đặt GEMINI_API_KEY để nhờ AI đọc'));
     let quote=null;
     if(tripOK&&b.intent=='báo giá'&&(b.pax||b.people.length)){
       const p=planOf(b)||SUGG;quote=`Dạ em báo giá bảo hiểm du lịch ${b.to.join(', ')||REG[b.reg]} ${fd(b.dep)}–${fd(b.ret)} (${b.days} ngày) cho ${b.pax} người: ${planLabel(p)}, tổng phí ${money(premium(b,p))}. Anh/chị đồng ý thì gửi em số hộ chiếu để xuất đơn ạ.`}

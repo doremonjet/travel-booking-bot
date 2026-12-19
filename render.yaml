@@ -23,10 +23,12 @@ services:
         generateValue: true  # Render tự tạo chuỗi bí mật
       - key: USERS
         sync: false          # dán chuỗi tài khoản khi tạo
-      - key: ANTHROPIC_API_KEY
-        sync: false          # dán khoá Claude API khi tạo
-      - key: CLAUDE_MODEL
-        value: claude-sonnet-5-5
+      - key: GEMINI_API_KEY
+        sync: false          # dán khoá Gemini (aistudio.google.com) khi tạo
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
       - key: CLAUDE_CALLS_PER_HOUR
         value: "200"
       - key: PAY_LINK_TEMPLATE
