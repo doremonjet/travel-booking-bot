@@ -54,6 +54,9 @@ button{font:inherit;cursor:pointer}button:focus-visible,textarea:focus-visible,i
 .diff{display:block;margin-top:8px;color:var(--warn)}
 .client{display:block;margin-top:8px;padding:9px 11px;border-left:3px solid var(--teal);background:var(--tealbg);border-radius:8px}
 .qr{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.m.bot{position:relative}
+.cpy{display:block;margin:8px 0 0 auto;border:1px solid var(--line,#d6dde3);background:transparent;color:inherit;opacity:.75;border-radius:8px;padding:3px 10px;font-size:12.5px;min-height:28px;cursor:pointer}
+.cpy:hover{opacity:1}
 .qr button{border:1px solid var(--teal);color:var(--teal);background:transparent;border-radius:99px;padding:7px 13px;font-size:14px;min-height:40px}
 .qr button.solid{background:var(--teal);color:#fff}
 .qr button:disabled{opacity:.5}
@@ -503,6 +506,8 @@ function extract(text,today=todayD()){
   if(st&&st.depart)ds=[st.depart].concat(st.ret?[st.ret]:[]);
   // "14/12 - 18/12/2027": ngày đi không ghi năm -> lấy năm của ngày về (lùi 1 năm nếu ngày đi rơi sau ngày về)
   if(!st&&ds.length>=2&&!hy[0]&&hy[1]){let d=mk(ds[1].getFullYear(),ds[0].getMonth()+1,ds[0].getDate());if(d>ds[1])d=mk(ds[1].getFullYear()-1,ds[0].getMonth()+1,ds[0].getDate());ds[0]=d}
+  // chỉ có 1 ngày và ngày đó đứng sau "về": là ngày về, không phải ngày đi
+  if(!st&&ds.length==1&&/\b(?:ve|quay ve|tro ve)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)&&!/\b(?:di|khoi hanh|bay|xuat phat|tu)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){o.ret=ds[0];ds=[]}
   if(ds[0])o.dep=ds[0];
   if(ds.length>=2){let r=ds[1];if(r<o.dep)r=mk(r.getFullYear()+1,r.getMonth()+1,r.getDate());o.ret=r;
     // không ghi năm mà cả chuyến đã kết thúc -> chuyến năm sau
@@ -1527,6 +1532,17 @@ function suggestions(b){
   return{text:head+'\n'+pick.map((x,i)=>`${i+1}. ${planLabel(x.p)} · ${money(x.v)}/người`).join('\n'),btns:pick.map((x,i)=>['Phương án '+(i+1),()=>setPlan(x.p,'Chọn phương án '+(i+1)),i==0])};
 }
 // ===================== GIAO DIỆN: chat + bảng báo giá =====================
+// Chữ để gửi lại đại lý: bỏ nhãn nội bộ (nguồn đọc tin, ghi chú quy tắc / AI, nút bấm); tin "Còn thiếu" đổi thành lời nhờ bổ sung
+function agentText(el){
+  const c=el.cloneNode(true);c.querySelectorAll('.src,.qr,.diff,.cpy,.fw,small').forEach(x=>x.remove());
+  let t=(c.innerText||c.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
+  t=t.replace(/^⚠.*$/gm,'').replace(/^❓\s*/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+  const m=/^(?:Đã đọc:\n([\s\S]*?)\n\n)?Còn thiếu:\n([\s\S]*?)(?:\n\n([\s\S]*))?$/.exec(t);
+  if(m){const miss=m[2].split('\n').map(x=>x.replace(/^•\s*/,'').replace(/: thiếu /,': ').trim()).filter(Boolean);
+    t=(m[1]?`Dạ em đã nhận thông tin:\n${m[1].trim()}\n\n`:'Dạ ')+`Anh/chị bổ sung giúp em:\n${miss.map(x=>'• '+x).join('\n')}\n\nEm cảm ơn ạ.`}
+  else if(/^Đủ thông tin/.test(t))t=t.replace(/^Đủ thông tin[^:\n]*:\n/,'Dạ em đã nhận đủ thông tin:\n');
+  return t;
+}
 function addMsg(who,html,o={}){
   const d=document.createElement('div');d.className='m '+who;
   d.innerHTML=(o.fwd?'<span class="fw">↪ Chuyển tiếp</span>':'')+html;
@@ -1534,6 +1550,11 @@ function addMsg(who,html,o={}){
   if(o.btns&&o.btns.length){const q=document.createElement('div');q.className='qr';
     for(const [label,act,solid] of o.btns){const b=document.createElement('button');b.type='button';b.textContent=label;if(solid)b.className='solid';
       b.onclick=()=>typeof act=='function'?act(b):send(act);q.append(b)}d.append(q)}
+  if(who=='bot'&&!o.noCopy){const cb=document.createElement('button');cb.type='button';cb.className='cpy';cb.textContent='⧉ Sao chép gửi đại lý';cb.title='Sao chép câu trả lời này (bỏ phần ghi chú nội bộ) để dán vào Zalo';
+    cb.onclick=async()=>{const t=agentText(d);try{await navigator.clipboard.writeText(t);cb.textContent='Đã sao chép ✓'}catch(e){
+      const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();cb.textContent=ok?'Đã sao chép ✓':'Không sao chép được'}
+      setTimeout(()=>cb.textContent='⧉ Sao chép gửi đại lý',2000)};
+    d.append(cb)}
   chat.append(d);chat.scrollTop=chat.scrollHeight;renderQuote();
 }
 function copyBtn(text){return['Sao chép tin gửi khách',async b=>{try{await navigator.clipboard.writeText(text);b.textContent='Đã sao chép ✓'}catch(e){b.textContent='Không sao chép được'}}]}
@@ -2271,7 +2292,7 @@ function alertMsg(s){const d=document.createElement('div');d.className='toast';d
 for(const b of document.querySelectorAll('.tabs button'))b.addEventListener('click',()=>showView(b.dataset.view));
 
 renderLearn();initLearn();
-addMsg('bot','Chào anh/chị! Dán hoặc chuyển tiếp tin nhắn booking vào đây. Em đọc và điền bảng báo giá bên cạnh; đủ thông tin là gửi Booking Request cho PCV luôn, thiếu gì em hỏi một lần. Đại lý chỉ có ảnh hộ chiếu thì bấm nút kẹp giấy (ảnh, file PDF, hoặc cả file ZIP; dán, kéo thả cũng được), AI đọc và tự điền họ tên, ngày sinh, số hộ chiếu. Có thể tra trạng thái ("tình trạng BK-…"), sửa ("BK-… đổi ngày đi…"), huỷ, hỏi về gói, hoặc gặp nhân viên PCV.\n\nEm đọc sai thì anh/chị cứ gõ "sai rồi, …" (vd: sai rồi, ngày mai là 20/12), AI sẽ đề xuất sửa và dạy lại em.');
+addMsg('bot','Chào anh/chị! Dán hoặc chuyển tiếp tin nhắn booking vào đây. Em đọc và điền bảng báo giá bên cạnh; đủ thông tin là gửi Booking Request cho PCV luôn, thiếu gì em hỏi một lần. Đại lý chỉ có ảnh hộ chiếu thì bấm nút kẹp giấy (ảnh, file PDF, hoặc cả file ZIP; dán, kéo thả cũng được), AI đọc và tự điền họ tên, ngày sinh, số hộ chiếu. Có thể tra trạng thái ("tình trạng BK-…"), sửa ("BK-… đổi ngày đi…"), huỷ, hỏi về gói, hoặc gặp nhân viên PCV.\n\nEm đọc sai thì anh/chị cứ gõ "sai rồi, …" (vd: sai rồi, ngày mai là 20/12), AI sẽ đề xuất sửa và dạy lại em.',{noCopy:true});
 offerDraft();
 chips();
 }

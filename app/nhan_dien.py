@@ -742,6 +742,13 @@ def extract_rules(text: str, today: date | None = None) -> dict:
             dates[0] = d0
         except ValueError:
             pass
+    # chỉ có 1 ngày và ngày đó đứng sau "về" ("về 15/01", "ngày về 15/01/2027"): là ngày về, không phải ngày đi
+    ret_only = (not (seg_trip and seg_trip["depart"]) and len(dates) == 1
+                and re.search(r"\b(?:ve|quay ve|tro ve)\s*(?:ngay\s*)?:?\s*\d{1,2}[/.\-]\d{1,2}", n)
+                and not re.search(r"\b(?:di|khoi hanh|bay|xuat phat|tu)\s*(?:ngay\s*)?:?\s*\d{1,2}[/.\-]\d{1,2}", n))
+    if ret_only:
+        out["return"] = dates[0]
+        dates = []
     if dates:
         out["depart"] = dates[0]
     if len(dates) >= 2:
