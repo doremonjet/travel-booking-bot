@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797702473,
+ "saved_at": 1797702581,
  "lessons": [
+  {
+   "id": "m1y3ijoy",
+   "data": {
+    "msg": "Đó là gói bản hiểm quyền lợi 1,5 tỷ đó",
+    "expect": {
+     "to": [
+      "Nhật Bản"
+     ],
+     "reg": "ASIA",
+     "dep": "2026-12-25",
+     "ret": "2027-01-02",
+     "pax": 2,
+     "planCode": "A1"
+    },
+    "today": "2026-12-20",
+    "at": 1797702521391,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1bh85je",
    "data": {
@@ -614,6 +634,19 @@
     "source": "ai-rule",
     "at": 1797701967500,
     "example": "Lê AN BINH mai, 290854, C0000001. Nhớ ghi nhớ lại cách quét OCR này"
+   }
+  },
+  {
+   "id": "plan-1-5-ty",
+   "data": {
+    "kind": "planword",
+    "word": "1 5 ty",
+    "plan_code": "A1",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797702521103,
+    "example": "Đó là gói bản hiểm quyền lợi 1,5 tỷ đó"
    }
   }
  ]
