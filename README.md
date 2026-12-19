@@ -138,3 +138,9 @@ Giữ nguyên USERS, SECRET_KEY và các biến đang sử dụng. Bấm Save Ch
 Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI lỗi, hết hạn mức, không kết nối hoặc trả kết quả không hợp lệ. Không tự chuyển provider nếu AI từ chối nội dung. POST /api/ai và /api/claude tương thích; phản hồi có trường provider. Zalo vẫn nhận diện bằng quy tắc trước, khi thiếu dữ liệu mới gọi AI; OCR hộ chiếu FastMRZ/Tesseract vẫn chạy cục bộ miễn phí.
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
+
+## Đọc thư mục trong file ZIP trên web
+
+Chọn biểu tượng đính kèm hoặc kéo thả file .zip vào chat. Bot giải nén trên máy chủ bằng thư viện zipfile của Python (không cần tải JSZip/CDN), duyệt thư mục con và ZIP lồng tối đa 3 cấp. Từng JPEG/JPG/PNG/WEBP/GIF/PDF được chuyển sang FastMRZ/Tesseract/PDF text; TXT và CSV được đọc như tin nhắn. Đường dẫn tương đối và tên file được giữ lại để theo dõi kết quả.
+
+Giới hạn Render Free: tệp ZIP đầu vào tối đa 20MB, tổng dữ liệu giải nén (kể cả ZIP lồng) 25MB, tối đa 30 tệp hỗ trợ, 500 mục và 15 ZIP/giờ/người dùng. Tệp hỏng, mã hóa, đường dẫn nguy hiểm hoặc chưa hỗ trợ (ví dụ Word, Excel, HEIC, RAR) được bỏ qua và báo lý do; hãy chia ZIP lớn thành nhiều tệp. Không giải nén ra ổ đĩa, không gửi nội dung ZIP sang AI chỉ để giải nén. Ảnh/PDF OCR cục bộ; TXT/CSV có thể dùng AI cloud theo cấu hình của chat. ZIP API /api/zip/expand chỉ cho người dùng đã đăng nhập, phản hồi không cache. Giữ nguyên bước xác nhận OCR không có MRZ trước khi nhập booking. ZIP được hỗ trợ trên website; webhook Zalo không hỗ trợ ZIP ở phiên bản này.
