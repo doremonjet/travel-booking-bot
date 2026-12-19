@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797702581,
+ "saved_at": 1797702737,
  "lessons": [
+  {
+   "id": "m13jgxxx",
+   "data": {
+    "msg": "PCV book BHDL Nhật gói B cho 2 khách nhé.\n25/12 VN320 SGN-NRT, về 02/01 VN319 KIX-SGN.\nAN BINH CHAU – 15/05/1990 – passport X0000001.\nDUNG GIANG HANH – 20/08/1992 – passport X0000002.",
+    "expect": {
+     "to": [
+      "Nhật Bản"
+     ],
+     "reg": "ASIA",
+     "dep": "2026-12-25",
+     "ret": "2027-01-02",
+     "pax": 2,
+     "planCode": "B"
+    },
+    "today": "2026-12-20",
+    "at": 1797702677198,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1y3ijoy",
    "data": {
