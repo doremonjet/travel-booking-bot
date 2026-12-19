@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797703037,
+ "saved_at": 1797706500,
  "lessons": [
+  {
+   "id": "mf28yty",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Em ơi, chị có gia đình 4 khách đi Nhật từ 10/01 đến 17/01/2027, báo giá bảo hiểm du lịch giúp chị nhé.\n\nKhách muốn mua gói quyền lợi khoảng 1 tỷ, cả nhà đều mang quốc tịch Việt Nam. Có 2 người lớn và 2 trẻ em, chị gửi thông tin hộ chiếu sau nha.",
+    "expect": {
+     "to": [
+      "Nhật Bản"
+     ],
+     "reg": "ASIA",
+     "dep": "2027-01-10",
+     "ret": "2027-01-17",
+     "pax": 8,
+     "planCode": null,
+     "people": null
+    },
+    "today": "2026-12-20",
+    "at": 1797706454616
+   }
+  },
   {
    "id": "mrfp4xd",
    "data": {
@@ -720,6 +741,18 @@
     "verified": true,
     "source": "chat",
     "at": 1797702977304
+   }
+  },
+  {
+   "id": "memo-mxurzyfs",
+   "data": {
+    "kind": "memo",
+    "text": "Số lượng khách của gia đình là 4 người (2 người lớn, 2 trẻ em) đúng như thông tin ban đầu, không phải 8 người.",
+    "example": "sai rồi đâu ra 8 người vậy",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797706439704
    }
   }
  ]
