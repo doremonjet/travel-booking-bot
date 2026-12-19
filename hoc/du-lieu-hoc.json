@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797699912,
+ "saved_at": 1797700138,
  "lessons": [
+  {
+   "id": "m2dowfh",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Chào PCV,\n\nTôi cần đăng ký bảo hiểm du lịch cho khách hàng với thông tin như sau:\n\n- Người mua bảo hiểm: AN BINH CHAU\n- Ngày sinh: 15/03/1988\n- Số CCCD: 079088001234\n- Số điện thoại: 0901234567\n- Email: CHAU@example.com\n- Quốc gia đến: Singapore\n- Ngày khởi hành: 25/12/2026\n- Ngày trở về: 30/12/2026\n- Số lượng người được bảo hiểm: 3 người\n  + AN BINH CHAU – 38 tuổi\n  + Trần Thị Lan – 35 tuổi\n  + AN CHAU Anh – 8 tuổi\n- Chương trình bảo hiểm: Standard\n- Loại chuyến đi: Du lịch gia đình\n\nNhờ PCV kiểm tra điều kiện tham gia, tính phí bảo hiểm và hỗ trợ tạo booking cho khách hàng.\n\nCảm ơn!",
+    "expect": {
+     "to": [
+      "Singapore"
+     ],
+     "reg": "SEA",
+     "dep": "2026-12-25",
+     "ret": "2026-12-30",
+     "pax": 3,
+     "planCode": null,
+     "people": 1
+    },
+    "today": "2026-12-20",
+    "at": 1797700078911
+   }
+  },
   {
    "id": "m11aef79",
    "data": {
@@ -269,6 +290,18 @@
     "verified": true,
     "source": "chat",
     "at": 1797699851895
+   }
+  },
+  {
+   "id": "memo-mxuo7lo8",
+   "data": {
+    "kind": "memo",
+    "text": "Bỏ quốc gia không được nhắc đến khi đại lý đính chính",
+    "example": "Sai rồi đâu ra có Thái Lan vậy",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797700077944
    }
   }
  ]
