@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-vie
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q tests
       - run: python app/nhan_dien.py
