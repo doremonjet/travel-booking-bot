@@ -149,8 +149,9 @@ def validate(b):
         miss = [x for x, k in (("ngày sinh", "dob"), ("số hộ chiếu", "passport")) if not p.get(k)]
         if miss:
             err.append(f"{p['name']}: {', '.join(miss)}")
-        if p.get("passport") and not re.fullmatch(r"[A-Z]\d{7,9}|[A-Z0-9]{6,12}", p["passport"]):
-            err.append(f"số hộ chiếu {p['passport']} sai định dạng")
+        # Không áp định dạng hộ chiếu theo một quốc gia; chỉ nhắc nếu ký tự khác thường.
+        if p.get("passport") and not re.fullmatch(r"[A-Za-z0-9 .\/\-]+", str(p["passport"])):
+            warn.append(f"số hộ chiếu {p['passport']}: đối chiếu bản gốc")
         if p.get("dob"):
             d = _date(p["dob"])
             ages.append(age_at(d, dep or t))
