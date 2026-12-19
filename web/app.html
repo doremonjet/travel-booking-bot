@@ -1979,9 +1979,10 @@ function validate(b){
   const big=b.people.filter(p=>p.relation=='con'&&(p.age||0)>=RULES.familyChildUnder);
   if(b.family||big.length)add('Nghiệp vụ',big.length?'warn':'ok',big.length?`Hợp đồng gia đình chỉ nhận con dưới ${RULES.familyChildUnder} tuổi: ${big.map(p=>p.name).join(', ')} nên mua cá nhân`:'Hợp đồng gia đình: con được bảo hiểm miễn phí khi cả bố và mẹ cùng tên trong đơn');
   const ages=b.people.map(p=>p.age).filter(a=>a!=null).concat((b.ages||[]).map(a=>a.age));
+  const who=b.people.filter(p=>p.age!=null).map(p=>({w:p.name,a:p.age,src:'ngày sinh '+fd(p.dob)})).concat((b.ages||[]).map(x=>({w:x.who,a:x.age,src:'tuổi ghi trong tin'})));
   if(ages.length){
-    const old=ages.filter(a=>RULES.ageMax!=null&&a>RULES.ageMax);
-    add('Nghiệp vụ',old.length?'err':'ok',old.length?`Quá ${RULES.ageMax} tuổi (Travel Flex tối đa ${RULES.ageMax}): ${old.join(', ')} tuổi`:`Tuổi tối đa ${RULES.ageMax} (Travel Flex)`);
+    const old=who.filter(x=>RULES.ageMax!=null&&x.a>RULES.ageMax);
+    add('Nghiệp vụ',old.length?'err':'ok',old.length?`Quá ${RULES.ageMax} tuổi (Travel Flex nhận tối đa ${RULES.ageMax}): ${old.map(x=>`${x.w} ${x.a} tuổi (theo ${x.src})`).join('; ')}. Nếu đọc sai ngày sinh / tuổi, bấm vào ô đó trên bảng để sửa`:`Không ai quá ${RULES.ageMax} tuổi (đạt)`);
     const kid=Math.min(...ages);
     if(kid<RULES.childWithAdultUnder){
       const adult=ages.some(a=>a>=18);
@@ -2009,6 +2010,9 @@ const WHO={toi:'Người mua',minh:'Người mua',vo:'Vợ',chong:'Chồng',be:'
 function agesFrom(text){
   const n=norm(text),out=[];
   for(const m of n.matchAll(/(\d{1,3})\s*tuoi\b/g)){const a=+m[1];if(a>110)continue;
+    // "dưới 75 tuổi", "từ 18 đến 75 tuổi", "tối đa 75 tuổi"… là điều kiện, không phải tuổi của khách
+    if(/(duoi|tren|qua|toi da|toi thieu|khong qua|den|tu|hon|gioi han|tro len|tro xuong|tuan|thang)\s*$/.test(n.slice(Math.max(0,m.index-14),m.index)))continue;
+    if(/^\s*(tro len|tro xuong|tro lai)/.test(n.slice(m.index+m[0].length,m.index+m[0].length+12)))continue;
     const w=/^.*\b(toi|minh|vo|chong|be|con|chau|bo|me|ong|ba|anh|chi|em)\b[^\d]*$/.exec(n.slice(Math.max(0,m.index-25),m.index));
     out.push({who:w?WHO[w[1]]:'Người '+(out.length+1),age:a})}
   return out;
