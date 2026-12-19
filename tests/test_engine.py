@@ -120,3 +120,69 @@ def test_fastmrz_real_model_smoke():
         pdf = doc.tobytes()
     res = passport_ocr.scan_document(pdf, "application/pdf")
     assert res["processed_pages"] == 1 and res["results"][0]["passport"] is None
+
+
+def test_visual_passport_without_mrz():
+    from app.passport_ocr import visual_result
+    text = """HỘ CHIẾU / PASSPORT
+Số hộ chiếu / Passport No. C7654321
+Họ và tên / Full name
+NGUYEN VAN TEST
+Ngày sinh / Date of birth 02/01/1985
+Ngày cấp / Date of issue 2021-01-02
+Date of expiry 01 JAN 2031
+Sex M
+Nationality VIET NAM"""
+    p = visual_result(text)
+    assert p and p["full_name"] == "NGUYEN VAN TEST"
+    assert p["passport_no"] == "C7654321" and p["dob"] == "1985-01-02"
+    assert p["issue_date"] == "2021-01-02" and p["expiry"] == "2031-01-01"
+    assert p["sex"] == "M" and p["nationality"] == "VIET NAM"
+    assert not p["checksum_valid"] and p["requires_review"] and p["source"] == "tesseract"
+    assert visual_result("INVOICE\nFull name A B\nDate of birth 01 JAN 1990") is None
+    p = visual_result("PASSPORT\nPassport No. C7654321\nSurname HO\nGiven names VAN TEST\nDate of birth 03/04/1990")
+    assert p["full_name"] == "HO VAN TEST" and p["dob"] is None and "ngày sinh" in p["unclear"]
+
+
+def test_visual_fallback_order(monkeypatch):
+    from app import passport_ocr as ocr
+    class InvalidMRZ:
+        def get_details(self, *_args, **_kwargs):
+            return {"status": "FAILURE"}
+    monkeypatch.setattr(ocr, "_get_reader", lambda: InvalidMRZ())
+    text = "PASSPORT\nPassport No. C7654321\nFull name NGUYEN VAN TEST\nDate of birth 02 JAN 1985"
+    monkeypatch.setattr(ocr, "_tesseract_text", lambda data: text)
+    assert ocr.scan_document(b"fake", "image/png")["results"][0]["passport"]["source"] == "tesseract"
+    assert ocr._scan_image(b"fake", text)["source"] == "pdf_text"
+
+
+def test_zalo_visual_requires_review(server, monkeypatch):
+    from app import engine, passport_ocr
+    engine.handle_text("ocr-review", "đi Nhật 10/01/2027 - 15/01/2027 1 người gói C", use_ai=False)
+    fake = {"is_passport": True, "full_name": "NGUYEN VAN TEST", "passport_no": "C7654321",
+            "dob": "1985-01-02", "sex": "M", "expiry": "2031-01-01", "checksum_valid": False}
+    monkeypatch.setattr(passport_ocr, "scan_document", lambda *_: {"results": [{"page": 1, "passport": fake}]})
+    r = engine.handle_photo("ocr-review", b"fake", "image/jpeg")
+    assert "đối chiếu" in r and "C7654321" in r and "Đã gửi" not in r
+    assert not engine.load("ocr-review")["groups"][0]["people"]
+
+
+def test_tesseract_real_smoke():
+    import shutil
+    import pytest
+    if not shutil.which("tesseract"):
+        pytest.skip("Tesseract binary is installed in Docker/CI")
+    import io
+    import pymupdf
+    from app import passport_ocr
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=750, height=450)
+        for i, line in enumerate(["PASSPORT", "Passport No. C7654321", "Full name NGUYEN VAN TEST", "Date of birth 02 JAN 1985", "Date of expiry 01 JAN 2031"]):
+            page.insert_text((30, 45 + 65*i), line, fontname="hebo", fontsize=23)
+        image = page.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png")
+        pdf = doc.tobytes()
+    text = passport_ocr._tesseract_text(image)
+    result = passport_ocr.visual_result(text)
+    assert result and result["passport_no"] == "C7654321" and not result["checksum_valid"]
+    p = passport_ocr.scan_document(pdf, "application/pdf")["results"][0]["passport"]
+    assert p and p["source"] == "pdf_text"
