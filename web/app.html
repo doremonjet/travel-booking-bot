@@ -83,7 +83,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,textarea:focus-visible,i
   <div class="cfoot">
     <div class="chips" id="chips"></div>
     <div class="opts">
-      <label id="aiw" hidden><input type="checkbox" id="aimode" checked> Claude đọc tin trước</label>
+      <label id="aiw" hidden><input type="checkbox" id="aimode" checked> AI đọc tin trước</label>
       <label><input type="checkbox" id="auto" checked> Đủ thông tin thì gửi PCV ngay</label>
     </div>
     <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh hoặc PDF hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
@@ -642,9 +642,9 @@ async function route(raw){
   const text=joinVertical(raw.replace(IDRE,' '));let o=extract(text),src='Quy tắc đọc tin',fromClaude=false;const r=o;
   if(it.k=='inquiry'&&!o.to.length&&!o.reg&&!o.dep&&!o.people.length&&!S.editing)return doInquiry(raw);
   if(L.sample&&$('aimode').checked){
-    const t=typing('Claude đang đọc tin…');
-    try{const a=await aiExtract(text);if(a){o=combine(a,o);src='Claude đọc tin';fromClaude=true}}
-    catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src=e&&e.code=='rate_limited'?'Quy tắc đọc tin (Claude đang quá giới hạn)':'Quy tắc đọc tin (Claude chưa đọc được)'}
+    const t=typing('AI đang đọc tin…');
+    try{const a=await aiExtract(text);if(a){o=combine(a,o);src='AI đọc tin';fromClaude=true}}
+    catch(e){if(e&&e.code=='not_granted'){L.sample=null;$('aiw').hidden=true}src=e&&e.code=='rate_limited'?'Quy tắc đọc tin (AI đang quá giới hạn)':'Quy tắc đọc tin (AI chưa đọc được)'}
     t.remove();
   }
   // Agent 3: gộp vào booking đang làm; chỉ tạo booking mới khi tin có CẢ nơi đến và ngày đi khác booking hiện tại
@@ -654,13 +654,13 @@ async function route(raw){
   S.src=(S.editing?'Ý định: Sửa booking '+S.editing+' · ':'')+src;
   S.msgs.push(raw);
   const b=mergeInto(S.b,o,text);b.diff=o.diff||[];S.stage='collect';
-  if(before)track(b,before,fromClaude?'Claude':'Quy tắc');else b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp']});
+  if(before)track(b,before,fromClaude?'AI':'Quy tắc');else b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp']});
   if(fromClaude){const got=await autoLearn(text,r,o);if(got.length)S.src+=' · đã dạy bot: '+got.join(', ')}
   return respond();
 }
 async function respond(){
   const b=S.b,miss=missing(b),warn=b.warnings.length?'\n\n⚠ '+b.warnings.join('\n⚠ '):'';
-  const head=S.src?`<span class="src">${esc(S.src)}</span>`:'',dif=b.diff&&b.diff.length?`<span class="diff">⚑ Quy tắc đọc khác Claude ở: ${esc(b.diff.join('; '))}. Kiểm tra lại; nếu sai, bấm Sửa & dạy.</span>`:'';
+  const head=S.src?`<span class="src">${esc(S.src)}</span>`:'',dif=b.diff&&b.diff.length?`<span class="diff">⚑ Quy tắc đọc khác AI ở: ${esc(b.diff.join('; '))}. Kiểm tra lại; nếu sai, bấm Sửa & dạy.</span>`:'';
   const tripOK=!miss.some(x=>x.k=='trip');
   const teach=['Bot đọc sai? Sửa & dạy',()=>openTeach()];
   if(miss.length){
@@ -703,7 +703,7 @@ async function saveAlias(word,country,reg,source='staff'){
   const id=word.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'tu';const doc={word,country,reg,source,at:Date.now()};
   if(L.db){await L.db.collection('aliases').doc(id).set(doc)}else{L.aliases=L.aliases.filter(a=>a.id!=id).concat({id,...doc});applyAliases();saveLocal();renderLearn()}
 }
-// Mỗi tin một bài học (id theo nội dung): nhân viên sửa sau sẽ ghi đè bài Claude đã dạy
+// Mỗi tin một bài học (id theo nội dung): nhân viên sửa sau sẽ ghi đè bài AI đã dạy
 async function saveLesson(doc){
   const id='m'+hashStr(doc.msg);
   if(L.db){await L.db.collection('lessons').doc(id).set(doc)}else{L.lessons=[{id,...doc},...L.lessons.filter(l=>l.id!=id)];saveLocal();renderLearn()}
@@ -720,7 +720,7 @@ function maskAll(t,people){
   return mask(t);
 }
 function guessPhrase(raw){const g=/\b(?:di|sang|qua|toi|den)\s+([a-z][a-z ]{2,25}?)(?=\s+\d|\s*[,.;]|\s+(?:tu|ngay|thang|cho|khoang|tam)\b|\s*$)/.exec(norm(raw||''));return g?g[1].trim():''}
-// Claude dạy bot: tin quy tắc đọc thiếu/sai -> lưu bài học; nước quy tắc không nhận ra -> học từ mới
+// AI dạy bot: tin quy tắc đọc thiếu/sai -> lưu bài học; nước quy tắc không nhận ra -> học từ mới
 async function autoLearn(text,r,o){
   const got=[];
   try{
@@ -814,7 +814,7 @@ function combine(a,r){
     return{name:sa(String(p&&p.name||'')).toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
       dob:dob&&dob<=today&&dob.getFullYear()>=1900?dob:null,passport:/^[A-Z0-9]{5,12}$/.test(pp)?pp:null,expiry:exp,
       sex:['M','F'].includes(p&&p.sex)?p.sex:null,relation:p&&p.relation?sa(String(p.relation)).slice(0,12):null}}).filter(p=>p.name);
-  // bổ sung số hộ chiếu quy tắc đọc được mà Claude bỏ sót (cùng tên)
+  // bổ sung số hộ chiếu quy tắc đọc được mà AI bỏ sót (cùng tên)
   for(const p of people)if(!p.passport){const q=r.people.find(x=>x.name==p.name&&x.passport);if(q)p.passport=q.passport}
   const reg=['SEA','ASIA','WW'].includes(a.region)?a.region:(to.length?to.map(c=>CD.C[c]?.[0]).filter(Boolean).reduce((x,y)=>RANK[y]>RANK[x]?y:x,'SEA'):null);
   const bv=int(a.budget_per_person,50000,50000000);
@@ -826,7 +826,7 @@ function combine(a,r){
     statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,
     c:{em:/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(a.email||'')?a.email:null,ph:/^\+?\d[\d .]{8,14}$/.test(a.phone||'')?String(a.phone).replace(/\D/g,''):null,addr:typeof a.address=='string'?a.address.slice(0,200):null}};
   finalize(o,today);
-  // đối chiếu: chỗ nào quy tắc đọc ra mà khác Claude
+  // đối chiếu: chỗ nào quy tắc đọc ra mà khác AI
   const d=[];
   if(r.to.length&&[...r.to].sort().join()!=[...o.to].sort().join())d.push('nước (quy tắc: '+r.to.join(', ')+')');
   if(r.dep&&+r.dep!=+o.dep)d.push('ngày đi (quy tắc: '+fd(r.dep)+')');
@@ -836,7 +836,7 @@ function combine(a,r){
   o.diff=d;
   return o;
 }
-// ===== BOT ĐỌC SAI: nhân viên gõ "sai rồi…" -> Claude đọc lại, đề xuất sửa -> áp dụng & dạy bot =====
+// ===== BOT ĐỌC SAI: nhân viên gõ "sai rồi…" -> AI đọc lại, đề xuất sửa -> áp dụng & dạy bot =====
 const isCorrection=n=>/\b(sai roi|sai cho|sai o|bi sai|doc sai|ghi sai|khong phai|nham roi|bi nham|sua lai|dung ra la|dung ra|dung la|chinh lai|phai la)\b/.test(n);
 function typing(txt){const t=document.createElement('div');t.className='typing';t.textContent=txt;chat.append(t);chat.scrollTop=chat.scrollHeight;return t}
 const curOf=b=>({countries:b.to,region:b.reg,depart:iso(b.dep),return:iso(b.ret),days:b.days,travellers:b.pax||null,plan_code:b.planCode||null});
@@ -874,12 +874,12 @@ function changes(b,p){
 }
 async function handleCorrection(raw){
   if(L.sample&&$('aimode').checked){
-    const t=typing('Claude đang xem lại…');let p=null;try{p=await aiFix(raw)}catch(e){}t.remove();
+    const t=typing('AI đang xem lại…');let p=null;try{p=await aiFix(raw)}catch(e){}t.remove();
     if(p){const c=changes(S.b,p);
-      if(c.length){S.fix=p;return bot(`<span class="src">Claude đề xuất sửa</span>${esc(p.explain||'')}\n\n• ${c.map(esc).join('\n• ')}`,{btns:[['Áp dụng & dạy bot',()=>applyFix(S.fix,raw),1],['Sửa tay',()=>openTeach(raw)],['Bỏ qua',()=>bot('Đã giữ nguyên.')]]})}
-      return bot(`<span class="src">Claude xem lại</span>${esc(p.explain||'Claude không thấy chỗ nào cần sửa.')}\n\nAnh/chị bấm "Sửa tay" để sửa trực tiếp.`,{btns:[['Sửa tay',()=>openTeach(raw)]]})}
+      if(c.length){S.fix=p;return bot(`<span class="src">AI đề xuất sửa</span>${esc(p.explain||'')}\n\n• ${c.map(esc).join('\n• ')}`,{btns:[['Áp dụng & dạy bot',()=>applyFix(S.fix,raw),1],['Sửa tay',()=>openTeach(raw)],['Bỏ qua',()=>bot('Đã giữ nguyên.')]]})}
+      return bot(`<span class="src">AI xem lại</span>${esc(p.explain||'AI không thấy chỗ nào cần sửa.')}\n\nAnh/chị bấm "Sửa tay" để sửa trực tiếp.`,{btns:[['Sửa tay',()=>openTeach(raw)]]})}
   }
-  // Không có Claude: đọc lời sửa bằng quy tắc rồi áp dụng
+  // Không có AI: đọc lời sửa bằng quy tắc rồi áp dụng
   const o=extract(joinVertical(raw)),p={to:o.to,reg:o.reg,dep:o.dep,ret:o.ret,days:o.days,pax:o.statedPax,planCode:o.planCode};
   if(!changes(S.b,p).length)return bot('Em chưa hiểu cần sửa chỗ nào. Anh/chị bấm "Sửa tay" để sửa trực tiếp.',{btns:[['Sửa tay',()=>openTeach(raw)]]});
   return applyFix(p,raw,'staff');
@@ -892,7 +892,7 @@ async function applyFix(p,hint,source='claude-fix'){
     if(p.dep){b.dep=p.dep;if(!p.ret&&!p.days&&b.days)b.ret=null}
     if(p.ret)b.ret=p.ret;else if(p.days){b.days=p.days;b.ret=null}
     if(p.pax)b.statedPax=p.pax;if(p.planCode)b.planCode=p.planCode;
-    b.diff=[];finalize(b,todayD());track(b,before,source=='staff'?'Nhân viên':'Claude (nhân viên duyệt)');S.fix=null;S.src=null;
+    b.diff=[];finalize(b,todayD());track(b,before,source=='staff'?'Nhân viên':'AI (nhân viên duyệt)');S.fix=null;S.src=null;
     const saved=[];
     try{if(p.word&&p.wordCountry&&CD.C[p.wordCountry]){await saveAlias(p.word,p.wordCountry,CD.C[p.wordCountry][0],source);saved.push(`từ "${p.word}" = ${p.wordCountry}`)}
       await saveLesson({source,msg:maskAll(S.msgs.join('\n'),b.people).slice(0,8000),expect:{to:b.to,reg:b.reg,dep:iso(b.dep),ret:iso(b.ret),pax:b.pax||null,planCode:b.planCode||null},fix:String(hint||'').slice(0,300),today:iso(todayD()),at:Date.now()});saved.push('1 bài học')}
@@ -906,7 +906,7 @@ function openTeach(hint=''){
   const guess=!b.to.length?guessPhrase(S.msgs.at(-1)):'';
   $('ov').innerHTML=`<form class="card" id="tf"><h3>Sửa kết quả & dạy bot</h3>
   <p>Sửa ô nào bot đọc sai. Khi lưu, bot sửa đơn này và nhớ thành bài học.</p>
-  ${L.sample?`<div class="aifix"><label>Bot sai chỗ nào? (Claude sẽ gợi ý)<textarea id="t_hint" rows="2" placeholder="vd: ngày mai là 20/12, khách đi 3 ngày">${esc(hint)}</textarea></label><button type="button" id="t_ai">Nhờ Claude gợi ý</button><p id="t_aiout"></p></div>`:''}
+  ${L.sample?`<div class="aifix"><label>Bot sai chỗ nào? (AI sẽ gợi ý)<textarea id="t_hint" rows="2" placeholder="vd: ngày mai là 20/12, khách đi 3 ngày">${esc(hint)}</textarea></label><button type="button" id="t_ai">Nhờ AI gợi ý</button><p id="t_aiout"></p></div>`:''}
   <div class="grid">
     <label>Nước đến (cách nhau dấu phẩy)<input id="t_to" list="dl_c" value="${esc(b.to.join(', '))}"></label>
     <label>Vùng<select id="t_reg"><option value="">(tự tính)</option>${Object.entries(REG).map(([k,v])=>`<option value="${k}"${b.reg==k?' selected':''}>${v}</option>`).join('')}</select></label>
@@ -924,15 +924,15 @@ function openTeach(hint=''){
   <div class="acts"><button type="submit" class="pri">Lưu & áp dụng</button><button type="button" id="t_x">Đóng</button></div></form>`;
   $('ov').hidden=false;$('t_to').focus();
   $('t_x').onclick=()=>{$('ov').hidden=true};
-  if($('t_ai'))$('t_ai').onclick=async()=>{const btn=$('t_ai');btn.disabled=true;btn.textContent='Claude đang xem lại…';
+  if($('t_ai'))$('t_ai').onclick=async()=>{const btn=$('t_ai');btn.disabled=true;btn.textContent='AI đang xem lại…';
     try{const p=await aiFix($('t_hint').value||'Kiểm tra lại toàn bộ kết quả');
       if(p){if(p.to.length)$('t_to').value=p.to.join(', ');if(p.reg)$('t_reg').value=p.reg;if(p.dep)$('t_dep').value=iso(p.dep);
         if(p.ret)$('t_ret').value=iso(p.ret);else if(p.days&&$('t_dep').value)$('t_ret').value=iso(addDays(fromIso($('t_dep').value),p.days-1));
         if(p.pax)$('t_pax').value=p.pax;if(p.planCode)$('t_code').value=p.planCode;if(p.word){$('t_word').value=p.word;$('t_wc').value=p.wordCountry||''}
-        $('t_aiout').textContent=(p.explain||'Claude đã điền gợi ý.')+' Anh/chị kiểm tra rồi bấm Lưu.'}
-      else $('t_aiout').textContent='Claude chưa gợi ý được.'}
-    catch(e){$('t_aiout').textContent='Claude chưa gợi ý được lúc này.'}
-    btn.disabled=false;btn.textContent='Nhờ Claude gợi ý'};
+        $('t_aiout').textContent=(p.explain||'AI đã điền gợi ý.')+' Anh/chị kiểm tra rồi bấm Lưu.'}
+      else $('t_aiout').textContent='AI chưa gợi ý được.'}
+    catch(e){$('t_aiout').textContent='AI chưa gợi ý được lúc này.'}
+    btn.disabled=false;btn.textContent='Nhờ AI gợi ý'};
   $('tf').onsubmit=async e=>{e.preventDefault();
     const canon=x=>Object.keys(CD.C).find(c=>sa(c)==sa(x))||x;
     const to=$('t_to').value.split(',').map(s=>s.trim()).filter(Boolean).map(canon);
@@ -954,7 +954,7 @@ function openTeach(hint=''){
 function renderLearn(){
   const ok=L.lessons.filter(l=>!checkLesson(l).bad.length).length;
   const byC=L.lessons.filter(l=>l.source=='claude').length;
-  $('lstat').textContent=L.mode=='loading'?'Đang tải bài học…':`Đã học ${L.aliases.length} từ · ${L.lessons.length} bài học${byC?` (${byC} do Claude dạy)`:''}`+(L.lessons.length?` · quy tắc tự đọc đúng ${ok}/${L.lessons.length}`:'')+(L.mode=='local'?' · lưu trên máy này':'');
+  $('lstat').textContent=L.mode=='loading'?'Đang tải bài học…':`Đã học ${L.aliases.length} từ · ${L.lessons.length} bài học${byC?` (${byC} do AI dạy)`:''}`+(L.lessons.length?` · quy tắc tự đọc đúng ${ok}/${L.lessons.length}`:'')+(L.mode=='local'?' · lưu trên máy này':'');
   $('lexp').hidden=!L.lessons.length&&!L.aliases.length;
 }
 async function initLearn(){
@@ -1037,7 +1037,7 @@ function renderQuote(){
   <h3>Hành khách${b.people.length?` <small>${b.people.length}/${b.pax||b.people.length}</small>`:''}</h3>
   ${b.people.length||left?`<div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th></tr></thead><tbody>${people}</tbody></table></div>`:`<p class="muted">Chưa có thông tin hành khách.</p>`}
   <details class="valid" ${v.errors.length||v.warns.length?'open':''}><summary>Kiểm tra trước khi gửi <span>${nOk} đạt${v.errors.length?` · <em class="e">${v.errors.length} thiếu/sai</em>`:''}${v.warns.length?` · <em class="w">${v.warns.length} PCV kiểm tra</em>`:''}</span></summary>${vg}<p class="src2">Điều kiện nghiệp vụ theo: ${esc(RULES.nguon)}</p></details>
-  ${(b.diff||[]).length?`<ul class="warns">${b.diff.map(d=>`<li>${esc('Quy tắc đọc khác Claude: '+d)}</li>`).join('')}</ul>`:''}
+  ${(b.diff||[]).length?`<ul class="warns">${b.diff.map(d=>`<li>${esc('Quy tắc đọc khác AI: '+d)}</li>`).join('')}</ul>`:''}
   ${hist.length?`<h3>Lịch sử thay đổi</h3><ol class="hist">${hist.map(x=>`<li><b>${esc(x.by)}</b> · ${new Date(x.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}<span>${esc(x.changes.join('; '))}</span></li>`).join('')}</ol>`:''}
   <div class="total"><div><span>Tổng phí</span>${sel?`<small>${esc(planLabel(sel))} · theo biểu phí brochure, PCV xác nhận</small>`:''}</div><b>${total?money(total):'—'}</b></div>
   ${sent?`<div class="order"><div><span>Booking Request</span><b>${esc(sent.id)}</b></div><div><span>Trạng thái PCV</span><b>${esc(sent.status)}</b></div>${sent.cert?`<div><span>Số GCN</span><b>${esc(sent.cert)}</b></div>`:''}</div>`:''}
@@ -1110,7 +1110,7 @@ $('lexp').addEventListener('click',async e=>{
   setTimeout(()=>{e.target.textContent='Xuất dữ liệu học'},4000);
 });
 // ===================== ĐỌC HỘ CHIẾU (FastMRZ OCR + kiểm tra MRZ) =====================
-// Ảnh/PDF gửi đến máy chủ để OCR cục bộ, không gửi Claude và không lưu file.
+// Ảnh/PDF gửi đến máy chủ để OCR cục bộ, không gửi AI và không lưu file.
 const MRZW={'<':0};for(let i=0;i<10;i++)MRZW[i]=i;for(let i=0;i<26;i++)MRZW[String.fromCharCode(65+i)]=10+i;
 const mrzCheck=s=>[...s].reduce((t,c,i)=>t+(MRZW[c]??0)*[7,3,1][i%3],0)%10;
 function parseMRZ(l1,l2){
@@ -1524,13 +1524,13 @@ async function doHuman(raw){
 async function doInquiry(raw){
   const table=SHOW.map(([c,l])=>{const p=CODE[c];return `${l}: ${planLabel(p)}`}).join('\n');
   if(L.sample&&$('aimode').checked){
-    const t=typing('Claude đang trả lời…');
+    const t=typing('AI đang trả lời…');
     try{
       const r=await L.sample(`Bạn là trợ lý của đại lý bảo hiểm du lịch. Chỉ trả lời dựa trên DỮ LIỆU dưới đây; điều gì không có trong dữ liệu (quyền lợi chi tiết, điều khoản, giới hạn tuổi...) thì nói rõ là cần PCV xác nhận theo tài liệu sản phẩm. Trả lời ngắn, tiếng Việt, không bịa số.
 DỮ LIỆU (brochure Travel Flex của PCV, 09/2025):
 ${PRODUCT}
 Câu hỏi: """${raw.slice(0,1000)}"""`,{cache:false});
-      t.remove();return bot(`<span class="src">Ý định: Hỏi sản phẩm · Claude trả lời theo dữ liệu gói</span>${esc((r&&r.text)||'')}`);
+      t.remove();return bot(`<span class="src">Ý định: Hỏi sản phẩm · AI trả lời theo dữ liệu gói</span>${esc((r&&r.text)||'')}`);
     }catch(e){t.remove()}
   }
   return bot(`<span class="src">Ý định: Hỏi sản phẩm · theo brochure Travel Flex</span>${esc(PRODUCT)}\n\nPhí chính thức do PCV xác nhận khi cấp đơn. Muốn báo giá, anh/chị gửi nơi đến, ngày đi, ngày về, số người.`,{btns:[['Gặp nhân viên PCV','cần gặp nhân viên PCV']]});
@@ -1638,7 +1638,7 @@ function alertMsg(s){const d=document.createElement('div');d.className='toast';d
 for(const b of document.querySelectorAll('.tabs button'))b.addEventListener('click',()=>showView(b.dataset.view));
 
 renderLearn();initLearn();
-addMsg('bot','Chào anh/chị! Dán hoặc chuyển tiếp tin nhắn booking vào đây. Em đọc và điền bảng báo giá bên cạnh; đủ thông tin là gửi Booking Request cho PCV luôn, thiếu gì em hỏi một lần. Đại lý chỉ có ảnh hộ chiếu thì bấm nút kẹp giấy (ảnh, file PDF, hoặc cả file ZIP; dán, kéo thả cũng được), Claude đọc và tự điền họ tên, ngày sinh, số hộ chiếu. Có thể tra trạng thái ("tình trạng BK-…"), sửa ("BK-… đổi ngày đi…"), huỷ, hỏi về gói, hoặc gặp nhân viên PCV.\n\nEm đọc sai thì anh/chị cứ gõ "sai rồi, …" (vd: sai rồi, ngày mai là 20/12), Claude sẽ đề xuất sửa và dạy lại em.');
+addMsg('bot','Chào anh/chị! Dán hoặc chuyển tiếp tin nhắn booking vào đây. Em đọc và điền bảng báo giá bên cạnh; đủ thông tin là gửi Booking Request cho PCV luôn, thiếu gì em hỏi một lần. Đại lý chỉ có ảnh hộ chiếu thì bấm nút kẹp giấy (ảnh, file PDF, hoặc cả file ZIP; dán, kéo thả cũng được), AI đọc và tự điền họ tên, ngày sinh, số hộ chiếu. Có thể tra trạng thái ("tình trạng BK-…"), sửa ("BK-… đổi ngày đi…"), huỷ, hỏi về gói, hoặc gặp nhân viên PCV.\n\nEm đọc sai thì anh/chị cứ gõ "sai rồi, …" (vd: sai rồi, ngày mai là 20/12), AI sẽ đề xuất sửa và dạy lại em.');
 offerDraft();
 chips();
 }
