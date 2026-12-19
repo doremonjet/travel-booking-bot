@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797699567,
+ "saved_at": 1797699912,
  "lessons": [
+  {
+   "id": "m11aef79",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "[Hộ chiếu từ Ảnh] VO TUAN AN 26/06/1990 X0000001 hạn 18/09/2035\nĐi hàng châu trung quốc 30 ngày. Đi ngày 12/05. Ngân sách 1tr",
+    "expect": {
+     "to": [
+      "Trung Quốc"
+     ],
+     "reg": "ASIA",
+     "dep": "2027-05-12",
+     "ret": "2027-06-10",
+     "pax": 1,
+     "planCode": "B",
+     "people": 1
+    },
+    "today": "2026-12-20",
+    "at": 1797699852912
+   }
+  },
   {
    "id": "mnmlz7u",
    "data": {
@@ -236,6 +257,18 @@
     "source": "ai-rule",
     "at": 1797699505934,
     "example": "Sai rồi người ta chọn gói 2 tỷ quyền lợi"
+   }
+  },
+  {
+   "id": "memo-mxuo2r93",
+   "data": {
+    "kind": "memo",
+    "text": "Khi nhắc đến ngân sách, hệ thống tự động chọn gói bảo hiểm có phí gần nhất với mức ngân sách đó",
+    "example": "Sai rồi khi nói ngân sách thì lấy phí nào gần ngân sách nhất. Ví dụ trường hợp này là Hạng B",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797699851895
    }
   }
  ]
