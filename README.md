@@ -2,16 +2,16 @@
 
 Nhân viên/đại lý chuyển tiếp tin booking (chữ, ảnh hoặc PDF hộ chiếu, file ZIP) vào **trang chat** hoặc **bot Zalo**. Bot đọc tin, tính phí theo biểu phí **Travel Flex** (brochure PCV 09/2025), hỏi một lần những gì còn thiếu, rồi tạo **Booking Request** vào hàng chờ. Nhân viên PCV xử lý trên **màn hình quản trị**: nhận xử lý → xác nhận và gửi link thanh toán → cấp số giấy chứng nhận (GCN). Mỗi lần đổi trạng thái, bot báo lại cho người gửi.
 
-Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0**, không gửi ảnh/PDF đến Claude và không cần khoá API. Claude là tuỳ chọn cho đọc tin nhắn tự do; nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
+Hộ chiếu được OCR **trực tiếp trên máy chủ bằng FastMRZ 3.1.0**, không gửi ảnh/PDF đến Claude và không cần khoá API. AI là tuỳ chọn cho đọc tin nhắn tự do: OpenAI trước, Claude dự phòng; nếu thiếu khoá, bot vẫn dùng các quy tắc có sẵn.
 
 ## Thành phần
 
 | Thư mục | Nội dung |
 |---|---|
-| `app/server.py` | Máy chủ web (Starlette): đăng nhập, phân quyền, API dữ liệu, cầu nối Claude, API OCR, webhook Zalo |
+| `app/server.py` | Máy chủ web (Starlette): đăng nhập, phân quyền, API dữ liệu, cầu nối AI, API OCR, webhook Zalo |
 | `app/passport_ocr.py` | FastMRZ TD3, kiểm tra MRZ, ảnh và PDF từng trang |
 | `web/app.html`, `web/bridge.js` | Trang chat + bảng báo giá + hàng chờ PCV. `bridge.js` nối trang với máy chủ |
-| `app/nhan_dien.py` | Bộ nhận diện tin nhắn (quy tắc + Claude khi cần) |
+| `app/nhan_dien.py` | Bộ nhận diện tin nhắn (quy tắc + OpenAI/Claude khi cần) |
 | `app/pricing.py` | Gói và biểu phí Travel Flex |
 | `app/engine.py`, `app/zalo.py` | Bot Zalo: gộp tin, tách tin nhiều nhóm (`===`), đọc ảnh hộ chiếu, tạo booking, báo trạng thái |
 | `app/store.py` | Lưu dữ liệu (SQLite trong thư mục `data/`) |
@@ -35,7 +35,7 @@ cp .env.example .env
 python3 -c "import secrets;print(secrets.token_urlsafe(48))"
 # 2) băm mật khẩu cho từng người, rồi ghi vào USERS=ten:<chuỗi băm>:pcv,ten2:<chuỗi băm>:agent
 docker compose run --rm web python -m app.auth 'mat-khau-manh'
-# 3) tuỳ chọn ANTHROPIC_API_KEY cho đọc tin; ZALO_BOT_TOKEN nếu dùng Zalo
+# 3) tuỳ chọn OPENAI_API_KEY / ANTHROPIC_API_KEY cho đọc tin; ZALO_BOT_TOKEN nếu dùng Zalo
 docker compose up -d --build
 ```
 
@@ -112,7 +112,7 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 - Mật khẩu lưu dạng băm PBKDF2. Cookie đăng nhập được ký, hết hạn sau 12 giờ.
 - Ảnh/PDF hộ chiếu xử lý OCR cục bộ, **không lưu file, không gửi Claude**. Dữ liệu đã trích xuất (họ tên, ngày sinh, số hộ chiếu, hạn, giới tính) được dùng trong booking; không lưu số cá nhân trong MRZ.
 - Dữ liệu khách nằm trong `data/travel_booking.sqlite3`: cần sao lưu định kỳ và giới hạn người truy cập máy chủ.
-- Mỗi người dùng tối đa `CLAUDE_CALLS_PER_HOUR` lượt gọi Claude mỗi giờ.
+- Mỗi người dùng tối đa `CLAUDE_CALLS_PER_HOUR` lượt gọi AI mỗi giờ.
 - Bot không bao giờ tự thu tiền hay cấp đơn. Mọi đơn qua tay nhân viên PCV.
 
 ## Việc còn chờ PCV
@@ -121,3 +121,20 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 - Link cổng thanh toán thật (`PAY_LINK_TEMPLATE`).
 - Danh sách tài khoản nhân viên PCV và đại lý.
 - Phase 2: khi có API hệ thống PCV, tạo đơn tự động thay cho bước nhân viên nhập tay.
+
+## AI chat: OpenAI trước, Claude dự phòng
+
+Trên Render, mở Web Service → Environment, thêm các biến (không commit khóa bí mật vào GitHub):
+
+| Key | Value |
+|---|---|
+| OPENAI_API_KEY | API key lấy tại https://platform.openai.com/api-keys |
+| OPENAI_MODEL | gpt-6.1-terra (mặc định, có thể đổi model phù hợp tài khoản) |
+| OPENAI_REASONING_EFFORT | low (mặc định; để trống nếu model không hỗ trợ reasoning) |
+| ANTHROPIC_API_KEY | Tùy chọn; khóa Claude để dự phòng |
+
+Giữ nguyên USERS, SECRET_KEY và các biến đang sử dụng. Bấm Save Changes và deploy commit mới nếu Render chưa tự deploy. API OpenAI tính phí riêng với ChatGPT Plus; thiết lập billing và giới hạn chi phí trước khi dùng. Không chia sẻ key hoặc ghi key vào code.
+
+Chat web dùng OpenAI Responses API trước, tự thử Claude nếu key OpenAI lỗi, hết hạn mức, không kết nối hoặc trả kết quả không hợp lệ. Không tự chuyển provider nếu AI từ chối nội dung. POST /api/ai và /api/claude tương thích; phản hồi có trường provider. Zalo vẫn nhận diện bằng quy tắc trước, khi thiếu dữ liệu mới gọi AI; OCR hộ chiếu FastMRZ vẫn chạy cục bộ miễn phí.
+
+Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
