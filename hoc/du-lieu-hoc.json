@@ -1,7 +1,49 @@
 {
  "version": 1,
- "saved_at": 1797698989,
+ "saved_at": 1797699194,
  "lessons": [
+  {
+   "id": "m4wuo9z",
+   "data": {
+    "source": "pcv-done",
+    "verified": true,
+    "msg": "Ngày 29/11 – 06/12\nP/VNM/X0000001/VNM/01DEC94/F/26AUG36/AN/BINH CHAU ANH\nP/VNM/X0000002/VNM/10OCT92/F/01SEP30/DUNG/BINH GIANG HANH\nP/VNM/X0000003/VNM/20OCT94/M/13FEB30/KHANH/LINH ANH\nP/VNM/X0000004/VNM/11DEC92/M/18NOV34/MINH/DUC NGOC\nP/VNM/X0000005/VNM/25JUL02/M/16JAN34/MINH/CHAU KHANH\nP/VNM/X0000006/VNM/01MAY93/M/23APR36/MINH/PHUONG QUANG\nP/VNM/X0000007/VNM/20NOV95/M/27JUL27/SON/HANH THAO\nP/VNM/X0000008/VNM/10DEC92/M/22FEB30/UYEN/DUC VY\nF/VNM/X0000009/VNM/06JUL96/M/27NOV31/MINH/ANB PHUONG\nP/VNM/X0000010/VNM/07JUN93/F/29JUL36/BINHB/CHAUB DUNGB\nP/VNM/X0000011/VNM/20AUG93/M/11JUL33/MINH/AN GIANGB\nP/VNM/X0000012/VNM/04APR95/M/06JUN34/HANHB/TUAN ANH\nP/VNM/X0000013/VNM/23SEP92/M/08MAR34/KHANH/HANH KHANHB\nP/VNM/X0000014/VNM/22APR92/M/14JUN33/BINHB/LINHB MINHB\nP/VNM/X0000015/VNM/16JUL92/M/17JAN29/NGOCB/HANH NAM\nP/VNM/X0000016/VNM/21SEP94/M/21APR28/MINH/PHUONGB QUANGB\nP/VNM/X0000017/VNM/16AUG93/M/17JUN34/MINH/SONB THAOB\nP/VNM/X0000018/VNM/13OCT98/M/29FEB28/MINH/SONB UYENB\nP/VNM/X0000019/VNM/30AUG93/M/01JUN31/VYC/HANH ANC\nP/VNM/X0000020/VNM/16JUN94/M/24APR36/SON/SONB BINHC\nđông timo ngân sách tầm 300k\nngân sách tầm 300k\nsai rồi tôi đã nói ngân sách 300k\nok phương án 3",
+    "expect": {
+     "to": [
+      "Đông Ti-mo"
+     ],
+     "reg": "SEA",
+     "dep": "2027-11-29",
+     "ret": "2027-12-06",
+     "pax": 20,
+     "planCode": "C",
+     "people": 20
+    },
+    "today": "2026-12-19",
+    "at": 1797699186943,
+    "bk": "BK-261219-NYTI"
+   }
+  },
+  {
+   "id": "mwgrdvj",
+   "data": {
+    "msg": "ok phương án 3",
+    "expect": {
+     "to": [
+      "Đông Ti-mo"
+     ],
+     "reg": "SEA",
+     "dep": "2027-11-29",
+     "ret": "2027-12-06",
+     "pax": 20,
+     "planCode": "C"
+    },
+    "today": "2026-12-19",
+    "at": 1797699133916,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m39tk63",
    "data": {
@@ -75,6 +117,31 @@
     "verified": true,
     "source": "chat",
     "at": 1797698928280
+   }
+  },
+  {
+   "id": "memo-mxunnd3o",
+   "data": {
+    "kind": "memo",
+    "text": "Cụm từ 'phương án 3' được hiểu là chọn gói bảo hiểm Hạng C theo danh sách gợi ý.",
+    "example": "ok phương án 3",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797699133716
+   }
+  },
+  {
+   "id": "plan-phuong-an-3",
+   "data": {
+    "kind": "planword",
+    "word": "phuong an 3",
+    "plan_code": "C",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797699133817,
+    "example": "ok phương án 3"
    }
   }
  ]
