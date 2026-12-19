@@ -352,3 +352,91 @@ def test_ai_error_reasons():
              (503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "The model is overloaded"}}, "overloaded")]
     for st, body, code in cases:
         assert claude_api._http_error(R(st, body), "Gemini").code == code, (st, body)
+
+
+def test_backup_learning_to_github(monkeypatch, tmp_path):
+    """Sao lưu lessons + aliases lên GitHub giả (nhánh riêng), rồi nạp lại vào kho trống như sau khi Render deploy lại."""
+    import base64
+    import json as js
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from app import backup, store
+
+    gh = {"refs": {"main": "sha-main"}, "files": {}, "log": []}
+
+    class GH(BaseHTTPRequestHandler):
+        def _send(self, st, obj=None, raw=None):
+            b = raw if raw is not None else js.dumps(obj or {}).encode()
+            self.send_response(st)
+            self.send_header("content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            assert self.headers["Authorization"] == "Bearer ghp_test"
+            p = self.path.split("?")[0]
+            gh["log"].append(("GET", p))
+            if p == "/repos/o/r":
+                return self._send(200, {"default_branch": "main"})
+            if p.startswith("/repos/o/r/git/ref/heads/"):
+                b = p.rsplit("/", 1)[1]
+                return self._send(200, {"object": {"sha": gh["refs"][b]}}) if b in gh["refs"] else self._send(404)
+            if p == "/repos/o/r/contents/hoc/du-lieu-hoc.json":
+                f = gh["files"].get("hoc-du-lieu")
+                if not f:
+                    return self._send(404)
+                if "raw" in self.headers.get("Accept", ""):
+                    return self._send(200, raw=f["body"])
+                return self._send(200, {"sha": f["sha"]})
+            self._send(404)
+
+        def do_POST(self):
+            body = js.loads(self.rfile.read(int(self.headers["content-length"])))
+            gh["log"].append(("POST", self.path))
+            gh["refs"][body["ref"].rsplit("/", 1)[1]] = body["sha"]
+            self._send(201, {})
+
+        def do_PUT(self):
+            body = js.loads(self.rfile.read(int(self.headers["content-length"])))
+            gh["log"].append(("PUT", self.path, body["branch"]))
+            assert body["branch"] == "hoc-du-lieu"
+            old = gh["files"].get("hoc-du-lieu")
+            assert (old and body.get("sha") == old["sha"]) or (not old and "sha" not in body)
+            gh["files"]["hoc-du-lieu"] = {"body": base64.b64decode(body["content"]), "sha": f"s{len(gh['log'])}"}
+            self._send(200, {})
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), GH)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(backup, "API", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setenv("GITHUB_BACKUP_TOKEN", "ghp_test")
+    monkeypatch.setenv("GITHUB_BACKUP_REPO", "o/r")
+    monkeypatch.setenv("BACKUP_DELAY", "0.2")
+    old_path = store.config.DB_PATH
+    try:
+        store.reset_for_tests(str(tmp_path / "a.sqlite3"))
+        store.put("lessons", "m1", {"msg": "đi Nhật X0000001", "expect": {"to": ["Nhật Bản"]}, "verified": True, "at": 1})
+        store.put("aliases", "memo-1", {"kind": "memo", "text": "Số 6 chữ số cạnh tên là ngày sinh", "verified": True})
+        store.put("bookings", "BK-1", {"people": [{"name": "KHACH THAT"}]})
+        backup.schedule()
+        backup.schedule()          # gom lại: chỉ 1 lần ghi
+        import time
+        time.sleep(1.2)
+        puts = [x for x in gh["log"] if x[0] == "PUT"]
+        assert len(puts) == 1 and ("POST", "/repos/o/r/git/refs") in gh["log"]   # tạo nhánh hoc-du-lieu, không ghi main
+        saved = js.loads(gh["files"]["hoc-du-lieu"]["body"])
+        assert [d["id"] for d in saved["lessons"]] == ["m1"] and [d["id"] for d in saved["aliases"]] == ["memo-1"]
+        assert "bookings" not in saved and "KHACH THAT" not in gh["files"]["hoc-du-lieu"]["body"].decode()
+        # Render deploy lại: kho trống -> nạp lại
+        store.reset_for_tests(str(tmp_path / "b.sqlite3"))
+        assert store.get("lessons", "m1") is None
+        assert backup.restore() == 2
+        assert store.get("aliases", "memo-1")["text"].startswith("Số 6") and backup.restore() == 0
+        # ghi lần 2 dùng sha cũ (cập nhật file, không tạo mới)
+        store.put("aliases", "memo-2", {"kind": "memo", "text": "Từ nay PLAN A2 = hạng A + tai nạn 2 tỷ", "verified": True})
+        assert backup.backup_now() and backup.STATE["counts"] == {"lessons": 1, "aliases": 2}
+    finally:
+        store.reset_for_tests(old_path)
+        srv.shutdown()

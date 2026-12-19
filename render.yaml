@@ -29,6 +29,8 @@ services:
         value: gemini-3.8-flash
       - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.5-flash-lite
+      - key: GITHUB_BACKUP_TOKEN
+        sync: false          # token GitHub (fine-grained, chỉ repo này, Contents: Read and write) – sao lưu dữ liệu bot học
       - key: GROQ_API_KEY
         sync: false          # dán khoá Groq (console.groq.com/keys) – dự phòng khi Gemini lỗi / hết lượt
       - key: CLAUDE_CALLS_PER_HOUR

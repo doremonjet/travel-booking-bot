@@ -1,6 +1,7 @@
 name: Kiểm thử
 on:
   push:
+    branches: [main]   # nhánh hoc-du-lieu (sao lưu dữ liệu học) không cần chạy kiểm thử
   pull_request:
 jobs:
   test:

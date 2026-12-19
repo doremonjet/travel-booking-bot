@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from . import auth, claude_api, config, store, passport_ocr
+from . import auth, backup, claude_api, config, store, passport_ocr
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "web")
@@ -157,6 +157,8 @@ async def db_write(request):
         if user["role"] != "pcv":
             return _deny("Chỉ nhân viên PCV được xoá")
         store.delete(col, id_)
+        if col in backup.COLS:
+            backup.schedule()
         return JSONResponse({"ok": True})
     try:
         body = await request.json()
@@ -183,6 +185,8 @@ async def db_write(request):
         if col == "bookings" and old is None:
             body.setdefault("created_by", user["name"])
         store.put(col, id_, body, owner=user["name"] if old is None else None)
+    if col in backup.COLS:
+        backup.schedule()   # sao lưu phần bot học lên GitHub (gom lại, ghi sau ít phút)
     return JSONResponse({"ok": True})
 
 
@@ -398,6 +402,23 @@ async def ai_status(request):
                          "version": os.environ.get("RENDER_GIT_COMMIT", "")[:7] or "local"}, headers={"Cache-Control": "no-store"})
 
 
+async def backup_status(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    return JSONResponse(await run_in_threadpool(backup.status), headers={"Cache-Control": "no-store"})
+
+
+async def backup_run(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    if user["role"] != "pcv":
+        return _deny("Chỉ nhân viên PCV được chạy sao lưu")
+    ok = await run_in_threadpool(backup.backup_now)
+    return JSONResponse({"ok": ok, **(await run_in_threadpool(backup.status))}, headers={"Cache-Control": "no-store"})
+
+
 # ---------------------------------------------------------------- Excel (rooming list, danh sách khách)
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _SHEET_MAX = 5 * 1024 * 1024
@@ -483,6 +504,11 @@ def _startup():
     if not claude_api.providers():
         print("CẢNH BÁO: chưa đặt GEMINI_API_KEY / GROQ_API_KEY – bot đọc tin bằng quy tắc; OCR hộ chiếu vẫn dùng FastMRZ.")
     store.conn()
+    if backup.enabled():
+        n = backup.restore()
+        print(f"Sao lưu GitHub: đã nạp lại {n} bài học / từ / ghi nhớ." + (f" Lỗi: {backup.STATE['last_error']}" if backup.STATE["last_error"] else ""))
+    else:
+        print("CẢNH BÁO: chưa đặt GITHUB_BACKUP_TOKEN – dữ liệu bot học sẽ mất khi Render khởi động lại (gói Free không có ổ đĩa).")
     if config.ZALO_BOT_TOKEN and config.ZALO_MODE == "webhook":
         from . import zalo
         zalo.start_watcher()
@@ -492,6 +518,7 @@ def _startup():
 async def _lifespan(app):
     _startup()
     yield
+    await run_in_threadpool(backup.flush)   # Render deploy lại: ghi nốt phần học chưa sao lưu
 
 
 app = Starlette(routes=[
@@ -510,5 +537,7 @@ app = Starlette(routes=[
     Route("/api/zip/expand", zip_expand_api, methods=["POST"]),
     Route("/api/sheet/parse", sheet_parse_api, methods=["POST"]),
     Route("/api/ai/status", ai_status, methods=["GET"]),
+    Route("/api/backup/status", backup_status, methods=["GET"]),
+    Route("/api/backup/now", backup_run, methods=["POST"]),
     Route("/webhook/zalo", zalo_webhook, methods=["POST"]),
 ], lifespan=_lifespan)

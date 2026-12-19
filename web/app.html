@@ -815,6 +815,27 @@ function aiWhy(e){
     local_limit:' (hết lượt AI trong giờ)',overloaded:' (AI đang quá tải)',network:' (không kết nối được AI)',not_configured:' (máy chủ chưa đặt khoá AI)'}[code]||' (AI chưa đọc được)';
   const s=new String(short);s.short=short;s.long=msg||short.replace(/[()]/g,'').trim();return s;
 }
+async function checkBackup(run){
+  const t=typing(run?'Đang sao lưu lên GitHub…':'Đang kiểm tra sao lưu…');let d=null,err='';
+  try{const r=await fetch(run?'/api/backup/now':'/api/backup/status',{method:run?'POST':'GET',credentials:'same-origin',cache:'no-store'});
+    if(r.status===401){location.href='/login';return}
+    d=await r.json();if(!r.ok)err=(d.error&&d.error.message)||('HTTP '+r.status)}
+  catch(e){err='Trang chưa kết nối máy chủ (bản demo không có máy chủ).'}
+  t.remove();
+  if(!d||err)return bot('Không kiểm tra được sao lưu: '+esc(err||'không rõ lỗi'));
+  const tm=x=>x?new Date(x*1000).toLocaleString('vi-VN'):'chưa có';
+  const L=[];
+  if(!d.enabled)L.push('❌ Chưa bật: máy chủ chưa có GITHUB_BACKUP_TOKEN. Dữ liệu bot học sẽ mất mỗi lần Render khởi động lại.');
+  else{
+    L.push(`${d.last_error?'⚠':'✅'} Sao lưu vào GitHub: repo ${esc(d.repo)}, nhánh ${esc(d.branch)}, file ${esc(d.path)}`);
+    L.push(`Đang có trên máy chủ: ${d.now.lessons} bài học, ${d.now.aliases} từ / ghi nhớ`);
+    L.push(`Lần sao lưu gần nhất: ${tm(d.last_backup)}${d.counts&&d.counts.lessons!=null?` (${d.counts.lessons} bài học, ${d.counts.aliases} từ / ghi nhớ)`:''}${d.pending?' · đang chờ sao lưu phần mới':''}`);
+    L.push(`Lúc khởi động đã nạp lại từ GitHub: ${d.restored==null?'chưa nạp':d.restored+' bản ghi'}`);
+    if(d.last_error)L.push('Lỗi: '+esc(d.last_error));
+    if(run)L.push(d.ok?'✅ Vừa sao lưu xong.':'❌ Sao lưu chưa được, xem lỗi ở trên.');
+  }
+  return bot(`<span class="src">Sao lưu dữ liệu học</span>${L.join('\n')}`,{btns:d.enabled&&!run&&isPCV()?[['Sao lưu ngay','sao lưu ngay',1]]:[]});
+}
 async function checkAI(){
   const t=typing('Đang kiểm tra AI…');let d=null,err='';
   try{const r=await fetch('/api/ai/status',{credentials:'same-origin',cache:'no-store'});
@@ -848,6 +869,8 @@ async function route(raw){
   if(S.stage=='confirm'&&/^\s*(ok|dong y|tao don|gui pcv|xac nhan|van gui|van tao don)\s*$/.test(n))return create();
   const blocks=splitBatch(raw);if(blocks.length>=2)return doBatch(blocks);
   if(/^\s*(bot (da )?(nho|ghi nho) (gi|nhung gi)|xem ghi nho|ghi nho cua bot)\s*\??\s*$/.test(n))return showMemos();
+  if(/^\s*(kiem tra sao luu|sao luu (the nao|o dau|chua)|kiem tra backup|backup)\s*\??\s*$/.test(n))return checkBackup(false);
+  if(/^\s*(sao luu ngay|backup ngay|luu len github)\s*$/.test(n))return checkBackup(true);
   if(/^\s*(kiem tra ai|ai con (dung duoc|chay) khong|check ai|test ai|kiem tra token|con token khong|het token chua)\s*\??\s*$/.test(n))return checkAI();
   // AI hiểu lệnh: bật "AI đọc tin" thì mọi tin (trừ lô nhiều nhóm) qua AI trước; AI lỗi thì dùng quy tắc như cũ
   if(L.sample&&$('aimode').checked&&!S.batch){

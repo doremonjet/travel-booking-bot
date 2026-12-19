@@ -142,6 +142,16 @@ Chat web gọi Gemini generateContent (JSON mode). Thứ tự thử: Gemini chí
 
 Lưu ý: nội dung gửi AI cloud được chuyển đến nhà cung cấp đã cấu hình. Cần kiểm soát dữ liệu cá nhân trước khi dùng hồ sơ khách hàng thật; không gửi hộ chiếu vào chat. Trên Render Free, cơ sở dữ liệu SQLite không bền vững sau redeploy.
 
+## Sao lưu dữ liệu bot học lên GitHub
+
+Render gói Free không có ổ đĩa: mỗi lần deploy / khởi động lại, SQLite bị xoá. Đặt `GITHUB_BACKUP_TOKEN` để giữ phần bot học:
+
+- Sau mỗi lần học (bài học, từ mới, ghi nhớ), máy chủ gom lại và sau `BACKUP_DELAY` giây (mặc định 60) ghi bảng `lessons` + `aliases` vào file `hoc/du-lieu-hoc.json` ở **nhánh `hoc-du-lieu`** của repo (không ghi vào `main`, nên Render không deploy lại). Khi máy chủ tắt cũng ghi nốt phần chưa lưu.
+- Khi khởi động, máy chủ nạp lại file đó (chỉ thêm bản ghi còn thiếu). Logs ghi "Sao lưu GitHub: đã nạp lại N …".
+- **Không sao lưu booking.** Tên khách và số hộ chiếu trong bài học đã được che trước khi lưu. Repo phải để **riêng tư**.
+- Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate: Repository access = Only select repositories (repo này), Permissions → Repository → **Contents: Read and write**.
+- Kiểm tra trong chat: gõ "kiểm tra sao lưu"; nhân viên PCV gõ "sao lưu ngay" để ghi ngay. API: `GET /api/backup/status`, `POST /api/backup/now` (PCV).
+
 ## AI hiểu lệnh, hỏi lại và ghi nhớ
 
 Khi bật "AI đọc tin trước" (mặc định khi máy chủ có GEMINI_API_KEY), mọi tin nhắn đi qua AI trước (trừ lô nhiều nhóm "==="). AI nhận: tin mới, đơn đang làm, vài lượt chat gần nhất và danh sách **Bot ghi nhớ**, rồi trả về hành động (tạo/bổ sung booking, sửa đơn, tra trạng thái, huỷ, đã thanh toán, gặp nhân viên, hỏi sản phẩm, gửi PCV), dữ liệu, yêu cầu thêm (`requests`, PCV đọc trên đơn), câu hỏi lại khi chưa rõ và `learned`.
