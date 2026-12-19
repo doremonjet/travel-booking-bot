@@ -1,7 +1,29 @@
 {
  "version": 1,
- "saved_at": 1797707201,
+ "saved_at": 1797707379,
  "lessons": [
+  {
+   "id": "mgbxwn5",
+   "data": {
+    "msg": "Em ơi, chị có 3 khách đi Pháp, Đức và Thụy Sĩ từ ngày 15/02 đến 28/02/2027. Khách cần bảo hiểm để xin visa Schengen, quyền lợi y tế tối thiểu 30.000 EUR. Ba khách đều là người lớn, không cùng gia đình. Em tư vấn và báo phí giúp chị nhé.",
+    "expect": {
+     "to": [
+      "Pháp",
+      "Đức",
+      "Thụy Sĩ"
+     ],
+     "reg": "WW",
+     "dep": "2027-02-15",
+     "ret": "2027-02-28",
+     "pax": 3,
+     "planCode": null
+    },
+    "today": "2026-12-20",
+    "at": 1797707377700,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1m5w0jk",
    "data": {
