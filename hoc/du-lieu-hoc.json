@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797698171,
+ "saved_at": 1797698293,
  "lessons": [
+  {
+   "id": "m39tk63",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "du lịch ở HCM HN 30 ngày\nnước ngoài vì tôi không ở VN. tôi bay từ nước khác sang việt nam thôi\ntôi đi ngày 01/01 ngân sách đang có 300k",
+    "expect": {
+     "to": [
+      "Việt Nam"
+     ],
+     "reg": "SEA",
+     "dep": "2027-01-01",
+     "ret": "2027-01-30",
+     "pax": null,
+     "planCode": "C",
+     "people": null
+    },
+    "today": "2026-12-19",
+    "at": 1797698259687
+   }
+  },
   {
    "id": "m1cpg9qd",
    "data": {
