@@ -1018,7 +1018,7 @@ async function reconcileAI(aiP,raw,text,r,bref){
   }
   if(c.question){S.askedQ=true;note+=`\n❓ ${esc(String(c.question).slice(0,300))}`}
   if(changed.length){
-    await bot(`<span class="src">AI đọc song song</span>🤖 AI đọc ${diff.d.length?'khác quy tắc: '+esc(diff.d.join('; ')):'thêm: '+esc(changed.join('; '))}. Em đã sửa đơn theo AI.${note}`,{btns:[['Giữ theo quy tắc (hoàn tác)',()=>undoEdit()]]});
+    await bot(`<span class="src">AI đọc song song</span>🤖 AI đọc ${diff.d.length?'khác quy tắc: '+esc(diff.d.join('; ')):'thêm: '+esc(changed.join('; '))}. Em đã sửa đơn theo AI.${note}`,{btns:[['↩ Bỏ phần AI sửa (giữ như quy tắc đọc)',()=>undoEdit()]]});
     S.waitAI=false;return respond();
   }
   if(note)await bot('<span class="src">AI kiểm tra lại</span>'+note.replace(/^\n/,''));
@@ -1487,7 +1487,7 @@ function noteEdit(label){
     editNote=document.createElement('div');editNote.className='m bot';editNote._items=[label];chat.append(editNote);
   }
   editNote.innerHTML=`<span class="src">Nhân viên sửa · bot đã ghi nhớ</span>${editNote._items.map(x=>'✓ '+esc(x)).join('\n')}${esc(sendBtn)}`;
-  const q=document.createElement('div');q.className='qr';const u=document.createElement('button');u.type='button';u.textContent='Hoàn tác lần sửa cuối';
+  const q=document.createElement('div');q.className='qr';const u=document.createElement('button');u.type='button';u.textContent='↩ Bỏ lần sửa này (trả lại như trước)';
   u.onclick=()=>undoEdit();q.append(u);editNote.append(q);chat.scrollTop=chat.scrollHeight;
 }
 async function applyEdit(fn,label){
@@ -1507,11 +1507,11 @@ async function applyEdit(fn,label){
   learnFromEdit();noteEdit(label);renderQuote();saveDraft();
 }
 function undoEdit(){
-  const u=(S.undo||[]).pop();if(!u)return bot('Không còn lần sửa nào để hoàn tác.');
+  const u=(S.undo||[]).pop();if(!u)return bot('Không còn lần sửa nào để bỏ.');
   const b=dec(JSON.parse(u.b));for(const k of ['to','transit','people','hist','warnings','ages'])if(!Array.isArray(b[k]))b[k]=[];
   S.b=b;if(S.batch&&S.batch[S.bi])S.batch[S.bi].b=b;finalize(b,todayD());
   learnFromEdit();editNote=null;renderQuote();saveDraft();
-  return bot('Đã hoàn tác: '+esc(u.label));
+  return bot('Đã bỏ lần sửa, đơn trở lại như trước: '+esc(u.label));
 }
 // ---- tìm khách theo số thứ tự hoặc tên
 function personRef(who,b){
@@ -1694,7 +1694,7 @@ function renderQuote(){
   ${brk?`<p class="brk">Y tế ${money(brk.med)} + tai nạn ${money(brk.pa)} + sự cố bất ngờ ${money(brk.inc)} = <b>${money(brk.unit)}</b>/${U}${brk.units>1?` × ${brk.units}`:''}${brk.car?` + thuê xe ${money(brk.car)}`:''} · theo biểu phí Travel Flex 09/2025</p>`:''}
   <h3>Hành khách${b.people.length?` <small>${b.people.length}/${b.pax||b.people.length}</small>`:''}</h3>
   ${b.people.length||left?`<div class="scroll"><table class="pax"><thead><tr><th>#</th><th>Họ tên</th><th>Ngày sinh</th><th>Hộ chiếu</th><th></th></tr></thead><tbody>${people}</tbody></table></div>`:`<p class="muted">Chưa có thông tin hành khách.</p>`}
-  ${ed?`<p class="edhint"><button type="button" class="addp" data-addp>+ Thêm hành khách</button>${(S.undo||[]).length?' <button type="button" class="addp" data-undo>↶ Hoàn tác</button>':''}<span>Bấm vào ô bất kỳ để sửa · mỗi lần sửa bot tự ghi nhớ</span></p><datalist id="dl_cc">${Object.keys(CD.C).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`:''}
+  ${ed?`<p class="edhint"><button type="button" class="addp" data-addp>+ Thêm hành khách</button>${(S.undo||[]).length?' <button type="button" class="addp" data-undo>↩ Bỏ lần sửa vừa rồi</button>':''}<span>Bấm vào ô bất kỳ để sửa · mỗi lần sửa bot tự ghi nhớ</span></p><datalist id="dl_cc">${Object.keys(CD.C).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`:''}
   <details class="valid" ${v.errors.length||v.warns.length?'open':''}><summary>Kiểm tra trước khi gửi <span>${nOk} đạt${v.errors.length?` · <em class="e">${v.errors.length} thiếu/sai</em>`:''}${v.warns.length?` · <em class="w">${v.warns.length} PCV kiểm tra</em>`:''}</span></summary>${vg}<p class="src2">Điều kiện nghiệp vụ theo: ${esc(RULES.nguon)}</p></details>
   ${(b.diff||[]).length?`<ul class="warns">${b.diff.map(d=>`<li>${esc('Quy tắc đọc khác AI: '+d)}</li>`).join('')}</ul>`:''}
   ${hist.length?`<h3>Lịch sử thay đổi</h3><ol class="hist">${hist.map(x=>`<li><b>${esc(x.by)}</b> · ${new Date(x.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}<span>${esc(x.changes.join('; '))}</span></li>`).join('')}</ol>`:''}
