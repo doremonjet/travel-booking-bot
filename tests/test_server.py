@@ -74,3 +74,57 @@ def test_claude_proxy(server):
     assert a.post(server + "/api/claude", json={"prompt": "hi"}).json()["text"] == "Xin chào"
     bad = a.post(server + "/api/claude", json={"prompt": "x", "images": [{"data": "aGVsbG8=", "type": "image/heic"}]})
     assert bad.status_code == 400 and bad.json()["error"]["code"] == "bad_image"
+
+
+def test_ai_provider_order_and_fallback(monkeypatch):
+    import pytest
+    from app import claude_api as ai
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-key")
+    monkeypatch.setattr(ai.config, "ANTHROPIC_API_KEY", "fake-anthropic-key")
+    calls = []
+
+    def fake_post(url, headers, payload, timeout, provider):
+        calls.append(provider)
+        if provider == "OpenAI":
+            assert headers["Authorization"] == "Bearer fake-openai-key"
+            assert payload["store"] is False
+            assert payload["text"]["format"]["type"] == "json_object"
+            return {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": '{"ok": true}'}]}]}
+        return {"content": [{"type": "text", "text": '{"ok": true}'}]}
+
+    monkeypatch.setattr(ai, "_post", fake_post)
+    assert ai.ask_result("test", json_output=True) == ({"ok": True}, "openai")
+    assert calls == ["OpenAI"]
+    calls.clear()
+
+    def fail_openai(url, headers, payload, timeout, provider):
+        if provider == "OpenAI":
+            calls.append(provider)
+            raise ai.ClaudeError("rate_limited")
+        return fake_post(url, headers, payload, timeout, provider)
+
+    monkeypatch.setattr(ai, "_post", fail_openai)
+    assert ai.ask_result("test", json_output=True) == ({"ok": True}, "anthropic")
+    assert calls == ["OpenAI", "Claude"]
+    calls.clear()
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert ai.ask_result("test", json_output=True)[1] == "anthropic"
+    assert calls == ["Claude"]
+    monkeypatch.setattr(ai.config, "ANTHROPIC_API_KEY", "")
+    with pytest.raises(ai.ClaudeError) as err:
+        ai.ask("test")
+    assert err.value.code == "not_configured"
+
+
+def test_ai_refusal_not_retried(monkeypatch):
+    import pytest
+    from app import claude_api as ai
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-key")
+    monkeypatch.setattr(ai.config, "ANTHROPIC_API_KEY", "fake-key")
+    def fake_post(url, headers, payload, timeout, provider):
+        assert provider == "OpenAI"
+        return {"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}
+    monkeypatch.setattr(ai, "_post", fake_post)
+    with pytest.raises(ai.ClaudeError) as err:
+        ai.ask("test")
+    assert err.value.code == "refused"
