@@ -700,6 +700,39 @@ def parse_price(n):
     return None
 
 
+# Mã gói đại lý -> (hạng y tế, mức tai nạn, hạng sự cố bất ngờ); "A2" = hạng A + tai nạn 2 tỷ + sự cố A
+CODE_BASE = {"A": {"cls": "A", "pa": 5000, "inc": "A"}, "B": {"cls": "B", "pa": 1000, "inc": "B"}, "C": {"cls": "C", "pa": 400, "inc": "C"},
+             "CƠ BẢN": {"cls": "C", "pa": 400, "inc": "C"}}
+for _c in "ABC":
+    for _k in (1, 2, 5):
+        CODE_BASE[f"{_c}{_k}"] = {"cls": _c, "pa": _k * 1000, "inc": _c}
+
+_INC = r"(?:su co bat ngo|su co|scbn|bat ngo)"
+_MED = r"(?:y te|chi phi y te)"
+
+
+def parse_custom_plan(n):
+    """Đọc từng phần gói: hạng y tế, mức tai nạn, có/không và hạng sự cố bất ngờ. Không thấy thì None."""
+    out = {"cls": None, "pa": None, "ex": None, "inc": None, "car": None}
+    if m := re.search(rf"{_MED}\s*(?:hang|goi|muc|loai)?\s*:?\s*([abc])\b|\b(?:hang\s*)?([abc])\s*(?:cho\s*)?{_MED}\b", n):
+        out["cls"] = (m.group(1) or m.group(2)).upper()
+    if m := re.search(rf"{_MED}\s*(?:hang|goi|muc|loai|khoang|tam|la|:)?\s*(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b|(?<![\d.,])\b(2|1[.,]5|1)\s*(?:ty|ti)\s*(?:cho\s*)?{_MED}", n):
+        v = 1.5 if m.group(2) else float((m.group(1) or m.group(3)).replace(",", "."))
+        out["cls"] = {2.0: "A", 1.5: "B", 1.0: "C"}.get(v, out["cls"])
+    if m := re.search(r"tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(400|1|2|5)\s*(?:tr|trieu|ty|ti)?\b|(?<![\d.,])\b(400\s*(?:tr|trieu)|1|2|5)\s*(?:tr|trieu|ty|ti)?\s*(?:cho\s*)?tai nan", n):
+        v = (m.group(1) or m.group(2)).split()[0].replace("tr", "").replace("ieu", "")
+        out["pa"] = 400 if v.startswith("400") else int(v) * 1000
+    if re.search(rf"\b(?:khong|ko|k|bo|tru|loai bo|khong can)\s*(?:bao gom|mua|lay|can|chon|kem|co|tham gia)?\s*(?:them\s*)?(?:quyen loi\s*)?{_INC}", n):
+        out["ex"] = False
+    elif m := re.search(rf"{_INC}\s*(?:hang|goi|muc|loai|:)?\s*([abc])\b|\b(?:hang\s*)?([abc])\s*(?:cho\s*)?{_INC}", n):
+        out["ex"], out["inc"] = True, (m.group(1) or m.group(2)).upper()
+    elif re.search(r"hanh ly|bat ngo|tre chuyen|delay|hoan huy", n):
+        out["ex"] = True
+    if re.search(r"thue xe|xe thue|xe o to thue|thue o to", n) and not re.search(r"\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)", n):
+        out["car"] = True
+    return out
+
+
 def extract_rules(text: str, today: date | None = None) -> dict:
     today = today or date.today()
     out = {"countries": [], "region": None, "depart": None, "return": None, "days": None,
@@ -867,6 +900,22 @@ def extract_rules(text: str, today: date | None = None) -> dict:
                 else:
                     out["plan_code"], out["plan"] = cls, None
             break
+    # Gói tự chọn từng phần: "y tế 2 tỷ / hạng A", "tai nạn 1 tỷ / 5 tỷ cho tai nạn", "sự cố bất ngờ hạng C / C cho sự cố",
+    # "không (bao gồm / mua) sự cố bất ngờ". Có chọn riêng tai nạn hoặc sự cố bất ngờ -> gói tự chọn (không dùng gói chuẩn A/B/C).
+    cp = parse_custom_plan(n)
+    if cp["pa"] is not None or cp["ex"] is not None or cp["inc"] is not None or cp["car"]:
+        base = CODE_BASE.get(out["plan_code"] or "")
+        if base is None and out["plan"]:
+            base = {"cls": out["plan"].get("cls") or {2.0: "A", 1.5: "B", 1.0: "C"}.get(float(out["plan"].get("med") or 1), "C"),
+                    "pa": out["plan"].get("pa") or 400, "inc": None}
+        base = base or {"cls": "C", "pa": 400, "inc": None}
+        cls = cp["cls"] or base["cls"]
+        ex = cp["ex"] if cp["ex"] is not None else (True if cp["inc"] else base["inc"] is not None)
+        out["plan"] = {"cls": cls, "med": {"A": 2, "B": 1.5, "C": 1}[cls], "pa": cp["pa"] or base["pa"],
+                       "inc": (cp["inc"] or base["inc"] or cls) if ex else None, "car": bool(cp["car"])}
+        out["plan_code"] = None
+    elif cp["cls"] and not out["plan_code"]:
+        out["plan_code"], out["plan"] = cp["cls"], None
     out["quoted_price"] = parse_price(n)
     out["intent"] = "báo giá" if re.search(r"bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien", whole) else \
         "mua" if re.search(r"\bmua\b|\bxuat\b|lam giup|nho em|\bbook", whole) else None
@@ -1093,6 +1142,10 @@ TESTS = [
 # Tin nhắn THẬT của đại lý (đã thay tên, số hộ chiếu, ngày sinh bằng dữ liệu giả). Hôm nay giả định 19/12/2026.
 TODAY_REAL = date(2026, 12, 19)
 REAL_TESTS = [
+    ("đi Nhật 10/01/2027-17/01/2027 1 người, y tế 2 tỷ, tai nạn 1 tỷ, không bao gồm sự cố bất ngờ",
+     dict(countries=["Nhật Bản"], region="ASIA", depart="2027-01-10", ret="2027-01-17", days=8, pax=1)),
+    ("đi Thái 03/02/2027-06/02/2027 2 người, chọn A y tế, 5 tỷ cho tai nạn nhưng C cho sự cố bất ngờ",
+     dict(countries=["Thái Lan"], region="SEA", depart="2027-02-03", ret="2027-02-06", days=4, pax=2)),
     ("Em ơi, chị có gia đình 4 khách đi Nhật từ 10/01 đến 17/01/2027, báo giá bảo hiểm du lịch giúp chị nhé.\nKhách muốn mua gói quyền lợi khoảng 1 tỷ, cả nhà đều mang quốc tịch Việt Nam. Có 2 người lớn và 2 trẻ em, chị gửi thông tin hộ chiếu sau nha.",
      dict(countries=["Nhật Bản"], region="ASIA", depart="2027-01-10", ret="2027-01-17", days=8, pax=4)),
     ("Hành trình: HAN - ICN 10/01/2027, ICN - NRT 15/01/2027, NRT - HAN 20/01/2027",
