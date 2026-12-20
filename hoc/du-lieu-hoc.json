@@ -190,27 +190,6 @@
    }
   },
   {
-   "id": "mf28yty",
-   "data": {
-    "source": "staff",
-    "verified": true,
-    "msg": "Em ơi, chị có gia đình 4 khách đi Nhật từ 10/01 đến 17/01/2027, báo giá bảo hiểm du lịch giúp chị nhé.\n\nKhách muốn mua gói quyền lợi khoảng 1 tỷ, cả nhà đều mang quốc tịch Việt Nam. Có 2 người lớn và 2 trẻ em, chị gửi thông tin hộ chiếu sau nha.",
-    "expect": {
-     "to": [
-      "Nhật Bản"
-     ],
-     "reg": "ASIA",
-     "dep": "2027-01-10",
-     "ret": "2027-01-17",
-     "pax": 8,
-     "planCode": null,
-     "people": null
-    },
-    "today": "2026-12-20",
-    "at": 1797706454616
-   }
-  },
-  {
    "id": "mrfp4xd",
    "data": {
     "msg": "BHDL Nhật 2 khách, gói C. Đi 25/12 VN320 SGN-NRT, về 02/01 VN319 KIX-SGN. A: 15/05/1990, PP X0000001; B: 20/08/1992, PP X0000002. Nhờ PCV check phí.",
@@ -228,27 +207,6 @@
     "at": 1797702908876,
     "source": "claude",
     "verified": false
-   }
-  },
-  {
-   "id": "mfjt08w",
-   "data": {
-    "source": "staff",
-    "verified": true,
-    "msg": "BHDL Nhật 2 khách, gói C. Đi 25/12 VN320 SGN-NRT, về 02/01 VN319 KIX-SGN. A: 15/05/1990, PP E0000001; B: 20/08/1992, PP E0000002. Nhờ PCV check phí.",
-    "expect": {
-     "to": [
-      "Nhật Bản"
-     ],
-     "reg": "ASIA",
-     "dep": "2027-01-02",
-     "ret": "1991-05-15",
-     "pax": null,
-     "planCode": "C",
-     "people": null
-    },
-    "today": "2026-12-20",
-    "at": 1797702771458
    }
   },
   {
@@ -903,19 +861,6 @@
     "source": "ai-rule",
     "at": 1797701967500,
     "example": "Lê AN BINH mai, 290854, C0000001. Nhớ ghi nhớ lại cách quét OCR này"
-   }
-  },
-  {
-   "id": "plan-1-5-ty",
-   "data": {
-    "kind": "planword",
-    "word": "1 5 ty",
-    "plan_code": "A1",
-    "by": "admin",
-    "verified": true,
-    "source": "ai-rule",
-    "at": 1797702521103,
-    "example": "Đó là gói bản hiểm quyền lợi 1,5 tỷ đó"
    }
   },
   {
