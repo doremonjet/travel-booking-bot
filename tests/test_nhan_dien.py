@@ -23,6 +23,9 @@ def _run(tests, today):
             elif k == "passports":
                 if [p.get("passport") for p in r["people"]] != v:
                     bad.append((msg[:30], k))
+            elif k == "names":
+                if [p["name"] for p in r["people"]] != v:
+                    bad.append((msg[:30], k))
             elif k in ("depart", "ret"):
                 if (r[key].isoformat() if r[key] else None) != v:
                     bad.append((msg[:30], k))
