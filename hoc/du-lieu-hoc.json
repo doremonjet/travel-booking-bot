@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797708219,
+ "saved_at": 1797732512,
  "lessons": [
+  {
+   "id": "m1hkmvaa",
+   "data": {
+    "msg": "mua bh cho 2 người đi xứ kim chi 10/2 - 15/2, gói A\nAN BINH CHAU 12/03/1985 X0000001\nDUNG GIANG HANH 05/07/1990 X0000002",
+    "expect": {
+     "to": [
+      "Hàn Quốc"
+     ],
+     "reg": "ASIA",
+     "dep": "2027-02-10",
+     "ret": "2027-02-15",
+     "pax": 2,
+     "planCode": "A"
+    },
+    "today": "2026-12-20",
+    "at": 1797732451885,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1vtv1lc",
    "data": {
@@ -894,6 +914,16 @@
     "verified": true,
     "source": "chat",
     "at": 1797707803348
+   }
+  },
+  {
+   "id": "xu-kim-chi",
+   "data": {
+    "word": "xu kim chi",
+    "country": "Hàn Quốc",
+    "reg": "ASIA",
+    "source": "claude",
+    "at": 1797732451793
    }
   }
  ]
