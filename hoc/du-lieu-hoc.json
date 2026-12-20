@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797732826,
+ "saved_at": 1797733018,
  "lessons": [
   {
    "id": "mz804u2",
@@ -988,6 +988,18 @@
     "source": "ai-rule",
     "at": 1797732766825,
     "example": "Điều chỉnh không có sự cố bất ngờ"
+   }
+  },
+  {
+   "id": "memo-mxv7sbwv",
+   "data": {
+    "kind": "memo",
+    "text": "Cụm từ 'loại bỏ sự cố bất ngờ' không phải là yêu cầu trong đơn, đại lý đính chính bỏ yêu cầu này.",
+    "example": "Sai rồi loại bỏ sự cố bất ngờ",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797732957775
    }
   }
  ]
