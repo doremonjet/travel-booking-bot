@@ -291,8 +291,8 @@ function normalizeText(text){
   t=t.replace(/(?<![\p{L}\p{N}_])(từ|về(?:[ ]+(?:tới|đến|lại))?)[ ]+SG(?![\p{L}\p{N}_])/giu,'$1 Sài Gòn');
   // "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
   t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
-  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|tour)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
-  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|tour)[ ]+)(Áo|Bỉ|Séc)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và)(?![\p{L}\p{N}_])))/gu,(m,a,c)=>a+{'Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc'}[c]);
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)(Áo|Bỉ|Séc)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và)(?![\p{L}\p{N}_])))/gu,(m,a,c)=>a+{'Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc'}[c]);
   // "Nước: Hàn", "Điểm đến: Mỹ", "Quốc gia: Anh"
   t=t.replace(/(?<![\p{L}\p{N}_])((?:nước|đến|quốc gia)[ ]*:[ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d))/giu,(m,a,c)=>a+SHORT_COUNTRY[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[Nn]ước|[Đđ]ến|[Qq]uốc gia)[ ]*:[ ]*)(Anh|Áo|Bỉ|Séc|Ý)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d))/gu,(m,a,c)=>a+{'Anh':'Anh Quốc','Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc','Ý':'nước Ý'}[c]);
@@ -762,7 +762,7 @@ function extract(text,today=todayD()){
   // "ngày về 14/3, đi Úc ngày 4/3": ghi ngày về trước ngày đi
   if(!(st&&st.depart)&&ds.length==2&&ds[1]<ds[0]&&/\bve\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}[^\d][\s\S]*\b(?:di|bay|khoi hanh)\s+(?:[a-z]+\s+){0,3}:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){ds.reverse();hy.reverse()}
   // chỉ có 1 ngày và ngày đó đứng sau "về": là ngày về, không phải ngày đi
-  if(!(st&&st.depart)&&ds.length==1&&/\b(?:ve|quay ve|tro ve)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)&&!/\b(?:di|khoi hanh|bay|xuat phat|tu)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){o.ret=ds[0];ds=rel[0]&&rel[0]<=ds[0]?rel:[]}   // "bay tối nay đi Singapore, về 22/12"
+  if(!(st&&st.depart)&&ds.length==1&&/\b(?:ve|quay ve|tro ve)\s*(?:ngay\s*)?(?:(?:thanh|la|sang)\s+(?:ngay\s*)?)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)&&!/\b(?:di|khoi hanh|bay|xuat phat|tu)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){o.ret=ds[0];ds=rel[0]&&rel[0]<=ds[0]?rel:[]}   // "bay tối nay đi Singapore, về 22/12"
   // Nhiều chặng (từ 3 ngày trở lên): xếp theo thời gian, ngày đi = đầu, ngày về = cuối
   if(!(st&&st.depart)&&ds.length>=3){for(let k=1;k<ds.length;k++)if(ds[k]<ds[0]&&!hy[k])ds[k]=mk(ds[k].getFullYear()+1,ds[k].getMonth()+1,ds[k].getDate())||ds[k];
     ds=[ds[0],new Date(Math.max(...ds))];hy=[hy[0],true];o.multiLeg=true}
@@ -783,7 +783,7 @@ function extract(text,today=todayD()){
   total=countTotal(n);
   big=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\bnguoi lon\s*[:=]\s*(\d{1,2})\b/g);
   kids=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))||sum(/\btre em\s*[:=]\s*(\d{1,2})\b/g);
-  if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*[:=]?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=])\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
+  if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|pax(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
   if(!ad&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
@@ -808,7 +808,8 @@ function extract(text,today=todayD()){
     break}
   if(manyPlans(n));   // "báo giá 3 gói A B C": chưa chọn gói nào
   else if(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*([a-c])([125])?\b/.exec(n))o.planCode=m[1].toUpperCase()+(m[2]||'');
-  else if(/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b/.test(n))o.planCode='A';   // đã dạy: "cao cấp" = gói A, "Standard" = gói cơ bản
+  else if(m=/\bdoi\s+(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/.exec(n))o.planCode=m[1].toUpperCase()+(m[2]||'');   // "đổi gói sang A"
+  else if(/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b|(?:^|[,;\n])\s*cao cap\s*(?=$|[,;.\n])/.test(n))o.planCode='A';   // đã dạy: "cao cấp" = gói A, "Standard" = gói cơ bản
   else if(/co ban|re nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?standard\b/.test(n))o.planCode='CƠ BẢN';
   else if(!o.budget&&(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:(cao|tot|xin)|thap) nhat\b/.exec(n)))o.planCode=m[1]?'A':'CƠ BẢN';   // "gói cao nhất" = A, "hạng thấp nhất" = cơ bản
   else if(m=/(?:^|[,;\n]|\b(?:lay|chon|mua|bh|bhdl|book))\s*([abc])([125])\b(?!\s*[\/.\-]?\s*\d)/.exec(n))o.planCode=m[1].toUpperCase()+m[2];   // "A1 ko sự cố", "lấy B5"
