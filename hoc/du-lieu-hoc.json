@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797735952,
+ "saved_at": 1797736134,
  "lessons": [
   {
    "id": "mz804u2",
@@ -1003,7 +1003,7 @@
    }
   },
   {
-   "id": "memo-mxv9k5t3",
+   "id": "memo-mxv9ocgr",
    "data": {
     "kind": "memo",
     "text": "Cụm từ 'không sự cố bất ngờ' được hiểu là yêu cầu loại bỏ điều khoản sự cố bất ngờ.",
@@ -1011,21 +1011,7 @@
     "by": "admin",
     "verified": true,
     "source": "chat",
-    "at": 1797735935847
-   }
-  },
-  {
-   "id": "phrase-khong-su-co-bat-ngo",
-   "data": {
-    "kind": "phrase",
-    "phrase": "khong su co bat ngo",
-    "action": "request",
-    "value": "loai bo su co bat ngo",
-    "by": "admin",
-    "verified": true,
-    "source": "ai-rule",
-    "at": 1797735936134,
-    "example": "ytế 2 tỷ, TNCN 2 tỷ, không sự cố bất ngờ, đi Pháp 3/4-12/4, 2 pax"
+    "at": 1797736131099
    }
   }
  ]
