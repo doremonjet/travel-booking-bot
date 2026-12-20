@@ -58,7 +58,7 @@ COUNTRIES = {
     "Lào":        ("SEA", ["lao", "laos", "vientiane", "luang prabang"]),
     "Brunei":     ("SEA", ["brunei"]),
     "Myanmar":    ("SEA", ["myanmar", "yangon", "mien dien"]),
-    "Đông Timor": ("SEA", ["dong timor", "dong timo", "dong ti mo", "timor leste", "timor", "dili"]),   # vùng do anh Đạt chốt 20/12/2026
+    "Đông Timor": ("WW", ["dong timor", "dong timo", "dong ti mo", "timor leste", "timor", "dili"]),   # PCV không ghi trong Đông Nam Á / Châu Á -> Toàn cầu (anh Đạt chốt 20/12/2026)
     "Nhật Bản":   ("ASIA", ["nhat ban", "nhat", "japan", "jp", "tokyo", "osaka", "kyoto", "hokkaido", "fukuoka"]),
     "Hàn Quốc":   ("ASIA", ["han quoc", "korea", "hq", "seoul", "busan", "jeju", "xu han", "xu kim chi", "di han", "sang han", "qua han"]),
     "Trung Quốc": ("ASIA", ["trung quoc", "china", "tq", "bac kinh", "thuong hai", "truong gia gioi", "phuong hoang co tran", "quang chau", "hang chau", "trung khanh", "cuu trai cau", "di trung", "sang trung"]),
@@ -1149,8 +1149,8 @@ def _prompt(text, today):
         f"Hôm nay là {today.isoformat()}. Đây là tin nhắn Zalo của khách hỏi mua bảo hiểm du lịch "
         "(tiếng Việt, có thể không dấu, viết tắt, sai chính tả).\n"
         "Trích thông tin, chỉ điền điều tin nhắn nói hoặc ngụ ý rõ, còn lại để null.\n"
-        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei, Đông Timor); "
-        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal...). Nhiều nước thì lấy vùng rộng nhất.\n"
+        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei); "
+        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal, Đông Timor...). Nhiều nước thì lấy vùng rộng nhất.\n"
         "- Ngày không ghi năm là lần gần nhất sắp tới. '5 ngày 4 đêm' = 5 ngày. 'Tết' = Tết Nguyên Đán gần nhất.\n"
         "- travellers = tổng số người kể cả trẻ em ('vợ chồng + 2 bé' = 4).\n"
         + (f"Từ đã được dạy: {words}\n" if words else "")
@@ -1444,11 +1444,11 @@ REAL_TESTS = [
     ("Nguyễn Văn An (76 tuổi), Trần Thị Bình (70 tuổi) đi Hàn 5/3-10/3",
      dict(countries=["Hàn Quốc"], depart="2027-03-05", ret="2027-03-10", pax=2, people=2)),
     ("đi Đông Timor 10/3-16/3, 2 khách gói C",
-     dict(countries=["Đông Timor"], region="SEA", depart="2027-03-10", ret="2027-03-16", days=7, pax=2, plan="C")),
+     dict(countries=["Đông Timor"], region="WW", depart="2027-03-10", ret="2027-03-16", days=7, pax=2, plan="C")),
     ("bh Timor-Leste 5 ngay tu 4/5, 1 ng",
-     dict(countries=["Đông Timor"], region="SEA", depart="2027-05-04", days=5, pax=1)),
+     dict(countries=["Đông Timor"], region="WW", depart="2027-05-04", days=5, pax=1)),
     ("3 khách bay Dili 2/6 về 9/6, tiện ghé Bali",
-     dict(countries=["Đông Timor", "Indonesia"], region="SEA", depart="2027-06-02", ret="2027-06-09", pax=3)),
+     dict(countries=["Đông Timor", "Indonesia"], region="WW", depart="2027-06-02", ret="2027-06-09", pax=3)),
 ]
 
 
