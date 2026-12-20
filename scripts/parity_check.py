@@ -12,7 +12,7 @@ iso=lambda d:d and d.isoformat()
 def py(m,t):
     r=extract_rules(m,t)
     return dict(to=r['countries'],tr=r['transit'],reg=r['region'],dep=iso(r['depart']),ret=iso(r['return']),days=r['days'],pax=r['travellers'],
-      budget=r['budget'] and r['budget']['value'],code=r['plan_code'],price=r['quoted_price'],intent=r['intent'],inv=r['invoice'],
+      budget=r['budget'] and r['budget']['value'],code=r['plan_code'],cp=(r['plan'] or {}).get('cls') and [r['plan'].get(k) for k in ('cls','pa','inc','car')],kids=r['children'],fam=r['family'],ages=[p.get('age') for p in r['people']],price=r['quoted_price'],intent=r['intent'],inv=r['invoice'],
       people=[(p['name'],iso(p.get('dob')),p.get('passport')) for p in r['people']],warn=r['warnings'])
 from playwright.async_api import async_playwright
 async def main():
@@ -22,7 +22,7 @@ async def main():
         await pg.goto('file://'+os.path.join(ROOT,'web','app.html'))
         js=await pg.evaluate('''cs=>cs.map(([m,t])=>{const [y,mo,d]=t.split('-').map(Number);const o=__extract(m,new Date(y,mo-1,d));
           const iso=d=>d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):null;
-          return {to:o.to,tr:o.transit,reg:o.reg,dep:iso(o.dep),ret:iso(o.ret),days:o.days??null,pax:o.pax??null,budget:o.budget?o.budget.v:null,code:o.planCode,price:o.price,intent:o.intent,inv:o.invoice,
+          return {to:o.to,tr:o.transit,reg:o.reg,dep:iso(o.dep),ret:iso(o.ret),days:o.days??null,pax:o.pax??null,budget:o.budget?o.budget.v:null,code:o.planCode,cp:o.plan&&o.plan.cls?[o.plan.cls,o.plan.pa,o.plan.inc,o.plan.car]:null,kids:o.kids,fam:o.family,ages:o.people.map(p=>p.age??null),price:o.price,intent:o.intent,inv:o.invoice,
             people:o.people.map(p=>[p.name,iso(p.dob),p.passport??null]),warn:o.warnings}})''',[(m,t.isoformat()) for m,t in cases])
         diff=0
         for (m,t),j in zip(cases,js):
