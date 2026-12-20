@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797741179,
+ "saved_at": 1797741336,
  "lessons": [
+  {
+   "id": "mxr3dup",
+   "data": {
+    "msg": "Đi wellington",
+    "expect": {
+     "to": [
+      "New Zealand"
+     ],
+     "reg": "ASIA",
+     "dep": null,
+     "ret": null,
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-20",
+    "at": 1797741277303,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "mqx6f70",
    "data": {
@@ -1047,6 +1067,28 @@
     "source": "ai-rule",
     "at": 1797735936134,
     "example": "ytế 2 tỷ, TNCN 2 tỷ, không sự cố bất ngờ, đi Pháp 3/4-12/4, 2 pax"
+   }
+  },
+  {
+   "id": "memo-mxvcqmhe",
+   "data": {
+    "kind": "memo",
+    "text": "Wellington là thành phố thuộc New Zealand, quy về nước đến là New Zealand.",
+    "example": "Đi wellington",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797741276242
+   }
+  },
+  {
+   "id": "wellington",
+   "data": {
+    "word": "wellington",
+    "country": "New Zealand",
+    "reg": "ASIA",
+    "source": "claude",
+    "at": 1797741276877
    }
   }
  ]
