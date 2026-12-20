@@ -219,7 +219,7 @@ const money=n=>Math.round(n).toLocaleString('vi-VN')+' đ';
 const fd=d=>d?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear():'';
 const REG={SEA:'Đông Nam Á',ASIA:'Châu Á',WW:'Toàn cầu'},RANK={SEA:1,ASIA:2,WW:3};
 // Dữ liệu nước, biệt danh, mã sân bay: xuất từ nhan_dien.py (giống hệt bản Python của bot)
-const CD={"C":{"Thái Lan":["SEA",["thai lan","thailand","bangkok","phuket","pattaya","chiang mai","chiang rai","krabi","koh samui","hua hin","di thai","sang thai","qua thai","bkk"]],"Singapore":["SEA",["singapore","sing","sin","sg","singapo"]],"Malaysia":["SEA",["malaysia","malay","kuala lumpur","penang","langkawi","malacca","johor","ma lai"]],"Indonesia":["SEA",["indonesia","indo","bali","jakarta"]],"Philippines":["SEA",["philippines","philippine","phi","manila","boracay","cebu"]],"Campuchia":["SEA",["campuchia","cambodia","cam pu chia","siem reap","phnom penh","nam vang"]],"Lào":["SEA",["lao","laos","vientiane","luang prabang"]],"Brunei":["SEA",["brunei"]],"Myanmar":["SEA",["myanmar","yangon","mien dien"]],"Đông Timor":["WW",["dong timor","dong timo","dong ti mo","timor leste","timor","dili"]],"Nhật Bản":["ASIA",["nhat ban","nhat","japan","jp","tokyo","osaka","kyoto","hokkaido","fukuoka","nagoya","okinawa","sapporo"]],"Hàn Quốc":["ASIA",["han quoc","korea","hq","seoul","busan","jeju","incheon","daegu","xu han","xu kim chi","di han","sang han","qua han"]],"Trung Quốc":["ASIA",["trung quoc","china","tq","bac kinh","thuong hai","truong gia gioi","phuong hoang co tran","quang chau","hang chau","trung khanh","cuu trai cau","lijiang","di le giang","tham quyen","shanghai","beijing","di trung","sang trung"]],"Đài Loan":["ASIA",["dai loan","taiwan","dai bac","taipei"]],"Hồng Kông":["ASIA",["hong kong","hongkong","hk"]],"Ma Cao":["ASIA",["macau","ma cao","macao"]],"Ấn Độ":["ASIA",["an do","india"]],"Sri Lanka":["ASIA",["sri lanka","colombo"]],"Nepal/Bhutan":["WW",["nepal","bhutan","kathmandu"]],"Mông Cổ":["ASIA",["mong co","mongolia"]],"Dubai/UAE":["WW",["dubai","uae","abu dhabi"]],"Thổ Nhĩ Kỳ":["WW",["tho nhi ky","turkey","istanbul","cappadocia","tho"]],"Pháp":["WW",["phap","france","paris"]],"Đức":["WW",["duc","germany","berlin","munich","frankfurt","hamburg"]],"Ý":["WW",["italia","italy","nuoc y","rome","roma","milan","venice","florence"]],"Tây Ban Nha":["WW",["tay ban nha","spain","barcelona","madrid"]],"Thụy Sĩ":["WW",["thuy si","switzerland","swiss","zurich","geneva","interlaken"]],"Hà Lan":["WW",["ha lan","netherlands","amsterdam"]],"Bỉ":["WW",["nuoc bi","belgium","brussels"]],"Áo":["WW",["nuoc ao","austria","vienna"]],"Séc":["WW",["czech","cong hoa sec","praha","prague"]],"Đan Mạch":["WW",["dan mach","denmark","copenhagen"]],"Na Uy":["WW",["na uy","norway","oslo"]],"Thụy Điển":["WW",["thuy dien","sweden","stockholm"]],"Phần Lan":["WW",["phan lan","finland","helsinki"]],"Bắc Âu":["WW",["bac au","iceland"]],"Qatar":["WW",["qatar","doha"]],"Đông Âu":["WW",["dong au","hungary","ba lan","poland","croatia"]],"Châu Âu":["WW",["chau au","europe","eu","schengen","au chau"]],"Anh":["WW",["anh quoc","nuoc anh","uk","england","london","scotland"]],"Nga":["WW",["nga","russia","moscow","mat xco va"]],"Mỹ":["WW",["my","hoa ky","usa","us","america","new york","california","los angeles","las vegas","san francisco","miami","chicago","houston","seattle","boston","hawaii","washington","orlando"]],"Bahrain":["WW",["bahrain","manama"]],"Canada":["WW",["canada","toronto","vancouver","montreal","calgary"]],"Úc":["ASIA",["uc","australia","sydney","melbourne","brisbane","perth","adelaide","uc chau"]],"New Zealand":["ASIA",["new zealand","nz","tan tay lan","auckland","wellington","dunedin","queenstown","christchurch"]],"Ai Cập":["WW",["ai cap","egypt"]],"Hy Lạp":["WW",["hy lap","greece","athens","santorini"]],"Bồ Đào Nha":["WW",["bo dao nha","portugal","lisbon"]],"Nam Phi":["WW",["nam phi","south africa","cape town"]],"Maldives":["WW",["maldives"]],"Brazil":["WW",["brazil","brasil"]],"Mexico":["WW",["mexico"]],"Kazakhstan":["WW",["kazakhstan","almaty"]],"Uzbekistan":["WW",["uzbekistan","tashkent","samarkand"]],"Georgia (Gruzia)":["WW",["gruzia","tbilisi"]],"Azerbaijan":["WW",["azerbaijan","baku"]],"Armenia":["WW",["armenia"]],"Israel":["WW",["israel","jerusalem"]],"Jordan":["WW",["jordan"]],"Iran":["WW",["iran","tehran"]],"Ả Rập Xê Út":["WW",["a rap xe ut","a rap saudi","saudi arabia","saudi"]],"Oman":["WW",["oman","muscat"]],"Kuwait":["WW",["kuwait"]],"Pakistan":["WW",["pakistan"]],"Bangladesh":["WW",["bangladesh","dhaka"]],"Ma Rốc":["WW",["ma roc","maroc","morocco"]],"Kenya":["WW",["kenya","nairobi"]],"Tanzania":["WW",["tanzania","zanzibar"]],"Ireland":["WW",["ireland","dublin"]],"Cuba":["WW",["cuba","havana"]],"Argentina":["WW",["argentina","buenos aires"]],"Chile":["WW",["chile"]],"Peru":["WW",["peru","machu picchu"]]},"NC":["duc","eu","hk","hq","jp","lao","my","nam phi","nga","nhat","nz","phi","sg","sin","tho","tq","uc","us"],"AP":{"BKK":"Thái Lan","DMK":"Thái Lan","HKT":"Thái Lan","CNX":"Thái Lan","USM":"Thái Lan","KBV":"Thái Lan","SIN":"Singapore","KUL":"Malaysia","PEN":"Malaysia","BKI":"Malaysia","LGK":"Malaysia","CGK":"Indonesia","DPS":"Indonesia","SUB":"Indonesia","MNL":"Philippines","CEB":"Philippines","CRK":"Philippines","PNH":"Campuchia","REP":"Campuchia","KTI":"Campuchia","VTE":"Lào","LPQ":"Lào","RGN":"Myanmar","DIL":"Đông Timor","NRT":"Nhật Bản","HND":"Nhật Bản","KIX":"Nhật Bản","NGO":"Nhật Bản","FUK":"Nhật Bản","CTS":"Nhật Bản","OKA":"Nhật Bản","ICN":"Hàn Quốc","GMP":"Hàn Quốc","PUS":"Hàn Quốc","CJU":"Hàn Quốc","PEK":"Trung Quốc","PKX":"Trung Quốc","PVG":"Trung Quốc","SHA":"Trung Quốc","CAN":"Trung Quốc","SZX":"Trung Quốc","CTU":"Trung Quốc","KMG":"Trung Quốc","XIY":"Trung Quốc","DYG":"Trung Quốc","NNG":"Trung Quốc","TPE":"Đài Loan","TSA":"Đài Loan","KHH":"Đài Loan","RMQ":"Đài Loan","HKG":"Hồng Kông","MFM":"Ma Cao","DEL":"Ấn Độ","BOM":"Ấn Độ","BLR":"Ấn Độ","DXB":"Dubai/UAE","AUH":"Dubai/UAE","DOH":"Qatar","BAH":"Bahrain","IST":"Thổ Nhĩ Kỳ","SAW":"Thổ Nhĩ Kỳ","CDG":"Pháp","ORY":"Pháp","NCE":"Pháp","FRA":"Đức","MUC":"Đức","BER":"Đức","FCO":"Ý","MXP":"Ý","VCE":"Ý","MAD":"Tây Ban Nha","BCN":"Tây Ban Nha","ZRH":"Thụy Sĩ","GVA":"Thụy Sĩ","AMS":"Hà Lan","BRU":"Bỉ","VIE":"Áo","PRG":"Séc","CPH":"Đan Mạch","OSL":"Na Uy","ARN":"Thụy Điển","HEL":"Phần Lan","BUD":"Đông Âu","WAW":"Đông Âu","LHR":"Anh","LGW":"Anh","MAN":"Anh","SVO":"Nga","DME":"Nga","LAX":"Mỹ","SFO":"Mỹ","JFK":"Mỹ","EWR":"Mỹ","ORD":"Mỹ","SEA":"Mỹ","IAD":"Mỹ","IAH":"Mỹ","DFW":"Mỹ","ATL":"Mỹ","BOS":"Mỹ","LAS":"Mỹ","YVR":"Canada","YYZ":"Canada","YUL":"Canada","SYD":"Úc","MEL":"Úc","BNE":"Úc","PER":"Úc","ADL":"Úc","AKL":"New Zealand","CHC":"New Zealand","CAI":"Ai Cập"},"VNA":["BMV","CXR","DAD","DLI","HAN","HPH","HUI","PQC","SGN","THD","UIH","VCA","VDO","VII"],"VNP":["saigon","sai gon","tphcm","tp hcm","hcm","ho chi minh","ha noi","hanoi","da nang","danang","viet nam","vietnam","nha trang","phu quoc","hai phong"]};
+const CD={"C":{"Thái Lan":["SEA",["thai lan","thailand","bangkok","phuket","pattaya","chiang mai","chiang rai","krabi","koh samui","hua hin","di thai","sang thai","qua thai","bkk","koh phangan","koh tao","ko samui","ayutthaya"]],"Singapore":["SEA",["singapore","sing","sin","sg","singapo"]],"Malaysia":["SEA",["malaysia","malay","kuala lumpur","penang","langkawi","malacca","johor","ma lai","kota kinabalu","sabah"]],"Indonesia":["SEA",["indonesia","indo","bali","jakarta"]],"Philippines":["SEA",["philippines","philippine","phi","manila","boracay","cebu"]],"Campuchia":["SEA",["campuchia","cambodia","cam pu chia","siem reap","phnom penh","nam vang"]],"Lào":["SEA",["lao","laos","vientiane","luang prabang"]],"Brunei":["SEA",["brunei"]],"Myanmar":["SEA",["myanmar","yangon","mien dien"]],"Đông Timor":["WW",["dong timor","dong timo","dong ti mo","timor leste","timor","dili"]],"Nhật Bản":["ASIA",["nhat ban","nhat","japan","jp","tokyo","osaka","kyoto","hokkaido","fukuoka","nagoya","okinawa","sapporo","kobe","yokohama","hiroshima"]],"Hàn Quốc":["ASIA",["han quoc","korea","hq","seoul","busan","jeju","incheon","daegu","xu han","xu kim chi","di han","sang han","qua han"]],"Trung Quốc":["ASIA",["trung quoc","china","tq","bac kinh","thuong hai","truong gia gioi","phuong hoang co tran","quang chau","hang chau","trung khanh","cuu trai cau","lijiang","di le giang","tham quyen","shanghai","beijing","di trung","sang trung","cap nhi tan","harbin","tay tang","chengdu","kunming"]],"Đài Loan":["ASIA",["dai loan","taiwan","dai bac","taipei","kaohsiung","taichung"]],"Hồng Kông":["ASIA",["hong kong","hongkong","hk"]],"Ma Cao":["ASIA",["macau","ma cao","macao"]],"Ấn Độ":["ASIA",["an do","india","new delhi","mumbai"]],"Sri Lanka":["ASIA",["sri lanka","colombo"]],"Nepal/Bhutan":["WW",["nepal","bhutan","kathmandu"]],"Mông Cổ":["ASIA",["mong co","mongolia"]],"Dubai/UAE":["WW",["dubai","uae","abu dhabi"]],"Thổ Nhĩ Kỳ":["WW",["tho nhi ky","turkey","istanbul","cappadocia","tho"]],"Pháp":["WW",["phap","france","paris"]],"Đức":["WW",["duc","germany","berlin","munich","frankfurt","hamburg"]],"Ý":["WW",["italia","italy","nuoc y","rome","roma","milan","venice","florence"]],"Tây Ban Nha":["WW",["tay ban nha","spain","barcelona","madrid"]],"Thụy Sĩ":["WW",["thuy si","switzerland","swiss","zurich","geneva","interlaken"]],"Hà Lan":["WW",["ha lan","netherlands","amsterdam"]],"Bỉ":["WW",["nuoc bi","belgium","brussels"]],"Áo":["WW",["nuoc ao","austria","vienna"]],"Séc":["WW",["czech","cong hoa sec","praha","prague"]],"Đan Mạch":["WW",["dan mach","denmark","copenhagen"]],"Na Uy":["WW",["na uy","norway","oslo"]],"Thụy Điển":["WW",["thuy dien","sweden","stockholm"]],"Phần Lan":["WW",["phan lan","finland","helsinki"]],"Bắc Âu":["WW",["bac au","iceland"]],"Qatar":["WW",["qatar","doha"]],"Đông Âu":["WW",["dong au","hungary","ba lan","poland","croatia"]],"Châu Âu":["WW",["chau au","europe","eu","schengen","au chau"]],"Anh":["WW",["anh quoc","nuoc anh","uk","england","london","scotland"]],"Nga":["WW",["nga","russia","moscow","mat xco va"]],"Mỹ":["WW",["my","hoa ky","usa","us","america","new york","california","los angeles","las vegas","san francisco","miami","chicago","houston","seattle","boston","hawaii","washington","orlando"]],"Bahrain":["WW",["bahrain","manama"]],"Canada":["WW",["canada","toronto","vancouver","montreal","calgary"]],"Úc":["ASIA",["uc","australia","sydney","melbourne","brisbane","perth","adelaide","uc chau"]],"New Zealand":["ASIA",["new zealand","nz","tan tay lan","auckland","wellington","dunedin","queenstown","christchurch"]],"Ai Cập":["WW",["ai cap","egypt"]],"Hy Lạp":["WW",["hy lap","greece","athens","santorini"]],"Bồ Đào Nha":["WW",["bo dao nha","portugal","lisbon"]],"Nam Phi":["WW",["nam phi","south africa","cape town"]],"Maldives":["WW",["maldives"]],"Brazil":["WW",["brazil","brasil"]],"Mexico":["WW",["mexico"]],"Kazakhstan":["WW",["kazakhstan","almaty"]],"Uzbekistan":["WW",["uzbekistan","tashkent","samarkand"]],"Georgia (Gruzia)":["WW",["gruzia","tbilisi"]],"Azerbaijan":["WW",["azerbaijan","baku"]],"Armenia":["WW",["armenia"]],"Israel":["WW",["israel","jerusalem"]],"Jordan":["WW",["jordan"]],"Iran":["WW",["iran","tehran"]],"Ả Rập Xê Út":["WW",["a rap xe ut","a rap saudi","saudi arabia","saudi"]],"Oman":["WW",["oman","muscat"]],"Kuwait":["WW",["kuwait"]],"Pakistan":["WW",["pakistan"]],"Bangladesh":["WW",["bangladesh","dhaka"]],"Ma Rốc":["WW",["ma roc","maroc","morocco"]],"Kenya":["WW",["kenya","nairobi"]],"Tanzania":["WW",["tanzania","zanzibar"]],"Ireland":["WW",["ireland","dublin"]],"Cuba":["WW",["cuba","havana"]],"Argentina":["WW",["argentina","buenos aires"]],"Chile":["WW",["chile"]],"Peru":["WW",["peru","machu picchu"]]},"NC":["duc","eu","hk","hq","jp","lao","my","nam phi","nga","nhat","nz","phi","sg","sin","tho","tq","uc","us"],"AP":{"BKK":"Thái Lan","DMK":"Thái Lan","HKT":"Thái Lan","CNX":"Thái Lan","USM":"Thái Lan","KBV":"Thái Lan","SIN":"Singapore","KUL":"Malaysia","PEN":"Malaysia","BKI":"Malaysia","LGK":"Malaysia","CGK":"Indonesia","DPS":"Indonesia","SUB":"Indonesia","MNL":"Philippines","CEB":"Philippines","CRK":"Philippines","PNH":"Campuchia","REP":"Campuchia","KTI":"Campuchia","VTE":"Lào","LPQ":"Lào","RGN":"Myanmar","DIL":"Đông Timor","NRT":"Nhật Bản","HND":"Nhật Bản","KIX":"Nhật Bản","NGO":"Nhật Bản","FUK":"Nhật Bản","CTS":"Nhật Bản","OKA":"Nhật Bản","ICN":"Hàn Quốc","GMP":"Hàn Quốc","PUS":"Hàn Quốc","CJU":"Hàn Quốc","PEK":"Trung Quốc","PKX":"Trung Quốc","PVG":"Trung Quốc","SHA":"Trung Quốc","CAN":"Trung Quốc","SZX":"Trung Quốc","CTU":"Trung Quốc","KMG":"Trung Quốc","XIY":"Trung Quốc","DYG":"Trung Quốc","NNG":"Trung Quốc","TPE":"Đài Loan","TSA":"Đài Loan","KHH":"Đài Loan","RMQ":"Đài Loan","HKG":"Hồng Kông","MFM":"Ma Cao","DEL":"Ấn Độ","BOM":"Ấn Độ","BLR":"Ấn Độ","DXB":"Dubai/UAE","AUH":"Dubai/UAE","DOH":"Qatar","BAH":"Bahrain","IST":"Thổ Nhĩ Kỳ","SAW":"Thổ Nhĩ Kỳ","CDG":"Pháp","ORY":"Pháp","NCE":"Pháp","FRA":"Đức","MUC":"Đức","BER":"Đức","FCO":"Ý","MXP":"Ý","VCE":"Ý","MAD":"Tây Ban Nha","BCN":"Tây Ban Nha","ZRH":"Thụy Sĩ","GVA":"Thụy Sĩ","AMS":"Hà Lan","BRU":"Bỉ","VIE":"Áo","PRG":"Séc","CPH":"Đan Mạch","OSL":"Na Uy","ARN":"Thụy Điển","HEL":"Phần Lan","BUD":"Đông Âu","WAW":"Đông Âu","LHR":"Anh","LGW":"Anh","MAN":"Anh","SVO":"Nga","DME":"Nga","LAX":"Mỹ","SFO":"Mỹ","JFK":"Mỹ","EWR":"Mỹ","ORD":"Mỹ","SEA":"Mỹ","IAD":"Mỹ","IAH":"Mỹ","DFW":"Mỹ","ATL":"Mỹ","BOS":"Mỹ","LAS":"Mỹ","YVR":"Canada","YYZ":"Canada","YUL":"Canada","SYD":"Úc","MEL":"Úc","BNE":"Úc","PER":"Úc","ADL":"Úc","AKL":"New Zealand","CHC":"New Zealand","CAI":"Ai Cập"},"VNA":["BMV","CXR","DAD","DLI","HAN","HPH","HUI","PQC","SGN","THD","UIH","VCA","VDO","VII"],"VNP":["saigon","sai gon","tphcm","tp hcm","hcm","ho chi minh","ha noi","hanoi","da nang","danang","viet nam","vietnam","nha trang","phu quoc","hai phong"]};
 const MONS='jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),MON=Object.fromEntries(MONS.map((m,i)=>[m,i+1])),MONRE=MONS.join('|');
 let ALIASES=Object.entries(CD.C).flatMap(([name,[r,al]])=>al.map(a=>[a,name,r])).sort((a,b)=>b[0].length-a[0].length);
 const NC=new Set(CD.NC),VNA=new Set(CD.VNA),NUMW={mot:1,hai:2,ba:3,bon:4,nam:5,sau:6,bay:7,tam:8,chin:9,muoi:10};
@@ -273,9 +273,21 @@ function normalizeText(text){
   t=t.replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTH_EN})\\b`,'gi'),(m,d,mo)=>d+' '+mo.slice(0,3).toLowerCase());
   t=t.replace(new RegExp(`\\b(${MONTH_EN})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s*(20\\d{2})\\b)?`,'gi'),(m,mo,d,y)=>d+' '+mo.slice(0,3).toLowerCase()+(y?' '+y:''));
   // "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
-  t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học)[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
-  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|tour)[ ]+)Anh(?=[ ]*(?:$|\n|\d))/gu,'$1Anh Quốc');
+  t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|tour)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
   t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|tour)[ ]+)(Áo|Bỉ|Séc)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và)(?![\p{L}\p{N}_])))/gu,(m,a,c)=>a+{'Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc'}[c]);
+  // "Nước: Hàn", "Điểm đến: Mỹ", "Quốc gia: Anh"
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:nước|đến|quốc gia)[ ]*:[ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d))/giu,(m,a,c)=>a+SHORT_COUNTRY[c.toLowerCase()]);
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:[Nn]ước|[Đđ]ến|[Qq]uốc gia)[ ]*:[ ]*)(Anh|Áo|Bỉ|Séc|Ý)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d))/gu,(m,a,c)=>a+{'Anh':'Anh Quốc','Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc','Ý':'nước Ý'}[c]);
+  // thành phố dễ trùng tên người khi bỏ dấu ("Văn Nam", "con Minh"): chỉ nhận khi có dấu và đứng sau "đi / qua / tour"
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|đến|tour)[ ]+)(Vân Nam|Côn Minh|Tây An|Thanh Đảo|Quế Lâm|Nam Ninh|Đông Hưng|Tân Cương|Cao Hùng|Đài Trung)(?![\p{L}\p{N}_])/giu,(m,a,c)=>a+(['cao hùng','đài trung'].includes(c.toLowerCase())?'Đài Loan':'Trung Quốc'));
+  // "phí 1 khách gói C": tiền phí, không phải Philippines
+  t=t.replace(/(^|[\n,;+])([ ]*)phí(?![\p{L}\p{N}_])/giu,'$1$2giá phí');
+  // "2 vé HAN-PUS ngày 14/3": vé máy bay, không phải "về"
+  t=t.replace(/(\d\s*)vé(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_])vé(?![\p{L}\p{N}_])(?!\s*(?:ngày\s*)?\d)/giu,(m,a)=>(a||'')+'ticket');
+  // "2A1C" = 2 người lớn, 1 trẻ em; "SGNBKK 10/3" -> "SGN-BKK 10/3"
+  t=t.replace(/\b(\d{1,2})A\s*[+,\/&]?\s*(\d{1,2})C\b/g,'$1 ADT $2 CHD');
+  t=t.replace(/\b([A-Z]{3})([A-Z]{3})(?=\s+\d{1,2}[\/.]\d)/g,(m,a,b)=>knownAP(a)&&knownAP(b)&&VNA.has(a)!=VNA.has(b)?a+'-'+b:m);
   // "nhóm 4 bạn" = 4 người (chữ có dấu, không nhầm "2 bản"); đã ghi "... người / khách" thì thôi
   if(!HEADCOUNT.test(sa(t)))t=t.replace(/(?<![\p{L}\p{N}_])(\d{1,2})\s*bạn(?![\p{L}\p{N}_])/giu,'$1 người');
   return t;
@@ -285,12 +297,18 @@ function prepare(text,today=todayD()){
   // "2 mẹ con", "hai bà cháu", "15 nhân viên" = từng ấy người; "2 ông bà" = 2 người lớn (chỉ khi chưa ghi "... người / khách")
   if(!HEADCOUNT.test(n)){
     n=n.replace(/\b(\d{1,2}|hai)\s*(me con|bo con|cha con|ba con|ba chau|ong chau|anh em|chi em|nhan vien|nv)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi ');
-    n=n.replace(/\b(\d{1,2}|hai)\s*(ong ba|anh chi)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi lon ')}
+    n=n.replace(/\b(\d{1,2}|hai)\s*(ong ba|anh chi)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi lon ');
+    // "3 cặp vợ chồng", "2 cặp đôi" = 6, 4 người lớn ("2 vợ chồng" vẫn là 2 người)
+    n=n.replace(/\b([2-9]|1\d|hai|ba|bon|nam)\s*cap\s*(?:vo chong|vc|doi|tinh nhan)\b/g,(m,a)=>2*(NUMW[a]||+a)+' nguoi lon ')}
+  // "vợ chồng em và bé 3 tuổi": 1 bé
+  if(/\b(?:vo chong|vc|bo me|ba me|nguoi lon)\b/.test(n))n=n.replace(/(\+|\bva|\bvoi|\bcung|\bkem)\s*(em be|be|chau|con)\s+(?=\d{1,2}\s*(?:t|tuoi|thang)\b)/g,'$1 1 $2 ');
+  // "Sing Mã", "Sing - Mã - Indo"
+  n=n.replace(/\b(sing(?:apore|apo)?)\s*(?:[-–\/+]|\bva\b)?\s*(?:ma|mal)\b(?=\s*(?:$|[,.;\-–\/+&()\n]|\d{1,2}(?![\da-z]{2})|(?:indo|thai|bali|goi|hang|tu|ngay|cho|khoi|kh|bay|va|nhe|nha)\b))/g,'$1 , malaysia ');
   // "20 khách + 1 HDV", "12 pax + 1 TL": trưởng đoàn / hướng dẫn viên cũng là người đi
   n=n.replace(/(\+|\bva|\bkem|\bthem)\s*(\d{1,2})\s*(?:tl|hdv|tour leader|truong doan|huong dan vien)\b/g,'$1 $2 nguoi');
   // "20 thg 1"; "1tr5" = 1.5 triệu; "tai nạn hạ xuống 1 tỷ"
   n=n.replace(/\bthg\b/g,'thang').replace(/\b(\d{1,2})\s*(tr|cu)(\d{1,2})\b/g,'$1.$3 tr ');
-  n=n.replace(/\b(tai nan|y te)\s+(?:(?:thi|ha|giam|tang|nang|len|xuong|con|chi|lay|chon|mua|doi|thanh|o|muc)\s+)+(?=(?:400|1[.,]5|1|2|5)\s*(?:tr|trieu|ty|ti)\b)/g,'$1 ');
+  n=n.replace(/\b(tai nan(?:\s+ca nhan)?|y te)\s+(?:(?:thi|ha|giam|tang|nang|len|xuong|con|chi|lay|chon|mua|doi|thanh|o|muc)\s+)+(?=(?:400|1[.,]5|1|2|5)\s*(?:tr|trieu|ty|ti)\b)/g,'$1 ');
   n=n.replace(new RegExp(`(?<!viet )(?<!thang )(?<!tuan )(?!(?<=\\d )ba\\s+chau)\\b(${Object.keys(NUMW).join('|')})\\s+(nguoi|ngay(?!\\s*(?:\\d|mai|mot|hom|thu\\b))|dem|tuan|be|chau|tre|khach|nguoi lon|thang)\\b`,'g'),(m,a,b)=>NUMW[a]+' '+b);
   // "ngày 5 tháng sau", "ngày đầu tiên của tháng sau", "mùng 3 tháng này"
   const cm=today.getMonth()+1,cy=today.getFullYear(),nm=cm%12+1,ny=cm==12?cy+1:cy;
@@ -300,12 +318,27 @@ function prepare(text,today=todayD()){
   n=n.replace(/\byte\b|\byt(?=\s*(?:hang|goi|muc|[abc12]\b|[12]\s*t[yi]))/g,'y te');
   n=n.replace(/\btncn\b|\btn(?=\s*(?:400|[125])\s*(?:ty|ti|tr))/g,'tai nan ca nhan');
   n=n.replace(/\b1\s*t[yi]5\b/g,'1,5 ty');
+  // "med 2 tỷ", "PA 1 tỷ"
+  n=n.replace(/\bmed(?:ical)?\b(?=\s*:?\s*(?:(?:hang|goi|muc)\s*)?(?:[abc]\b|(?:2|1[.,]5|1)\s*(?:ty|ti)\b))/g,'y te');
+  n=n.replace(/\bpa\b(?=\s*:?\s*(?:400|[125])\s*(?:ty|ti|tr|trieu)\b)/g,'tai nan ca nhan');
+  // "không lấy gói A nữa, lấy gói B", "đổi gói A sang gói B": chỉ còn gói B
+  n=n.replace(/\b(?:(?:khong|ko|k)\s+(?:lay|mua|chon|dung|can|phai)|bo)\s+(?:goi|hang|plan)\s*[abc][125]?\b(?!\s*(?:y te|tai nan|su co|scbn))(?:\s*(?:nua|ma)\b)?/g,' ');
+  n=n.replace(/\b(?:doi|chuyen|nang|ha)\s+(?:tu\s+)?(?:goi|hang|plan)\s*[abc][125]?\s+(?:sang|len|xuong|thanh|qua)\s+(?:(?:goi|hang|plan)\s*)?([abc][125]?)\b/g,' goi $1 ');
+  // "bỏ tai nạn 5 tỷ lấy tai nạn 1 tỷ"
+  n=n.replace(/\bbo\s+tai nan(?:\s+ca nhan)?\s*(?:muc\s*)?(?:400|1|2|5)\s*(?:ty|ti|tr|trieu)\b(?=[\s\S]*\btai nan\b[^\d\n]{0,15}(?:400|1|2|5)\b)/g,' ');
+  // "ngân sách 300 - 400k": lấy mức cao làm tối đa
+  n=n.replace(/\b(?:ngan sach|budget|tam|khoang)\s*(?:la|tu|:)?\s*(?:tu\s*)?\d+(?:[.,]\d+)?\s*(?:k|tr|trieu|nghin|ngan)?\s*(?:-|–|den|toi)\s*(\d+(?:[.,]\d+)?\s*(?:k|tr|trieu|nghin|ngan))\b/g,'toi da $1');
+  // "đi ngày 6,7,8,9/3" -> 6/3 - 9/3
+  n=n.replace(/\bngay\s+(\d{1,2})((?:\s*,\s*\d{1,2})*)\s*,\s*(\d{1,2})\s*\/\s*(\d{1,2})\b/g,(m,a,_,b,mo)=>+a<+b?`ngay ${a}/${mo} - ${b}/${mo}`:m);
   n=n.replace(/(\d+(?:[.,]\d+)?\s*(?:k|tr|trieu|nghin|ngan)\b\s*(?:(?:\/\s*1?|1|mot|moi)\s*(?:nguoi|ng|pax|khach)\b)?)\s*(?:do lai|tro lai|tro xuong)\b/g,'duoi $1 ');
   n=n.replace(/(?:ngay|mung|mong)?\s*\b(\d{1,2})\s*thang\s*(\d{1,2})(?:\s*nam\s*(\d{4}))?/g,(m,d,mo,y)=>` ${d}/${mo}`+(y?`/${y}`:''));
   n=n.replace(/\b(?:mung|mong)\s+(\d{1,2}[\/.])/g,'$1');
   n=n.replace(/(\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4})\s*[-–~]\s*(?=\d{1,2}[\/.]\d{1,2})/g,'$1 - ');
-  n=n.replace(new RegExp(`\\b(\\d{1,2})\\s*(${MONRE})\\b(?:\\s*(\\d{4}))?`,'g'),(m,d,mo,y)=>`${d}/${MON[mo]}`+(y?`/${y}`:''));
+  n=n.replace(new RegExp(`\\b(\\d{1,2})\\s*(${MONRE})(?:(\\d{4}|\\d{2})\\b|\\b(?:\\s*(\\d{4}))?)`,'g'),(m,d,mo,y,y2)=>`${d}/${MON[mo]}`+(y||y2?`/${y||y2}`:''));
   n=n.replace(/(?<![\d\/.])(\d{1,2})\s*(?:-|–|~|->|>|den|toi|\bve\b)\s*(\d{1,2})\s*[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\/.]?\d)/g,(m,a,b,mo,y)=>` ${a}/${mo} - ${b}/${mo}`+(y?`/${y}`:''));
+  // "dời ngày đi từ 5/3 sang 8/3", "đổi 5-9/3 sang 8-12/3": chỉ lấy ngày mới
+  const dd='\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?';
+  n=n.replace(new RegExp(`\\b((?:doi|chuyen|lui)\\s+(?:lich\\s+)?(?:ngay\\s+)?(?:(?:di|ve|bay|khoi hanh)\\s+)?)(?:tu\\s+)?(?:ngay\\s+)?${dd}(?:\\s*-\\s*${dd})?\\s+(?:sang|thanh|qua)\\s+(?:ngay\\s+)?(?=\\d{1,2}[/.]\\d)`,'g'),'$1');
   return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem');
 }
 // Ý, Bỉ, Áo, Séc, Đức trong chuỗi nước châu Âu: "Pháp - Ý - Bỉ", "Pháp Ý Thụy Sĩ", "Đức, Áo, Séc"
@@ -330,11 +363,20 @@ function findTransit(n){
     const c=findCountries(` di ${p} `).to[0];if(!c)return m;if(!via.includes(c))via.push(c);return' , '});
   return{via,text};
 }
+// "không đi Nhật nữa, đổi sang Hàn", "đổi từ Thái Lan sang Malaysia", "... đổi sang đi Thượng Hải": bỏ nơi đến cũ
+function dropOldPlaces(n){
+  const known=p=>findCountries(` di ${p} `).to.length,cut=(m,p)=>known(p)?' , di ':m;
+  let t=n.replace(/\b(?:khong|ko|k)\s+(?:di|sang|qua|bay)\s+([a-z]+(?:\s+[a-z]+){0,3}?)\s+(?:nua|ma)\b(?:\s+di\b)?/g,cut);
+  t=t.replace(/\bdoi\s+(?:(?:diem|noi|nuoc)\s+den\s+)?(?:tu\s+)?(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,2}?)\s+(?:sang|qua|thanh)\s+(?:di\s+)?(?=[a-z])/g,cut);
+  const m=/\bdoi\s+(?:lai\s+)?(?:sang|qua|thanh)\s+(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,3})/.exec(t);
+  if(m&&known(m[1])&&findCountries(t.slice(0,m.index)).to.length==1)t=' di '+t.slice(m.index+m[0].length-m[1].length);
+  return t==n||findCountries(t).to.length?t:n;
+}
 function findCountries(n){
   const found=[],pos={};let reg=null,taken=n;
   const add=(name,at=1e6)=>{pos[name]=Math.min(pos[name]??at,at);if(!found.includes(name)){found.push(name);const r=CD.C[name][0];if(!reg||RANK[r]>RANK[reg])reg=r}};
   for(const [a,name] of ALIASES){
-    const pat=NC.has(a)?new RegExp(`(?:^\\s*|\\b(?:di|sang|qua|toi|den|bay|ve|bh|bhdl)\\s+|,\\s*|\\bva\\s+|\\+\\s*${DASH_OK.has(a)?'|(?<=[a-z])\\s*[-–]\\s*':''})${rx(a)}\\b${a=='phi'?'(?!\\s*(?:khoang|tam|bao|bh|la|moi|tong|duoi|toi da|:|\\d+(?:[.,]\\d+)?\\s*(?:k|tr|trieu|d|vnd)\\b))':''}`):new RegExp(`\\b${rx(a)}\\b`);
+    const pat=NC.has(a)?new RegExp(`(?:^\\s*|\\b(?:di|sang|qua|toi|den|bay|ve|bh|bhdl)\\s+|\\b(?:nuoc|den|quoc gia|destination)\\s*:\\s*|,\\s*|\\bva\\s+|\\+\\s*${DASH_OK.has(a)?'|(?<=[a-z])\\s*[-–]\\s*':''})${rx(a)}\\b${a=='phi'?'(?!\\s*(?:khoang|tam|bao|bh|la|moi|tong|duoi|toi da|:|\\d+(?:[.,]\\d+)?\\s*(?:k|tr|trieu|d|vnd)\\b))':''}`):new RegExp(`\\b${rx(a)}\\b`);
     const m=pat.exec(taken);if(m){add(name,m.index);taken=taken.replace(new RegExp(`\\b${rx(a)}\\b`,'g'),' ')}}
   const y=/(?:,|\bva|\bdi|\bsang|\bqua)\s+y\b(?!\s*te)/.exec(n);if(y)add('Ý',y.index);
   for(const [name,at] of euChain(n))add(name,at);
@@ -376,7 +418,8 @@ const LINE_MAYBE=new Set('anh em bao chi be tam thang sinh han phi'.split(' '));
 const TITLES=new Set(['mr','mrs','ms','miss','mstr']);
 const passportText=v=>String(v??'').trim().toUpperCase()||null;
 const passportTypical=v=>/^[\p{L}\p{N} ./'\-]+$/u.test(String(v||''));
-const passportToken=v=>/^(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{1,63}$/i.test(v)&&!/^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}$/.test(v)&&!/^\d{1,2}[A-Z]{3}\d{2,4}$/i.test(v);
+const DATE_SPAN=/^\d{1,2}(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\d{4}|\d{2})?-\d{1,2}(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\d{4}|\d{2})?$/i;   // "09APR-14APR"
+const passportToken=v=>/^(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{1,63}$/i.test(v)&&!/^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}$/.test(v)&&!/^\d{1,2}[A-Z]{3}\d{2,4}$/i.test(v)&&!DATE_SPAN.test(v);
 // Số hiệu chuyến bay "VN310" không phải số hộ chiếu (trừ khi có chữ "hộ chiếu/PP" đứng trước)
 const FLIGHT_NO=/^[a-z]{2}\d{3,4}$/i;
 function passportCandidates(text){
@@ -390,13 +433,15 @@ function passportCandidates(text){
 function classifyDate(tok,before,today){
   if(/(?:dob|ngay sinh|\bns|\bsinh|\bsn)\W*$/.test(before))return['dob',anyDate(tok,today,'dob')];
   if(/(?:\bexp|het han|\bhan)\W*$/.test(before))return['exp',anyDate(tok,today,'exp')];
+  if(/(?:\bcap|\bissued?)\s*(?:ngay|on|date)?\W*$/.test(before))return['iss',anyDate(tok,today,'exp')];   // ngày cấp hộ chiếu: không dùng, chỉ bỏ khỏi chữ
   const m=/(\d{4}|\d{2})$/.exec(tok);
   if(!m||!/[\/.\-]\d{1,2}[\/.\-]|\d[a-z]{3}\d/.test(tok))return null;
   const y=m[1],full=y.length==4?+y:2000+ +y;
   if(full<=today.getFullYear()-2||(y.length==2&&full>today.getFullYear()+2))return['dob',anyDate(tok,today,'dob')];
+  if(y.length==4&&full>=today.getFullYear()+2)return['exp',anyDate(tok,today,'exp')];   // "C1234567 20/03/2030": hạn hộ chiếu
   return null;
 }
-const DATE_AT=/^(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/.\-a-z])/;
+const DATE_AT=/^(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/\-a-z]|\.[\da-z])/;
 const AFTER_NAME=/^[\s,;:\-–(\/.]{1,6}(?:(?:mr|mrs|ms|miss|mstr|nam|nu|m|f)[\s,;:\-–\/]{1,4})?(?:(?:dob|sn|ns|ngay sinh|sinh ngay|nam sinh|sinh|so ho chieu|ho chieu|so hc|hc|passport|pp)[\s:.]{1,3})?/;
 // Tên có chữ dễ nhầm ("NGUYEN TUAN ANH", "TRAN GIA BAO"): trả vị trí sau chữ cuối của tên, không chắc thì null
 function nameEnd(words,i,n,today){
@@ -416,7 +461,7 @@ function nameEnd(words,i,n,today){
 }
 function findFreePeople(n,today){
   const ents=[];
-  for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/.\-a-z])/g)){
+  for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/\-a-z]|\.[\da-z])/g)){
     const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today);if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
   const prevW=s=>{const m=/([a-z]+)[^a-z0-9]*$/.exec(n.slice(Math.max(0,s-24),s));return m?m[1]:''};
   for(const p of passportCandidates(n))if(!ents.some(e=>p.s<e.e&&p.e>e.s)&&!NOTPP.has(prevW(p.s)))ents.push(p);
@@ -437,7 +482,7 @@ function findFreePeople(n,today){
         i=j;continue}}
     i++}
   const F={dob:'dob',pp:'passport',exp:'expiry'};
-  for(const e of ents){const f=F[e.k];const pv=names.filter(x=>x.e<=e.s).at(-1),nx=names.find(x=>x.s>=e.e);
+  for(const e of ents){const f=F[e.k];if(!f)continue;const pv=names.filter(x=>x.e<=e.s).at(-1),nx=names.find(x=>x.s>=e.e);
     if(pv&&pv[f]==null&&e.s-pv.e<=60)pv[f]=e.v;else if(nx&&nx[f]==null&&nx.s-e.e<=60)nx[f]=e.v}
   for(const x of names){const m=/^[\s\-–:,(]{1,5}(\d{1,3})\s*tuoi\b/.exec(n.slice(x.e));if(m&&+m[1]<=110)x.child_age=+m[1]}   // "Nguyễn Văn An – 44 tuổi"
   const people=names.filter(x=>x.dob||x.passport||x.child_age!=null),chars=[...n];
@@ -534,7 +579,8 @@ function airportPairs(line){
   for(const [k,p] of ps.entries()){let near;
     if(before){near=ds.filter(d=>end(d)<=p.index&&(k==0||d.index>=end(ps[k-1])));
       if(near.length!=1||!/^[^\d\n]{0,20}$/.test(up.slice(end(near[0]),p.index)))return[]}
-    else{near=ds.filter(d=>{if(d.index<end(p))return false;const g=up.slice(end(p),d.index);return/^[^\d\n]{0,15}$/.test(g)&&!/\bVE\b/.test(g)});if(!near.length)continue}
+    else{near=ds.filter(d=>{if(d.index<end(p))return false;const g=up.slice(end(p),d.index);return/^[^\d\n]{0,15}$/.test(g)&&!/\bVE\b/.test(g)});if(!near.length)continue;
+      if(ps[k+1]&&near[0].index>ps[k+1].index)return[]}   // "SGN-SIN//SIN-SGN 10/3-14/3": khoảng ngày chung
     const d=near[0],y=d[3],a=p[1],b=p[2];
     out.push({day:+d[1],mon:+d[2],year:y?(y.length==2?2000+ +y:+y):null,from:VNA.has(a)?'VN':CD.AP[a],to:VNA.has(b)?'VN':CD.AP[b],overnight:false,pair:true})}
   return out;
@@ -618,7 +664,7 @@ function manyPlans(n){
     `|\\b${g}\\s*[abc]\\s*(?:[,/&+\\-]|va\\b|hoac\\b|hay\\b|voi\\b)\\s*${g}\\s*[abc]\\b${stop}`+
     `|\\b${g}\\s*[abc]\\s*(?:va|hoac|hay|voi)\\s*[abc]\\b(?=\\s*(?:$|[,.;?\\n]|(?:di|cho|nhe|nha|giup)\\b))`).test(n);
 }
-const BIG_U='nguoi lon|ng lon|nl|lon|adt|adults?',KID_U='be|chau|tre em|tre|te|con|em be|nho|chd|child|children|infants?|inf';
+const BIG_U='nguoi lon|ng lon|nl|lon|adt|adults?',KID_U='be|chau|tre em|tre|te|con|em be|nho|chd|child|children|infants?|inf|eb';
 // Tổng số khách: nhắc lại cùng một số chỉ tính một lần; "trong đó có 2 khách", "2 khách trên 70 tuổi" là một phần của đoàn; "500k/1 người" là giá
 function countTotal(n){
   const t=/\btong\s*(?:cong|so)?\s*(?:la|co|:)?\s*(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/.exec(n);if(t)return +t[1];
@@ -647,12 +693,14 @@ function extract(text,today=todayD()){
   if(st&&st.countries.length){o.to=st.countries;o.transit=st.transit;o.reg=st.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
   else if(route&&route.inbound){o.to=['Việt Nam'];o.reg='SEA';o.origin=route.origin;o.inbound=route.path}
   else if(route&&route.countries.length){o.to=route.countries;o.transit=route.transit;o.reg=route.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
-  else{const tr=findTransit(n);Object.assign(o,findCountries(tr.text));
+  else{const tr=findTransit(dropOldPlaces(n));Object.assign(o,findCountries(tr.text));
     if(tr.via.length&&!o.to.length){tr.via=[];Object.assign(o,findCountries(n))}
     o.transit=tr.via.filter(c=>!o.to.includes(c));
     // "đi KUL", "bay BKK": một mã sân bay viết hoa
     if(!o.to.length)for(const x of text.matchAll(/(?<![\p{L}\p{N}_])(?:đi|di|sang|đến|den|tới|toi|qua|bay)\s+([A-Z]{3})(?![\p{L}\p{N}_])/gu))
       if(CD.AP[x[1]]&&!['SEA','CAN','MAN','PER','VIE','SUB','BOM'].includes(x[1])){o.to=[CD.AP[x[1]]];o.reg=CD.C[o.to[0]][0];break}
+    // dòng "TPE 09APR-14APR", "ICN 5/3 - 9/3"
+    if(!o.to.length){const x=new RegExp(`^[ \\t]*([A-Z]{3})[ \\t]+\\d{1,2}(?:[/.]\\d|(?:${MONRE.toUpperCase()})(?![A-Z]))`,'m').exec(text);if(x&&CD.AP[x[1]]){o.to=[CD.AP[x[1]]];o.reg=CD.C[o.to[0]][0]}}
     // khách từ nước ngoài vào Việt Nam, không ghi nước nào khác: vùng Đông Nam Á (PCV đã xác nhận)
     if(!o.to.length&&/\b(?:sang|vao|den|qua|toi|du lich)\s+(?:viet nam|vietnam|vn)\b/.test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "khách nước ngoài vào Sài Gòn chơi"
@@ -668,6 +716,8 @@ function extract(text,today=todayD()){
   if(st&&st.depart)ds=[st.depart].concat(st.ret?[st.ret]:[]);
   // "14/12 - 18/12/2027": ngày đi không ghi năm -> lấy năm của ngày về (lùi 1 năm nếu ngày đi rơi sau ngày về)
   if(!(st&&st.depart)&&ds.length>=2&&!hy[0]&&hy[1]){let d=mk(ds[1].getFullYear(),ds[0].getMonth()+1,ds[0].getDate());if(d>ds[1])d=mk(ds[1].getFullYear()-1,ds[0].getMonth()+1,ds[0].getDate());ds[0]=d}
+  // "ngày về 14/3, đi Úc ngày 4/3": ghi ngày về trước ngày đi
+  if(!(st&&st.depart)&&ds.length==2&&ds[1]<ds[0]&&/\bve\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}[^\d][\s\S]*\b(?:di|bay|khoi hanh)\s+(?:[a-z]+\s+){0,3}:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){ds.reverse();hy.reverse()}
   // chỉ có 1 ngày và ngày đó đứng sau "về": là ngày về, không phải ngày đi
   if(!(st&&st.depart)&&ds.length==1&&/\b(?:ve|quay ve|tro ve)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)&&!/\b(?:di|khoi hanh|bay|xuat phat|tu)\s*(?:ngay\s*)?:?\s*\d{1,2}[\/.\-]\d{1,2}/.test(n)){o.ret=ds[0];ds=[]}
   // Nhiều chặng (từ 3 ngày trở lên): xếp theo thời gian, ngày đi = đầu, ngày về = cuối
@@ -683,14 +733,14 @@ function extract(text,today=todayD()){
   else if(m=/\b(\d{1,3})\s*(?:dem|nights?)\b/.exec(n))o.days=+m[1]+1;
   else if(m=/\b(\d{1,2})\s*tuan\b/.exec(n))o.days=7*m[1];
   else if(/\bnua thang\b/.test(n))o.days=15;
-  else if(m=/\b(\d{1,2})\s*thang\b(?!\s*\d)/.exec(n))o.days=30*m[1];
+  else if(m=/\b(\d{1,2})\s*thang\b(?!\s*\d)/.exec(n))o.days=30*m[1]+(/^\s*ruoi\b/.test(n.slice(m.index+m[0].length))?15:0);
   // "4 khách ... 2 người lớn và 2 trẻ em": tổng và chi tiết là cùng một nhóm, không cộng dồn
   let ad=0,kids=0,total=0,big=0;
   const sum=re=>[...n.matchAll(re)].reduce((t,x)=>t+ +x[1],0);
   total=countTotal(n);
   big=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\bnguoi lon\s*[:=]\s*(\d{1,2})\b/g);
   kids=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))||sum(/\btre em\s*[:=]\s*(\d{1,2})\b/g);
-  if(!total&&!big&&(m=/\bso (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*[:=]?\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)/.exec(n)))total=+m[1];   // "số khách: 2"
+  if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*[:=]?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=])\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
   if(!ad&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
@@ -768,10 +818,10 @@ function parseCustomPlan(n){
     const v=m[2]?1.5:+(m[1]||m[3]).replace(',','.');o.cls=MED2CLS[v]||o.cls}
   if(m=/tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(400|1|2|5)\s*(?:tr|trieu|ty|ti)?\b|(?<![\d.,])\b(400\s*(?:tr|trieu)|1|2|5)\s*(?:tr|trieu|ty|ti)?\s*(?:cho\s*)?tai nan/.exec(n)){
     const v=(m[1]||m[2]).split(/\s/)[0].replace('trieu','').replace('tr','');o.pa=v.startsWith('400')?400:+v*1000}
-  if(new RegExp(`\\b(?:khong|ko|k|bo|tru|loai bo|khong can)\\s*(?:bao gom|mua|lay|can|chon|kem|co|tham gia)?\\s*(?:them\\s*)?(?:quyen loi\\s*)?${_INC}`).test(n))o.ex=false;
+  if(new RegExp(`\\b(?:khong|ko|k|bo|tru|loai bo|khong can)\\s*(?:bao gom|mua|lay|can|chon|kem|co|tham gia)?\\s*(?:them\\s*)?(?:phan\\s*)?(?:quyen loi\\s*)?${_INC}|${_INC}\\s*[:=]\\s*(?:khong|ko|k|no)\\b`).test(n))o.ex=false;
   else if(m=new RegExp(`${_INC}\\s*(?:hang|goi|muc|loai|:)?\\s*([abc])\\b|\\b(?:hang\\s*)?([abc])\\s*(?:cho\\s*)?${_INC}`).exec(n)){o.ex=true;o.inc=(m[1]||m[2]).toUpperCase()}
   else if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy/.test(n))o.ex=true;
-  if(/thue xe|xe thue|xe o to thue|thue o to/.test(n)&&!/\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)/.test(n))o.car=true;
+  if(/thue xe|xe thue|xe o to thue|thue o to/.test(n)&&!/\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)|(?:thue xe|xe thue|thue o to)\s*[:=]\s*(?:khong|ko|k|no)\b/.test(n))o.car=true;
   return o;
 }
 const normPlan=p=>!p?null:p.cls?p:mkPlan(MED2CLS[p.med]||'C',p.pa??400,p.ex?(MED2CLS[p.med]||'C'):null);
