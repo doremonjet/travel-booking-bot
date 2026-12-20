@@ -58,6 +58,7 @@ COUNTRIES = {
     "Lào":        ("SEA", ["lao", "laos", "vientiane", "luang prabang"]),
     "Brunei":     ("SEA", ["brunei"]),
     "Myanmar":    ("SEA", ["myanmar", "yangon", "mien dien"]),
+    "Đông Timor": ("SEA", ["dong timor", "dong timo", "dong ti mo", "timor leste", "timor", "dili"]),   # vùng do anh Đạt chốt 20/12/2026
     "Nhật Bản":   ("ASIA", ["nhat ban", "nhat", "japan", "jp", "tokyo", "osaka", "kyoto", "hokkaido", "fukuoka"]),
     "Hàn Quốc":   ("ASIA", ["han quoc", "korea", "hq", "seoul", "busan", "jeju", "xu han", "xu kim chi", "di han", "sang han", "qua han"]),
     "Trung Quốc": ("ASIA", ["trung quoc", "china", "tq", "bac kinh", "thuong hai", "truong gia gioi", "phuong hoang co tran", "quang chau", "hang chau", "trung khanh", "cuu trai cau", "di trung", "sang trung"]),
@@ -116,7 +117,7 @@ VN_PLACES = ["saigon", "sai gon", "tphcm", "tp hcm", "hcm", "ho chi minh", "ha n
 AIRPORTS = {c: k for k, cs in {
     "Thái Lan": "BKK DMK HKT CNX USM KBV", "Singapore": "SIN", "Malaysia": "KUL PEN BKI LGK",
     "Indonesia": "CGK DPS SUB", "Philippines": "MNL CEB CRK", "Campuchia": "PNH REP KTI", "Lào": "VTE LPQ",
-    "Myanmar": "RGN", "Nhật Bản": "NRT HND KIX NGO FUK CTS OKA", "Hàn Quốc": "ICN GMP PUS CJU",
+    "Myanmar": "RGN", "Đông Timor": "DIL", "Nhật Bản": "NRT HND KIX NGO FUK CTS OKA", "Hàn Quốc": "ICN GMP PUS CJU",
     "Trung Quốc": "PEK PKX PVG SHA CAN SZX CTU KMG XIY DYG NNG", "Đài Loan": "TPE TSA KHH RMQ",
     "Hồng Kông": "HKG", "Ma Cao": "MFM", "Ấn Độ": "DEL BOM BLR", "Dubai/UAE": "DXB AUH", "Qatar": "DOH", "Bahrain": "BAH",
     "Thổ Nhĩ Kỳ": "IST SAW", "Pháp": "CDG ORY NCE", "Đức": "FRA MUC BER", "Ý": "FCO MXP VCE",
@@ -1148,7 +1149,7 @@ def _prompt(text, today):
         f"Hôm nay là {today.isoformat()}. Đây là tin nhắn Zalo của khách hỏi mua bảo hiểm du lịch "
         "(tiếng Việt, có thể không dấu, viết tắt, sai chính tả).\n"
         "Trích thông tin, chỉ điền điều tin nhắn nói hoặc ngụ ý rõ, còn lại để null.\n"
-        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei); "
+        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei, Đông Timor); "
         "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal...). Nhiều nước thì lấy vùng rộng nhất.\n"
         "- Ngày không ghi năm là lần gần nhất sắp tới. '5 ngày 4 đêm' = 5 ngày. 'Tết' = Tết Nguyên Đán gần nhất.\n"
         "- travellers = tổng số người kể cả trẻ em ('vợ chồng + 2 bé' = 4).\n"
@@ -1442,6 +1443,12 @@ REAL_TESTS = [
      dict(countries=["Singapore"], depart="2027-02-05", ret="2027-02-09", pax=2)),
     ("Nguyễn Văn An (76 tuổi), Trần Thị Bình (70 tuổi) đi Hàn 5/3-10/3",
      dict(countries=["Hàn Quốc"], depart="2027-03-05", ret="2027-03-10", pax=2, people=2)),
+    ("đi Đông Timor 10/3-16/3, 2 khách gói C",
+     dict(countries=["Đông Timor"], region="SEA", depart="2027-03-10", ret="2027-03-16", days=7, pax=2, plan="C")),
+    ("bh Timor-Leste 5 ngay tu 4/5, 1 ng",
+     dict(countries=["Đông Timor"], region="SEA", depart="2027-05-04", days=5, pax=1)),
+    ("3 khách bay Dili 2/6 về 9/6, tiện ghé Bali",
+     dict(countries=["Đông Timor", "Indonesia"], region="SEA", depart="2027-06-02", ret="2027-06-09", pax=3)),
 ]
 
 
