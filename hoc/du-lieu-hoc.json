@@ -1,7 +1,26 @@
 {
  "version": 1,
- "saved_at": 1797732755,
+ "saved_at": 1797732826,
  "lessons": [
+  {
+   "id": "mz804u2",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "QL y tế 2 tỷ và tai nạn 400tr\nOk",
+    "expect": {
+     "to": [],
+     "reg": null,
+     "dep": null,
+     "ret": null,
+     "pax": null,
+     "planCode": "A",
+     "people": null
+    },
+    "today": "2026-12-20",
+    "at": 1797732767992
+   }
+  },
   {
    "id": "m1581wk6",
    "data": {
@@ -943,6 +962,32 @@
     "reg": "ASIA",
     "source": "claude",
     "at": 1797732451793
+   }
+  },
+  {
+   "id": "memo-mxv7o8b6",
+   "data": {
+    "kind": "memo",
+    "text": "Cụm từ 'không có sự cố bất ngờ' được hiểu là yêu cầu loại bỏ điều khoản sự cố bất ngờ.",
+    "example": "Điều chỉnh không có sự cố bất ngờ",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797732766483
+   }
+  },
+  {
+   "id": "phrase-khong-co-su-co-bat-ngo",
+   "data": {
+    "kind": "phrase",
+    "phrase": "khong co su co bat ngo",
+    "action": "request",
+    "value": "Không có sự cố bất ngờ",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797732766825,
+    "example": "Điều chỉnh không có sự cố bất ngờ"
    }
   }
  ]
