@@ -568,7 +568,7 @@ function findFreePeople(n,today){
 // Dấu / - ; dùng để NGĂN CÁCH thông tin (không phải dấu trong ngày tháng) -> ' ; ' (giống normalize_seps trong nhan_dien.py)
 const UNIT='(?:người|nguoi|ng\\b|khách|khach|pax|ngày|ngay|bé|be\\b|trẻ|tre\\b)';
 function normalizeSeps(t){
-  t=t.replace(new RegExp(`(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}\\s*${UNIT})`,'giu'),'$1 ; ');
+  t=t.replace(new RegExp(`(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}\\s*${UNIT}(?!\\s*sinh))`,'giu'),'$1 ; ');
   t=t.replace(/(?<=\p{L})(?<!\dk)(?<!\dtr)\s*[\/;\-]\s*(?=\d)/giu,' ; ');
   return t.replace(new RegExp(`(?<=\\d)\\s*[/;\\-]\\s*(?=\\p{L})(?!${UNIT})`,'giu'),' ; ');
 }
@@ -815,8 +815,9 @@ function extract(text,today=todayD()){
   const b=parseBudget(n);if(b){o.budget=b;n=n.replace(b.raw,' ')}
   let ds=[],hy=[];for(const x of n.matchAll(/(?<![\d\/.])(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2})(?![\d\/]|[.\-]\d))?(?![\d\/]|\s*(?:ty|ti|tr|trieu)\b)/g)){const d=parseDate(x[1],x[2],x[3],today);if(d){ds.push(d);hy.push(!!x[3])}}
   let rel=[];if(ds.length<=1){if(/\b(?:tu|ngay|sang|toi|chieu|trua)\s+mai\b|\bmai\s+(?:di|bay|khoi hanh|xuat phat)\b/.test(n))rel=[addDays(today,1)];
-    else if(/\bngay mot\b/.test(n))rel=[addDays(today,2)];else if(/\b(?:tu|di|bay)\s+(?:hom|sang|trua|chieu|toi|dem) nay\b|\b(?:hom|sang|trua|chieu|toi|dem) nay\s+(?:di|bay)\b/.test(n))rel=[new Date(today)]}
+    else if(/\bngay mot\b/.test(n))rel=[addDays(today,2)];else if(/\b(?:tu|di|bay)\s+(?:hom|sang|trua|chieu|toi|dem) nay\b|\b(?:hom|sang|trua|chieu|toi|dem) nay\s+(?:di|bay)\b|(?<!\bden )(?<!\btoi )(?<!\bgui )\bhom nay\b(?!\s+(?:c|chi|e|em|a|anh|minh|toi|khach|ben|gui|bao|chot|check|xem|nho|hoi|co|la|thi|duoc|cap|lam|ok)\b)/.test(n))rel=[new Date(today)]}   // "Đi Thái hôm nay" (anh Đạt dạy 21/12/2026), không lấy "hôm nay chị gửi hộ chiếu"
   if(!ds.length)ds=rel;
+  else if(rel.length&&ds.length==1&&rel[0]<=ds[0]&&/(?:\bmai|\bngay mot|\b(?:hom|sang|trua|chieu|toi|dem) nay)\s*(?:cho\s*)?(?:toi|den|->|-|–|;)\s*(?:het\s*)?(?:ngay\s*)?\d{1,2}[\/.\-]\d{1,2}/.test(n)){ds=rel.concat(ds);hy=[false].concat(hy)}   // "từ hôm nay tới 24/12"
   if(st&&st.depart&&!st.ret&&(m=(pairOnly?/(?:\b(?:ve|den|toi)|[-–])\s*(?:ngay\s*)?:?\s*(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?(?![\d\/])/:/\bve\s*(?:ngay\s*)?:?\s*(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?(?![\d\/])/).exec(n))){   // chỉ ghi chặng đi: "SGN-ICN 12/1, về 18/1"
     const bk=parseDate(m[1],m[2],m[3],today);if(bk&&bk>=st.depart)st.ret=bk}
   if(st&&st.depart)ds=[st.depart].concat(st.ret?[st.ret]:[]);
