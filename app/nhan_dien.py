@@ -51,7 +51,7 @@ COUNTRIES = {
     # tên chuẩn: (vùng, [biệt danh không dấu, viết thường])
     "Thái Lan":   ("SEA", ["thai lan", "thailand", "bangkok", "phuket", "pattaya", "chiang mai", "chiang rai", "krabi", "koh samui", "hua hin", "di thai", "sang thai", "qua thai", "bkk", "koh phangan", "koh tao", "ko samui", "ayutthaya"]),
     "Singapore":  ("SEA", ["singapore", "sing", "sin", "sg", "singapo"]),
-    "Malaysia":   ("SEA", ["malaysia", "malay", "kuala lumpur", "penang", "langkawi", "malacca", "johor", "ma lai", "kota kinabalu", "sabah"]),
+    "Malaysia":   ("SEA", ["malaysia", "malay", "kuala lumpur", "kl", "penang", "langkawi", "malacca", "johor", "ma lai", "kota kinabalu", "sabah"]),
     "Indonesia":  ("SEA", ["indonesia", "indo", "bali", "jakarta"]),
     "Philippines": ("SEA", ["philippines", "philippine", "phi", "manila", "boracay", "cebu"]),
     "Campuchia":  ("SEA", ["campuchia", "cambodia", "cam pu chia", "siem reap", "phnom penh", "nam vang"]),
@@ -130,7 +130,7 @@ EURO = {"Pháp", "Đức", "Ý", "Tây Ban Nha", "Thụy Sĩ", "Hà Lan", "Bỉ"
         "Phần Lan", "Bắc Âu", "Đông Âu", "Hy Lạp", "Bồ Đào Nha"}
 # Biệt danh ngắn dễ nhầm -> chỉ nhận khi đứng sau "đi/sang/qua/tới" hoặc dấu phẩy, "và"
 NEEDS_CONTEXT = {"sin", "sg", "phi", "tho", "nga", "my", "us", "uc", "eu", "hk", "jp", "hq", "tq", "nz", "lao",
-                 "nhat", "duc", "nam phi"}   # "nam phi" (năm phí), "nhat" (rẻ nhất), "duc" (tên người như VAN DUC) dễ nhầm
+                 "nhat", "duc", "nam phi", "kl"}   # "nam phi" (năm phí), "nhat" (rẻ nhất), "duc" (tên người như VAN DUC) dễ nhầm
 
 # Đứng sau dấu gạch nối hai nơi đến ("Hà Lan - Đức", "Hàn - Nhật") cũng là nước; không gồm "sg" (HN - SG) và "phi" (- phí)
 DASH_OK = {"nhat", "duc", "my", "nga", "uc", "hk", "jp", "hq", "tq", "nz", "lao"}
@@ -1177,6 +1177,9 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         if not out["countries"] and re.search(r"\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b", n) \
                 and re.search(rf"\b(?:sang|vao|den|qua|toi|o|du lich)\s+(?:{'|'.join(VN_PLACES)})\b", n):
             out["countries"], out["region"] = ["Việt Nam"], "SEA"
+    # nơi quá cảnh cũng tính vào vùng (anh Đạt chốt 21/12/2026: tai nạn trên hành trình, kể cả lúc quá cảnh, vẫn phải được bảo hiểm)
+    if out["region"] and out["transit"]:
+        out["region"] = max([out["region"]] + [COUNTRIES[c][0] for c in out["transit"] if c in COUNTRIES], key=RANK.get)
     if re.search(r"\btoan cau\b|worldwide|the gioi", n):
         out["region"] = "WW"
     elif not out["region"]:                                    # chỉ ghi vùng: "BH Đông Nam Á", "bh châu á"
@@ -1328,9 +1331,9 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["plan_code"] = m.group(1).upper() + (m.group(2) or "")     # "A2" = hạng A, tai nạn 2 tỷ
     elif m := re.search(r"\bdoi\s+(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+([a-c])([125])?\b(?!\s*[/.\-]?\s*\d)", n):     # "đổi gói sang A"
         out["plan_code"] = m.group(1).upper() + (m.group(2) or "")
-    elif re.search(r"\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b|(?:^|[,;\n])\s*cao cap\s*(?=$|[,;.\n])", n):     # đã dạy: "cao cấp" = gói A, "Standard" = gói cơ bản
+    elif re.search(r"\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b|(?:^|[,;\n])\s*cao cap\s*(?=$|[,;.\n])", n):     # đã dạy: "cao cấp" = gói A, "Standard" / "tiêu chuẩn" = gói đề xuất thấp nhất (cơ bản)
         out["plan_code"] = "A"
-    elif re.search(r"co ban|re nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?standard\b", n):
+    elif re.search(r"co ban|re nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?(?:standard|tieu chuan)\b|(?:^|[,;\n])\s*(?:standard|tieu chuan)\s*(?=$|[,;.\n])", n):
         out["plan_code"] = "CƠ BẢN"
     elif not out["budget"] and (m := re.search(r"\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:(cao|tot|xin)|thap) nhat\b", n)):      # "gói cao nhất" = A, "hạng thấp nhất" = cơ bản
         out["plan_code"] = "A" if m.group(1) else "CƠ BẢN"
@@ -1469,7 +1472,7 @@ def _prompt(text, today):
         "(tiếng Việt, có thể không dấu, viết tắt, sai chính tả).\n"
         "Trích thông tin, chỉ điền điều tin nhắn nói hoặc ngụ ý rõ, còn lại để null.\n"
         "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei); "
-        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal, Đông Timor...). Nhiều nước thì lấy vùng rộng nhất.\n"
+        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal, Đông Timor...). Nhiều nước thì lấy vùng rộng nhất, tính cả nước quá cảnh (đi Thái quá cảnh Hồng Kông = ASIA).\n"
         "- Ngày không ghi năm là lần gần nhất sắp tới. '5 ngày 4 đêm' = 5 ngày. 'Tết' = Tết Nguyên Đán gần nhất.\n"
         "- travellers = tổng số người kể cả trẻ em ('vợ chồng + 2 bé' = 4).\n"
         + (f"Từ đã được dạy: {words}\n" if words else "")
@@ -2470,6 +2473,27 @@ REAL_TESTS = [
      dict(pax=None, plan='A', warn=[])),
     ('Tour Hàn Quốc 5N4Đ khởi hành 8/2/2027 - 18 khách - gói B',
      dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-08', ret='2027-02-12', days=5, pax=18, plan='B', warn=[])),
+    # anh Đạt chốt 21/12/2026: nơi quá cảnh tính vào vùng; 'Standard' / 'tiêu chuẩn' = gói đề xuất thấp nhất (CƠ BẢN); 'KL' = Kuala Lumpur; 'tai nạn 500tr' làm tròn về mức 400tr
+    ('đi Thái 5/3-10/3 quá cảnh Hồng Kông, 2 khách, gói B',
+     dict(countries=['Thái Lan'], region='ASIA', depart='2027-03-05', ret='2027-03-10', days=6, pax=2, plan='B', warn=[])),
+    ('SGN-DOH-CDG 12MAR, CDG-DOH-SGN 22MAR, 1 pax, plan B',
+     dict(countries=['Qatar', 'Pháp'], region='WW', depart='2027-03-12', ret='2027-03-22', days=11, pax=1, plan='B', warn=[])),
+    ('đi Bali 1/4-6/4 transit Dubai, 1 khách gói C',
+     dict(countries=['Indonesia'], region='WW', depart='2027-04-01', ret='2027-04-06', days=6, pax=1, plan='C', warn=[])),
+    ('KL 5/1 - 9/1, 2 ng, gói B',
+     dict(countries=['Malaysia'], region='SEA', depart='2027-01-05', ret='2027-01-09', days=5, pax=2, plan='B', warn=[])),
+    ('đi KL 3 ngày từ 20/1, 1 khách',
+     dict(countries=['Malaysia'], region='SEA', depart='2027-01-20', ret='2027-01-22', days=3, pax=1, plan=None, warn=[])),
+    ('Singapore, KL 10/2-15/2, 3 người gói C',
+     dict(countries=['Singapore', 'Malaysia'], region='SEA', depart='2027-02-10', ret='2027-02-15', days=6, pax=3, plan='C', warn=[])),
+    ('khách đi Ấn Độ 1 tháng từ 10/2, 1 người, gói tiêu chuẩn',
+     dict(countries=['Ấn Độ'], region='ASIA', depart='2027-02-10', ret='2027-03-11', days=30, pax=1, plan='CƠ BẢN', warn=[])),
+    ('đi Nhật 5/3-12/3, 2 khách, standard',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-03-05', ret='2027-03-12', days=8, pax=2, plan='CƠ BẢN', warn=[])),
+    ('Chương trình: Standard\nĐiểm đến: Hàn Quốc 3/2-8/2, 2 khách',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-08', days=6, pax=2, plan='CƠ BẢN', warn=[])),
+    ('2 khách đi Nepal 12/3-22/3, y tế C, tai nạn 500tr, không sự cố bất ngờ',
+     dict(countries=['Nepal/Bhutan'], region='WW', depart='2027-03-12', ret='2027-03-22', days=11, pax=2, plan=None, custom={'cls': 'C', 'pa': 400, 'inc': None, 'car': False}, warn=[])),
 ]
 
 
