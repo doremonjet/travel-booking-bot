@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797823073,
+ "saved_at": 1797827345,
  "lessons": [
+  {
+   "id": "m1kanpfl",
+   "data": {
+    "msg": "BOOK GIÚP EM BẢO HIỂM ĐI PHÁP – TOÀN CẦU AN THI BINH CHAU ADD: No. 10, Alley 10, Ngo Gia Tu Street, Vinh Phuc Ward, Phu Tho Province DUNG GIANG HANH ADD: NO. X0000001, Building C6, D Capitale, 119 Tran Duy Hung Street, Yen Hoa Ward, Hanoi THỜI GIAN: TỪ 07/01/2027 ĐẾN 20/01/2027 PLAN  A2 854K",
+    "expect": {
+     "to": [
+      "Pháp"
+     ],
+     "reg": "WW",
+     "dep": "2027-01-07",
+     "ret": "2027-01-20",
+     "pax": 2,
+     "planCode": "A2"
+    },
+    "today": "2026-12-21",
+    "at": 1797827283037,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "mmlfm70",
    "data": {
