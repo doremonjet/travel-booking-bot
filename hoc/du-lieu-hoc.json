@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797865091,
+ "saved_at": 1797873765,
  "lessons": [
+  {
+   "id": "m1m0umcc",
+   "data": {
+    "msg": "Khách cần tư vấn đi châu âu. Chuyến 15 ngày. Từ tuần sau em báo giá thấp nhất giúp chị nhé",
+    "expect": {
+     "to": [
+      "Châu Âu"
+     ],
+     "reg": "WW",
+     "dep": "2026-12-29",
+     "ret": "2027-01-13",
+     "pax": null,
+     "planCode": "CƠ BẢN"
+    },
+    "today": "2026-12-22",
+    "at": 1797873705604,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1uapg6t",
    "data": {
