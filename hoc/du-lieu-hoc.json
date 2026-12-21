@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797827525,
+ "saved_at": 1797846738,
  "lessons": [
+  {
+   "id": "m1svjn19",
+   "data": {
+    "msg": "cần tư vấn gói quyền lợi cao nhất. mua đi mỹ từ đầu tới tháng 02 cho tới hết tháng",
+    "expect": {
+     "to": [
+      "Mỹ"
+     ],
+     "reg": "WW",
+     "dep": "2027-02-01",
+     "ret": "2027-02-28",
+     "pax": null,
+     "planCode": "A"
+    },
+    "today": "2026-12-21",
+    "at": 1797846676029,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1te2tl4",
    "data": {
