@@ -697,6 +697,7 @@ function finalize(o,today){
   if(o.days&&o.days>180)W.push(`Chuyến ${o.days} ngày vượt mức tối đa 180 ngày của form`);
   if(o.health||P.some(p=>p.wheelchair))W.push('Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán');
   if(o.pax&&o.pax>30)W.push(`${o.pax} người: form một đơn tối đa 30 người, cần tách đơn`);
+  if(o.nopa)W.push("Travel Flex bắt buộc mua kèm tai nạn cá nhân: tin ghi không lấy tai nạn nên bot tính mức thấp nhất 400 triệu");
   return o;
 }
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
@@ -824,7 +825,7 @@ function extract(text,today=todayD()){
      if(!base&&o.plan)base={cls:o.plan.cls||MED2CLS[o.plan.med]||'C',pa:o.plan.pa||400,inc:null};
      base=base||{cls:'C',pa:400,inc:null};
      const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:(cp.inc?true:base.inc!=null);
-     o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null}
+     o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null;o.nopa=!!cp.nopa}
    else if(cp.cls&&!o.planCode){o.planCode=cp.cls;o.plan=null}}
   o.price=parsePrice(n);
   o.intent=/bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien/.test(whole)?'báo giá':/\bmua\b|\bxuat\b|lam giup|nho em|\bbook/.test(whole)?'mua':null;
@@ -850,8 +851,8 @@ const MEDV={A:2,B:1.5,C:1},MED2CLS={2:'A',1.5:'B',1:'C'};
 const feeCell=(row,days)=>{const d=Math.min(Math.max(days,1),180),i=d<=5?0:d<=8?1:d<=11?2:d<=15?3:d<=24?4:5;return(row[i]+(d>31?Math.ceil((d-31)/7)*row[6]:0))*1000};
 const mkPlan=(cls,pa,inc,car=false)=>({cls,med:MEDV[cls],pa,inc,car});
 // Gói đại lý hay gọi: C = y tế C + tai nạn 400tr + sự cố bất ngờ C (khớp 2 báo giá thật 452k, 408k, 3.632k);
-// A = y tế A + tai nạn 5 tỷ + sự cố A (khớp báo giá thật 904k); B: mức tai nạn CHƯA có báo giá thật để đối chiếu.
-const CODE={A:mkPlan('A',5000,'A'),B:mkPlan('B',1000,'B'),C:mkPlan('C',400,'C')};CODE['CƠ BẢN']=CODE.C;
+// A = y tế A + tai nạn 5 tỷ + sự cố A (khớp báo giá thật 904k); B = y tế B + tai nạn mức thấp nhất 400tr + sự cố B (anh Đạt chốt 21/12/2026: gói B không ghi chi tiết thì tai nạn lấy mức thấp nhất).
+const CODE={A:mkPlan('A',5000,'A'),B:mkPlan('B',400,'B'),C:mkPlan('C',400,'C')};CODE['CƠ BẢN']=CODE.C;
 // Đại lý viết "A2" = hạng A + tai nạn 2 tỷ (+ sự cố bất ngờ cùng hạng): PLAN A2 toàn cầu 14 ngày = 854k khớp biểu phí
 for(const c of 'ABC')for(const k of [1,2,5])CODE[c+k]=mkPlan(c,k*1000,c);
 const SUGG=CODE.C;
@@ -859,7 +860,7 @@ const PLANS=[];for(const c of['C','B','A'])for(const pa of[400,1000,2000,5000])f
 const paName=pa=>!pa?'không':pa==400?'400 triệu':pa/1000+' tỷ';
 const planLabel=p=>`Hạng ${p.cls} · y tế ${String(p.med).replace('.',',')} tỷ · tai nạn ${paName(p.pa)} · sự cố bất ngờ ${p.inc?'hạng '+p.inc:'không'}${p.car?' · thuê xe':''}`;
 // Mã gói đại lý -> (hạng y tế, mức tai nạn, hạng sự cố bất ngờ); "A2" = hạng A + tai nạn 2 tỷ + sự cố A
-const CODE_BASE={A:{cls:'A',pa:5000,inc:'A'},B:{cls:'B',pa:1000,inc:'B'},C:{cls:'C',pa:400,inc:'C'},'CƠ BẢN':{cls:'C',pa:400,inc:'C'}};
+const CODE_BASE={A:{cls:'A',pa:5000,inc:'A'},B:{cls:'B',pa:400,inc:'B'},C:{cls:'C',pa:400,inc:'C'},'CƠ BẢN':{cls:'C',pa:400,inc:'C'}};
 for(const c of 'ABC')for(const k of [1,2,5])CODE_BASE[c+k]={cls:c,pa:k*1000,inc:c};
 const _INC='(?:su co bat ngo|su co|scbn|bat ngo)',_MED='(?:y te|chi phi y te)';
 // Đọc từng phần gói: hạng y tế, mức tai nạn, có/không và hạng sự cố bất ngờ, thuê xe. Không thấy thì null.
@@ -876,6 +877,8 @@ function parseCustomPlan(n){
   if(new RegExp(`\\b(?:khong|ko|k|bo|tru|loai bo|khong can)\\s*(?:bao gom|mua|lay|can|chon|kem|co|tham gia)?\\s*(?:them\\s*)?(?:phan\\s*)?(?:quyen loi\\s*)?${_INC}|${_INC}\\s*[:=]\\s*(?:khong|ko|k|no)\\b`).test(n))o.ex=false;
   else if(m=new RegExp(`${_INC}\\s*(?:hang|goi|muc|loai|:)?\\s*([abc])\\b|\\b(?:hang\\s*)?([abc])\\s*(?:cho\\s*)?${_INC}`).exec(n)){o.ex=true;o.inc=(m[1]||m[2]).toUpperCase()}
   else if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy|(?:^|[,;+\n]|\bva|\bkem)\s*(?:co\s+)?(?:them\s+)?(?:phan\s+)?su co\b(?!\s*(?:gi|thi|xay ra))/.test(n))o.ex=true;
+  // Travel Flex bắt buộc mua kèm tai nạn cá nhân (anh Đạt chốt 21/12/2026): "không tai nạn", "chỉ mua y tế" -> mức thấp nhất 400 triệu
+  if(o.pa==null&&/\b(?:khong|ko|k|bo|tru|loai bo)\s*(?:can\s*|mua\s*|lay\s*|kem\s*|co\s*|tham gia\s*|bao gom\s*)*(?:phan\s*)?(?:quyen loi\s*)?tai nan(?:\s*ca nhan)?\b(?!\s*(?:muc\s*|la\s*)?(?:400|1|2|5)\b)|\bchi\s*(?:mua|lay|can|tham gia)\s*(?:phan\s*)?(?:quyen loi\s*)?y te\b/.test(n)&&!/tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(?:400|1|2|5)\b/.test(n)){o.pa=400;o.nopa=true}
   if(/thue xe|xe thue|xe o to thue|thue o to/.test(n)&&!/\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)|(?:thue xe|xe thue|thue o to)\s*[:=]\s*(?:khong|ko|k|no)\b/.test(n))o.car=true;
   return o;
 }
@@ -1054,6 +1057,7 @@ Quy tắc đọc dữ liệu (data):
 - countries: nước đến bằng tiếng Việt, không gồm nước quá cảnh (đưa vào transit). region: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = còn lại; khách nước ngoài vào Việt Nam = SEA. "toàn cầu" = WW. Vùng tính cả nước quá cảnh (đi Thái quá cảnh Hồng Kông = ASIA; quá cảnh Doha/Dubai = WW).
 - Ngày không ghi năm là lần gần nhất sắp tới; "14/12 - 18/12/2027" thì ngày đi cùng năm ngày về. Ngày dạng YYYY-MM-DD.
 - people: name in hoa không dấu theo thứ tự HỌ TÊN; với "edit" muốn sửa một khách thì ghi "index" (số thứ tự trong đơn) hoặc đúng tên. Không lấy số nhà / số phòng trong địa chỉ, mã chuyến bay, số điện thoại làm hộ chiếu.
+- Gói B không ghi chi tiết = y tế B + tai nạn 400 triệu + sự cố bất ngờ B. Travel Flex BẮT BUỘC mua kèm tai nạn cá nhân: khách ghi "không tai nạn" / "chỉ mua y tế" thì plan.pa = 400 (mức thấp nhất), không để pa trống.
 - plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); nếu khách chọn TỪNG PHẦN khác gói chuẩn (vd y tế A + tai nạn 1 tỷ + không sự cố bất ngờ, hay sự cố bất ngờ hạng khác hạng y tế) thì plan_code = null, chương trình tự ghép gói tự chọn; "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất", "Standard", "tiêu chuẩn" (gói đề xuất thấp nhất) -> "CƠ BẢN". quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
 - budget_per_person + budget_type: ngân sách khách nói, tính trên 1 người; budget_type "max" (dưới / tối đa / không quá), "min" (trên / từ), "about" (khoảng / tầm / ngân sách).
 - flags.per_person: true khi yêu cầu xuất giấy chứng nhận riêng từng người ("mỗi người 1 file"); flags.invoice: true khi cần xuất hoá đơn.

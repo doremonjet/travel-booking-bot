@@ -117,7 +117,6 @@ GitHub Actions tự chạy các kiểm thử này và build Docker ở mỗi l�
 
 ## Việc còn chờ PCV
 
-- Mức tai nạn cá nhân của **gói B** (gói A và C đã khớp báo giá thật).
 - Link cổng thanh toán thật (`PAY_LINK_TEMPLATE`).
 - Danh sách tài khoản nhân viên PCV và đại lý.
 - Phase 2: khi có API hệ thống PCV, tạo đơn tự động thay cho bước nhân viên nhập tay.

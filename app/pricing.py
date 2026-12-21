@@ -43,8 +43,8 @@ def mk_plan(cls, pa, inc, car=False):
 
 
 # Gói đại lý hay gọi (khớp báo giá thật): C = y tế C + tai nạn 400tr + sự cố C; A = y tế A + tai nạn 5 tỷ + sự cố A.
-# B: mức tai nạn chưa có báo giá thật để đối chiếu (tạm 1 tỷ) — cần PCV xác nhận.
-CODE = {"A": mk_plan("A", 5000, "A"), "B": mk_plan("B", 1000, "B"), "C": mk_plan("C", 400, "C")}
+# B = y tế B + tai nạn mức thấp nhất 400tr + sự cố B (anh Đạt chốt 21/12/2026: gói B không ghi chi tiết thì tai nạn lấy mức thấp nhất).
+CODE = {"A": mk_plan("A", 5000, "A"), "B": mk_plan("B", 400, "B"), "C": mk_plan("C", 400, "C")}
 CODE["CƠ BẢN"] = CODE["C"]
 SUGGESTED = CODE["C"]
 PLANS = [mk_plan(c, pa, inc) for c in "CBA" for pa in (400, 1000, 2000, 5000) for inc in (None, c)]

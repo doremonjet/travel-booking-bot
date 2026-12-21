@@ -1054,7 +1054,7 @@ def parse_price(n):
 
 
 # Mã gói đại lý -> (hạng y tế, mức tai nạn, hạng sự cố bất ngờ); "A2" = hạng A + tai nạn 2 tỷ + sự cố A
-CODE_BASE = {"A": {"cls": "A", "pa": 5000, "inc": "A"}, "B": {"cls": "B", "pa": 1000, "inc": "B"}, "C": {"cls": "C", "pa": 400, "inc": "C"},
+CODE_BASE = {"A": {"cls": "A", "pa": 5000, "inc": "A"}, "B": {"cls": "B", "pa": 400, "inc": "B"}, "C": {"cls": "C", "pa": 400, "inc": "C"},
              "CƠ BẢN": {"cls": "C", "pa": 400, "inc": "C"}}
 for _c in "ABC":
     for _k in (1, 2, 5):
@@ -1084,6 +1084,9 @@ def parse_custom_plan(n):
         out["ex"], out["inc"] = True, (m.group(1) or m.group(2)).upper()
     elif re.search(r"hanh ly|bat ngo|tre chuyen|delay|hoan huy|(?:^|[,;+\n]|\bva|\bkem)\s*(?:co\s+)?(?:them\s+)?(?:phan\s+)?su co\b(?!\s*(?:gi|thi|xay ra))", n):
         out["ex"] = True
+    # Travel Flex bắt buộc mua kèm tai nạn cá nhân (anh Đạt chốt 21/12/2026): "không tai nạn", "chỉ mua y tế" -> mức thấp nhất 400 triệu
+    if out["pa"] is None and re.search(r"\b(?:khong|ko|k|bo|tru|loai bo)\s*(?:can\s*|mua\s*|lay\s*|kem\s*|co\s*|tham gia\s*|bao gom\s*)*(?:phan\s*)?(?:quyen loi\s*)?tai nan(?:\s*ca nhan)?\b(?!\s*(?:muc\s*|la\s*)?(?:400|1|2|5)\b)|\bchi\s*(?:mua|lay|can|tham gia)\s*(?:phan\s*)?(?:quyen loi\s*)?y te\b", n) and not re.search(r"tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(?:400|1|2|5)\b", n):
+        out["pa"], out["nopa"] = 400, True
     if re.search(r"thue xe|xe thue|xe o to thue|thue o to", n) and not re.search(r"\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)|(?:thue xe|xe thue|thue o to)\s*[:=]\s*(?:khong|ko|k|no)\b", n):
         out["car"] = True
     return out
@@ -1366,6 +1369,7 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["plan"] = {"cls": cls, "med": {"A": 2, "B": 1.5, "C": 1}[cls], "pa": cp["pa"] or base["pa"],
                        "inc": (cp["inc"] or base["inc"] or cls) if ex else None, "car": bool(cp["car"])}
         out["plan_code"] = None
+        out["_nopa"] = bool(cp.get("nopa"))
     elif cp["cls"] and not out["plan_code"]:
         out["plan_code"], out["plan"] = cp["cls"], None
     out["quoted_price"] = parse_price(n)
@@ -1420,6 +1424,8 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         W.append("Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán")
     if out["travellers"] and out["travellers"] > 30:
         W.append(f"{out['travellers']} người: form một đơn tối đa 30 người, cần tách đơn")
+    if out.pop("_nopa", False):
+        W.append("Travel Flex bắt buộc mua kèm tai nạn cá nhân: tin ghi không lấy tai nạn nên bot tính mức thấp nhất 400 triệu")
     return out
 
 
@@ -2317,7 +2323,7 @@ REAL_TESTS = [
     ("y tế 2 tỷ, tai nạn 2 tỷ, sự cố: A, xe: không, Pháp 5/4-9/4, 1 khách",
      dict(countries=["Pháp"], pax=1, custom=dict(cls='A', pa=2000, inc='A', car=False), depart="2027-04-05", ret="2027-04-09", region="WW")),
     ("hạng B bỏ sự cố, thêm xe thuê, Úc 5/4-9/4, 2 khách",
-     dict(countries=["Úc"], pax=2, custom=dict(cls='B', pa=1000, inc=None, car=True), depart="2027-04-05", ret="2027-04-09", region="ASIA")),
+     dict(countries=["Úc"], pax=2, custom=dict(cls='B', pa=400, inc=None, car=True), depart="2027-04-05", ret="2027-04-09", region="ASIA")),
     ("giữ gói C nhưng tăng tai nạn lên 1 tỷ, Thái 5/4-9/4, 2 khách",
      dict(countries=["Thái Lan"], pax=2, custom=dict(cls='C', pa=1000, inc='C', car=False), depart="2027-04-05", ret="2027-04-09", region="SEA")),
     ("ngân sách mỗi người 400k, đi Hàn 5/4-9/4, 2 khách",
@@ -2494,6 +2500,17 @@ REAL_TESTS = [
      dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-08', days=6, pax=2, plan='CƠ BẢN', warn=[])),
     ('2 khách đi Nepal 12/3-22/3, y tế C, tai nạn 500tr, không sự cố bất ngờ',
      dict(countries=['Nepal/Bhutan'], region='WW', depart='2027-03-12', ret='2027-03-22', days=11, pax=2, plan=None, custom={'cls': 'C', 'pa': 400, 'inc': None, 'car': False}, warn=[])),
+    # --- Anh Đạt chốt 21/12/2026: gói B không ghi chi tiết -> tai nạn 400 triệu; Travel Flex bắt buộc mua kèm tai nạn ---
+    ("gói B, Nhật 5/4-9/4, 2 khách, sự cố hạng C",
+     dict(countries=["Nhật Bản"], depart="2027-04-05", ret="2027-04-09", pax=2, custom=dict(cls='B', pa=400, inc='C', car=False))),
+    ("chỉ mua y tế hạng B, ko tai nạn ko sự cố, Thái 5/4-9/4, 2 khách",
+     dict(countries=["Thái Lan"], depart="2027-04-05", ret="2027-04-09", pax=2, custom=dict(cls='B', pa=400, inc=None, car=False), warn=["bắt buộc mua kèm tai nạn"])),
+    ("y tế 2 tỷ, không mua tai nạn, sự cố A, Pháp 5/4-9/4, 1 khách",
+     dict(countries=["Pháp"], depart="2027-04-05", ret="2027-04-09", pax=1, custom=dict(cls='A', pa=400, inc='A', car=False), warn=["bắt buộc mua kèm tai nạn"])),
+    ("chỉ lấy y tế C thôi, Lào 5/4-9/4, 3 khách",
+     dict(countries=["Lào"], depart="2027-04-05", ret="2027-04-09", pax=3, custom=dict(cls='C', pa=400, inc=None, car=False), warn=["bắt buộc mua kèm tai nạn"])),
+    ("ko tai nạn 5 tỷ, chỉ 1 tỷ thôi, gói A, Nhật 5/4-9/4, 2 khách",
+     dict(countries=["Nhật Bản"], pax=2, custom=dict(cls='A', pa=1000, inc='A', car=False), warn=[])),
 ]
 
 
