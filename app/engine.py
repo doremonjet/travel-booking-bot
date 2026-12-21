@@ -146,7 +146,8 @@ def validate(b):
         err.append(f"thông tin {left} người còn lại")
     ages = []
     for p in b["people"]:
-        miss = [x for x, k in (("ngày sinh", "dob"), ("số hộ chiếu", "passport")) if not p.get(k)]
+        miss = [x for x, k in (("ngày sinh đầy đủ ngày/tháng/năm (mới có năm sinh %s)" % p["birth_year"] if p.get("birth_year") else "ngày sinh", "dob"),
+                                ("số hộ chiếu", "passport")) if not p.get(k)]
         if miss:
             err.append(f"{p['name']}: {', '.join(miss)}")
         # Không áp định dạng hộ chiếu theo một quốc gia; chỉ nhắc nếu ký tự khác thường.

@@ -58,7 +58,7 @@ COUNTRIES = {
     "Lào":        ("SEA", ["lao", "laos", "vientiane", "luang prabang"]),
     "Brunei":     ("SEA", ["brunei"]),
     "Myanmar":    ("SEA", ["myanmar", "yangon", "mien dien"]),
-    "Đông Timor": ("WW", ["dong timor", "dong timo", "dong ti mo", "timor leste", "timor", "dili"]),   # PCV không ghi trong Đông Nam Á / Châu Á -> Toàn cầu (anh Đạt chốt 20/12/2026)
+    "Đông Timor": ("SEA", ["dong timor", "dong timo", "dong ti mo", "timor leste", "timor", "dili"]),   # anh Đạt chốt 21/12/2026: Đông Timor là Đông Nam Á
     "Nhật Bản":   ("ASIA", ["nhat ban", "nhat", "japan", "jp", "tokyo", "osaka", "kyoto", "hokkaido", "fukuoka", "nagoya", "okinawa", "sapporo", "kobe", "yokohama", "hiroshima"]),
     "Hàn Quốc":   ("ASIA", ["han quoc", "korea", "hq", "seoul", "busan", "jeju", "incheon", "daegu", "xu han", "xu kim chi", "di han", "sang han", "qua han"]),
     "Trung Quốc": ("ASIA", ["trung quoc", "china", "tq", "bac kinh", "thuong hai", "truong gia gioi", "phuong hoang co tran", "quang chau", "hang chau", "trung khanh", "cuu trai cau", "lijiang", "di le giang", "tham quyen", "shanghai", "beijing", "di trung", "sang trung", "cap nhi tan", "harbin", "tay tang", "chengdu", "kunming"]),
@@ -265,6 +265,35 @@ def normalize_text(text):
     if not re.search(_HEADCOUNT, strip_accents(t)):
         t = re.sub(r"(?<!\w)(\d{1,2})\s*bạn(?!\w)", r"\1 người", t, flags=re.I)
     return t
+
+
+# Tỷ giá quy đổi ngoại tệ -> VND (anh Đạt chốt 21/12/2026: mọi mệnh giá tính bằng VND, chỉ để chọn gói).
+# Lấy tỷ giá bán ra Vietcombank 21/12/2026 (EUR 28.621, USD 26.300) làm tròn LÊN: số tiền quy đổi không bao giờ thấp hơn thực tế,
+# gói chọn theo quyền lợi tối thiểu luôn đủ mức khách cần (có lợi cho công ty). Đổi tỷ giá ở đây và FX_RATES trong web/app.html.
+FX_RATES = {"EUR": 29000, "USD": 26500}
+_FX_NAMES = {"EUR": r"€|\beur(?:o|os|s)?\b", "USD": r"us\$|\$|\busd\b|\bdo la(?: my)?\b"}
+
+
+def _fx_amount(num):
+    num = num.strip()
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", num):
+        return float(re.sub(r"[.,]", "", num))
+    return float(num.replace(",", "."))
+
+
+def fx_to_vnd(n):
+    """'30.000 EUR', '€30,000', 'USD 50,000', '50k usd' -> '870 tr' ... (VND). Trả về (chữ đã đổi, ghi chú quy đổi)."""
+    notes = []
+    for cur, pat in _FX_NAMES.items():
+        def conv(m, cur=cur):
+            v = _fx_amount(m.group("n1") or m.group("n2")) * (1000 if (m.group("k1") or m.group("k2")) else 1)
+            vnd = v * FX_RATES[cur]
+            txt = f"{-(-vnd // 1_000_000):.0f} tr" if vnd >= 1_000_000 else f"{-(-vnd // 1000):.0f} k"
+            notes.append(f"{v:,.0f} {cur} ≈ {txt.replace(' tr', ' triệu').replace(' k', ' nghìn')} đồng (tỷ giá {FX_RATES[cur]:,} đ/{cur})".replace(",", "."))
+            return f" {txt} "
+        num = lambda g: rf"(?P<n{g}>\d+(?:[.,]\d+)*)\s*(?P<k{g}>k\b)?"
+        n = re.sub(rf"(?:{pat})\s*{num(1)}|{num(2)}\s*(?:{pat})", conv, n)
+    return n, notes
 
 
 def _prepare(text: str, today: date) -> str:
@@ -709,8 +738,8 @@ def find_free_people(n, today):
         if re.match(r"[ \t]*(?:add|address|dia chi)[ \t]*:", n[x["e"]:]):   # "NGUYEN VAN AN ADD: ..." (tên rồi địa chỉ)
             x["keep"] = True
         y = re.match(r"[ \t]*[,(\-–:]?[ \t]*(?:sn|ns)?[ \t:]*((?:19|20)\d{2})(?!\d|[/.\-]\d)", n[x["e"]:])   # "NGUYEN VAN AN 1985", "..., sn 1985"
-        if y and today.year - 110 <= int(y.group(1)) <= today.year:
-            x["keep"] = True
+        if y and today.year - 110 <= int(y.group(1)) <= today.year and not x["dob"]:
+            x["keep"], x["birth_year"] = True, int(y.group(1))   # chỉ có năm sinh: chưa đủ, bot hỏi ngày sinh đầy đủ (anh Đạt chốt 21/12/2026)
     people = [x for x in names if x["dob"] or x["passport"] or x.get("child_age") is not None or x.get("keep")]
     for x in names:
         x.pop("keep", None)
@@ -1214,7 +1243,9 @@ def extract_rules(text: str, today: date | None = None) -> dict:
     if segs:                                                   # PNR: bỏ các dòng mã hệ thống còn lại
         rest = "\n".join(l for l in rest.splitlines() if not re.search(r"(?i)\b[A-Z0-9]{5,6}/\d+|\bTKNE\b|\bHK\d\b", l))
     out["people"] = people
-    n = _prepare(rest, today)
+    n, fx = fx_to_vnd(_prepare(rest, today))
+    if fx:
+        out["fx"] = fx
 
     seg_trip = trip_from_segments(segs)
     route = None if seg_trip and seg_trip["countries"] else route_line(rest)
@@ -1248,6 +1279,9 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         # "khách nước ngoài vào Sài Gòn chơi"
         if not out["countries"] and re.search(r"\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b", n) \
                 and re.search(rf"\b(?:sang|vao|den|qua|toi|o|du lich)\s+(?:{'|'.join(VN_PLACES)})\b", n):
+            out["countries"], out["region"] = ["Việt Nam"], "SEA"
+        # "du lịch ở HCM HN 30 ngày": không có nước ngoài nào, du lịch tại Việt Nam = khách nước ngoài vào (anh Đạt chốt 21/12/2026: vẫn nhận, Đông Nam Á)
+        if not out["countries"] and re.search(rf"\bdu lich\s+(?:o|tai)\s+(?:{'|'.join(VN_PLACES)})\b", n):
             out["countries"], out["region"] = ["Việt Nam"], "SEA"
     # nơi quá cảnh cũng tính vào vùng (anh Đạt chốt 21/12/2026: tai nạn trên hành trình, kể cả lúc quá cảnh, vẫn phải được bảo hiểm)
     if out["region"] and out["transit"]:
@@ -1424,6 +1458,15 @@ def extract_rules(text: str, today: date | None = None) -> dict:
                 else:
                     out["plan_code"], out["plan"] = cls, None
             break
+    # Quyền lợi y tế cần tối thiểu X (VND, kể cả ngoại tệ đã quy đổi): gói thấp nhất đủ mức, ≤1 tỷ = C, ≤1,5 tỷ = B, ≤2 tỷ = A
+    if not out["plan_code"] and not out["plan"] and (m := re.search(r"(?:quyen loi|y te|chi phi y te|muc bao hiem|so tien bao hiem)\s*(?:y te\s*)?(?:(?:toi thieu|it nhat|tu|tren|khong duoi|can|la)\s*)*(\d+(?:[.,]\d+)?)\s*(tr|trieu|ty|ti)\b", n)):
+        v = float(m.group(1).replace(",", ".")) / (1000 if m.group(2) in ("tr", "trieu") else 1)
+        if not re.search(r"tai nan\s*$", n[max(0, m.start() - 12):m.start()]) and 0 < v:
+            cls = "C" if v <= 1 else "B" if v <= 1.5 else "A" if v <= 2 else None
+            if cls:
+                out["plan_code"] = cls
+            else:
+                out["warnings"].append(f"Quyền lợi y tế khách cần ({v:g} tỷ) cao hơn gói A (2 tỷ)")
     # Gói tự chọn từng phần: "y tế 2 tỷ / hạng A", "tai nạn 1 tỷ / 5 tỷ cho tai nạn", "sự cố bất ngờ hạng C / C cho sự cố",
     # "không (bao gồm / mua) sự cố bất ngờ". Có chọn riêng tai nạn hoặc sự cố bất ngờ -> gói tự chọn (không dùng gói chuẩn A/B/C).
     cp = parse_custom_plan(n)
@@ -1552,8 +1595,8 @@ def _prompt(text, today):
         f"Hôm nay là {today.isoformat()}. Đây là tin nhắn Zalo của khách hỏi mua bảo hiểm du lịch "
         "(tiếng Việt, có thể không dấu, viết tắt, sai chính tả).\n"
         "Trích thông tin, chỉ điền điều tin nhắn nói hoặc ngụ ý rõ, còn lại để null.\n"
-        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei); "
-        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal, Đông Timor...). Nhiều nước thì lấy vùng rộng nhất, tính cả nước quá cảnh (đi Thái quá cảnh Hồng Kông = ASIA).\n"
+        "- region: SEA = Đông Nam Á (Thái, Sing, Malay, Indo, Phi, Campuchia, Lào, Myanmar, Brunei, Đông Timor, Việt Nam khi khách nước ngoài vào); "
+        "ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = mọi nơi khác (Âu, Mỹ, Dubai, Nepal...). Nhiều nước thì lấy vùng rộng nhất, tính cả nước quá cảnh (đi Thái quá cảnh Hồng Kông = ASIA).\n"
         "- Ngày không ghi năm là lần gần nhất sắp tới. '5 ngày 4 đêm' = 5 ngày. 'Tết' = Tết Nguyên Đán gần nhất.\n"
         "- travellers = tổng số người kể cả trẻ em ('vợ chồng + 2 bé' = 4).\n"
         + (f"Từ đã được dạy: {words}\n" if words else "")
@@ -1847,11 +1890,11 @@ REAL_TESTS = [
     ("Nguyễn Văn An (76 tuổi), Trần Thị Bình (70 tuổi) đi Hàn 5/3-10/3",
      dict(countries=["Hàn Quốc"], depart="2027-03-05", ret="2027-03-10", pax=2, people=2)),
     ("đi Đông Timor 10/3-16/3, 2 khách gói C",
-     dict(countries=["Đông Timor"], region="WW", depart="2027-03-10", ret="2027-03-16", days=7, pax=2, plan="C")),
+     dict(countries=["Đông Timor"], region="SEA", depart="2027-03-10", ret="2027-03-16", days=7, pax=2, plan="C")),
     ("bh Timor-Leste 5 ngay tu 4/5, 1 ng",
-     dict(countries=["Đông Timor"], region="WW", depart="2027-05-04", days=5, pax=1)),
+     dict(countries=["Đông Timor"], region="SEA", depart="2027-05-04", days=5, pax=1)),
     ("3 khách bay Dili 2/6 về 9/6, tiện ghé Bali",
-     dict(countries=["Đông Timor", "Indonesia"], region="WW", depart="2027-06-02", ret="2027-06-09", pax=3)),
+     dict(countries=["Đông Timor", "Indonesia"], region="SEA", depart="2027-06-02", ret="2027-06-09", pax=3)),
     # ----- Tin tự nghĩ thêm 20/12/2026, phiên 15:14 (dữ liệu giả) -----
     ("đi wellington 12/2-20/2, 2 khách gói B",
      dict(countries=["New Zealand"], region="ASIA", depart="2027-02-12", ret="2027-02-20", pax=2, plan="B")),
@@ -2748,6 +2791,27 @@ REAL_TESTS = [
      dict(countries=['Ấn Độ'], region='ASIA', depart='2027-03-01', ret='2027-03-18', days=18, pax=25, plan='C', warn=[])),
     ('đi Đài Bắc 3/3 về 8/3 2 khách, gói A2',
      dict(countries=['Đài Loan'], region='ASIA', depart='2027-03-03', ret='2027-03-08', days=6, pax=2, plan='A2', warn=[])),
+    # Anh Đạt chốt 21/12/2026: Đông Timor = Đông Nam Á; khách nước ngoài vào Việt Nam = Đông Nam Á; ngoại tệ quy đổi ra VND (EUR 29.000, USD 26.500), y tế tối thiểu -> gói thấp nhất đủ mức
+    ('Em ơi, chị có 3 khách đi Pháp, Đức và Thụy Sĩ từ ngày 15/02 đến 28/02/2027. Khách cần bảo hiểm để xin visa Schengen, quyền lợi y tế tối thiểu 30.000 EUR.',
+     dict(countries=['Pháp', 'Đức', 'Thụy Sĩ'], region='WW', depart='2027-02-15', ret='2027-02-28', days=14, pax=3, plan='C', warn=[])),
+    ('đi Mỹ 1/5-20/5 1 khách, quyền lợi y tế tối thiểu 50,000 USD',
+     dict(countries=['Mỹ'], region='WW', depart='2027-05-01', ret='2027-05-20', days=20, pax=1, plan='B', warn=[])),
+    ('đi Thái 2/2-5/2 1 khách ngân sách 10 USD',
+     dict(countries=['Thái Lan'], region='SEA', depart='2027-02-02', ret='2027-02-05', days=4, pax=1, plan=None, budget=265000, warn=[])),
+    ('đi Ý 2/3-12/3 2 khách, y tế ít nhất €30,000',
+     dict(countries=['Ý'], region='WW', depart='2027-03-02', ret='2027-03-12', days=11, pax=2, plan='C', warn=[])),
+    ('đi Đức 2/3-8/3 1 khách, y tế 800 triệu',
+     dict(countries=['Đức'], region='WW', depart='2027-03-02', ret='2027-03-08', days=7, pax=1, plan='C', warn=[])),
+    ('bh di Phap 1/6-10/6 2 nguoi, y te toi thieu 30k eur',
+     dict(countries=['Pháp'], region='WW', depart='2027-06-01', ret='2027-06-10', days=10, pax=2, plan='C', warn=[])),
+    ('đi Đông Timor (Dili) 5/4-9/4 1 khách gói B',
+     dict(countries=['Đông Timor'], region='SEA', depart='2027-04-05', ret='2027-04-09', days=5, pax=1, plan='B', warn=[])),
+    ('du lịch ở HCM HN 30 ngày, đi 1/1',
+     dict(countries=['Việt Nam'], region='SEA', depart='2027-01-01', ret='2027-01-30', days=30, pax=None, plan=None, warn=[])),
+    ('khách nước ngoài du lịch tại Đà Nẵng 3/2-8/2, 2 người gói C',
+     dict(countries=['Việt Nam'], region='SEA', depart='2027-02-03', ret='2027-02-08', days=6, pax=2, plan='C', warn=[])),
+    ('đi Úc 3/3-10/3 2 khách, y tế tối thiểu 80.000 USD',
+     dict(countries=['Úc'], region='ASIA', depart='2027-03-03', ret='2027-03-10', days=8, pax=2, plan=None, warn=['cao hơn gói A (2 tỷ)'])),
 ]
 
 
