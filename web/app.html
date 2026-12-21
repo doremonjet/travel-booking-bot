@@ -290,7 +290,7 @@ function normalizeText(text){
   t=t.replace(/(?<![\p{L}\p{N}_])SG(\s*[-–]\s*[^\n\d]{2,30}?\s*[-–]\s*)SG(?![\p{L}\p{N}_])/gu,'Sài Gòn$1Sài Gòn');
   t=t.replace(/(?<![\p{L}\p{N}_])(từ|về(?:[ ]+(?:tới|đến|lại))?)[ ]+SG(?![\p{L}\p{N}_])/giu,'$1 Sài Gòn');
   // "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
-  t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
+  t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ]|(?<![\p{L}\p{N}_])(?:chuyến|lần|đợt|trip)[ ]*\d{1,2}[ ]*:[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)(Áo|Bỉ|Séc)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và)(?![\p{L}\p{N}_])))/gu,(m,a,c)=>a+{'Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc'}[c]);
   // "Nước: Hàn", "Điểm đến: Mỹ", "Quốc gia: Anh"
@@ -680,7 +680,26 @@ function routeLine(text){
   return null;
 }
 // Một tin nhiều nhóm khách, ngăn bằng dòng ===, ---, ***, ___
-function splitBatch(text){const b=text.split(/^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$/m).map(x=>x.trim()).filter(Boolean);return b.length>=2?b:[text]}
+function splitBatch(text){const b=text.split(/^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$/m).map(x=>x.trim()).filter(Boolean);return b.length>=2?b:splitTrips(text)}
+// Một tin nhiều chuyến đi riêng ("đi Hàn 2 lần: 5/1-10/1 và 20/2-25/2", "Chuyến 1: … / Chuyến 2: …") -> mỗi chuyến một đơn (anh Đạt chốt 21/12/2026)
+const TRIP_RANGE=/(?<![\d\/.])\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?\s*(?:-|–|>|đến|den|tới|toi)\s*\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?(?![\d\/])/i;
+function splitTrips(text){
+  const n=sa(text);
+  if(!/\b(?:2|hai|3|ba)\s*(?:lan|chuyen|dot|trip)\b|\b(?:lan|chuyen|dot|trip)\s*(?:1|2|mot|hai|thu\s*(?:nhat|hai|2))\b/.test(n))return[text];
+  const lines=text.split('\n');
+  const tl=lines.map((l,i)=>i).filter(i=>/^\s*(?:[-*•+]|\d{1,2}[.)])?\s*(?:chuyen|lan|dot|trip)\s*(?:\d|mot|hai|ba|thu)/.test(sa(lines[i]))&&/\d{1,2}[\/.]\d{1,2}/.test(lines[i]));
+  if(tl.length>=2){const sh=lines.map((l,i)=>i).filter(i=>!tl.includes(i));return tl.map(i=>[...sh,i].sort((a,b)=>a-b).map(j=>lines[j]).join('\n').trim())}
+  const parts=text.split(/(\s*(?:[;\n]|,(?!\d)|\.(?=\s)|(?<![\p{L}\p{N}_])(?:và|va)(?![\p{L}\p{N}_]))\s*)/u);
+  const pieces=parts.filter((x,i)=>i%2==0),seps=['',...parts.filter((x,i)=>i%2==1)];
+  const RG=new RegExp(TRIP_RANGE.source,'gi');
+  const trip=pieces.map((x,i)=>i).filter(i=>TRIP_RANGE.test(pieces[i]));
+  if(trip.length<2||trip.some(i=>(pieces[i].match(RG)||[]).length>1))return[text];
+  // mỗi chuyến ghi nước riêng -> bỏ cả đoạn của chuyến khác; không thì chỉ bỏ ngày của chuyến khác
+  const own=trip.every(i=>extract(pieces[i],new Date()).to.length);
+  return trip.map(k=>{const keep=[];
+    pieces.forEach((x,i)=>{if(trip.includes(i)&&i!=k)x=own?'':x.replace(RG,'').replace(/^[ :]+|[ :]+$/g,'');if(x.trim())keep.push((keep.length?seps[i]:'')+x)});
+    return keep.join('').trim()});
+}
 function tripFromSegments(segs){
   if(!segs.length)return null;const dests=[],transit=[];
   segs.forEach((s,i)=>{if(i&&s.from!='VN'&&segs[i-1].to!='VN'&&s.from!=segs[i-1].to)dests.push(s.from);if(s.to=='VN')return;const nx=segs[i+1];(nx&&nx.from==s.to&&dayDiff(nx.date,s.date)<=1?transit:dests).push(s.to)});
@@ -744,7 +763,7 @@ function extract(text,today=todayD()){
   rest=cleaned.split(/\r?\n/).map((l,i)=>used.has(i)?(pairOnly?l.replace(new RegExp(`\\b[a-z]{3}${ARROW}[a-z]{3}\\b`,'g'),' '):null):l).filter(l=>l!=null).join('\n').replace(/\bVND\s*[\d.,]+/gi,' ');
   if(segs.length)rest=rest.split('\n').filter(l=>!/\b[A-Z0-9]{5,6}\/\d+|\bTKNE\b|\bHK\d\b/i.test(l)).join('\n');
   let n=prepare(rest,today),m;
-  const o={to:[],transit:[],reg:null,dep:null,ret:null,days:null,people,plan:null,planCode:null,price:null,budget:null,intent:null,invoice:false};
+  const o={to:[],transit:[],reg:null,dep:null,ret:null,days:null,people,plan:null,planCode:null,planGiven:null,price:null,budget:null,intent:null,invoice:false};
   const st=tripFromSegments(segs);
   const route=st&&st.countries.length?null:routeLine(rest);
   if(st&&st.countries.length){o.to=st.countries;o.transit=st.transit;o.reg=st.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
@@ -836,6 +855,11 @@ function extract(text,today=todayD()){
   {const cp=parseCustomPlan(n);
    if(cp.pa!=null||cp.ex!=null||cp.inc!=null||cp.car){
      let base=CODE_BASE[o.planCode||'']||null;
+     // phần gói ghi rõ trong tin: lệnh sửa chỉ có "không sự cố bất ngờ" thì khi ghép vào đơn giữ hạng y tế / tai nạn cũ
+     // "sự cố hạng C" đứng riêng: chữ "hạng C" là hạng sự cố, không phải hạng y tế
+     const nn=n.replace(/(?:su co bat ngo|su co|scbn|bat ngo)\s*(?:hang|goi|muc|loai|:)?\s*[abc]\b|\b(?:hang\s*)?[abc]\s*(?:cho\s*)?(?:su co bat ngo|su co|scbn|bat ngo)/g,' ');
+     const incOnly=!!cp.inc&&o.planCode==cp.inc&&!/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*[:=]?\s*[abc]\b|(?:^|[,;\n]|\b(?:lay|chon|mua))\s*[abc][125]\b/.test(nn);
+     o.planGiven={cls:!!(cp.cls||base||(o.plan&&o.plan.cls))&&!incOnly,pa:cp.pa!=null,ex:cp.ex??null,inc:cp.inc||null,car:!!cp.car};
      if(!base&&o.plan)base={cls:o.plan.cls||MED2CLS[o.plan.med]||'C',pa:o.plan.pa||400,inc:null};
      base=base||{cls:'C',pa:400,inc:null};
      const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:true;   // anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
@@ -848,7 +872,7 @@ function extract(text,today=todayD()){
   o.famKw=/gia dinh|ca nha/.test(whole);o.health=/\bwchr\b|xe lan|mang thai|co bau|dang dieu tri|benh nen|tien su benh|benh co san/.test(whole);
   return finalize(o,today);
 }
-window.__extract=extract;
+window.__extract=extract;window.__splitBatch=t=>splitBatch(t);
 
 // ===================== GÓI & PHÍ — Travel Flex (brochure PCV 09/2025, đơn vị 1.000đ) =====================
 // Phí = Y tế & trợ giúp khẩn cấp (hạng A/B/C theo vùng) + Tai nạn cá nhân (theo số tiền BH) + Sự cố bất ngờ (hạng A/B/C, tuỳ chọn) + Thuê xe (100/ngày, tuỳ chọn).
@@ -951,6 +975,10 @@ function contacts(b,text){
   for(const l of text.split('\n')){const n=norm(l);if(!/\b[a-z]\d{7,9}\b/i.test(l)&&!/\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}/.test(l)&&/\d/.test(l)&&/\b(duong|pho|quan|phuong|huyen|xa|tp|thanh pho|q\d+|p\d+|so nha|ngo|hem)\b/.test(n)&&!/\b(di|ve|bay)\b.*\d{1,2}\//.test(n))b.c.addr=l.trim().replace(/^(địa chỉ|dia chi|đc)\s*:?\s*/i,'')}
 }
 function mergeInto(b,o,text){
+  // sửa từng phần gói ("không sự cố bất ngờ", "thêm thuê xe", "tai nạn 2 tỷ") mà tin không ghi hạng y tế: giữ hạng / phần còn lại của gói đang có
+  if(o.plan&&o.planGiven&&!o.planGiven.cls){const cur=planOf(b);
+    if(cur&&cur.cls){const g=o.planGiven;
+      o.plan=mkPlan(cur.cls,g.pa?o.plan.pa:(cur.pa||400),g.ex===false?null:g.inc||(g.ex?cur.inc||cur.cls:cur.inc),g.car||!!cur.car);o.planCode=null}}
   if(o.to.length){b.to=o.to;b.transit=o.transit;b.inbound=o.inbound||null;b.origin=o.origin||null}if(o.reg)b.reg=o.reg;
   for(const k of['dep','ret','days','budget','plan','planCode','price','intent','statedDays'])if(o[k]!=null)b[k]=o[k];
   if(o.statedPax)Object.assign(b,{statedPax:o.statedPax,kidsStated:o.kidsStated,familyStated:o.familyStated});
@@ -1821,7 +1849,7 @@ function personRef(who,b){
 const cmdDate=s=>{const m=/(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?/.exec(s||'');return m?parseDate(m[1],m[2],m[3],todayD()):null};
 // ---- lệnh sửa gõ trong chat (đọc bằng quy tắc, không qua AI)
 function parseEditCmd(raw){
-  let n=norm(normalizeText(raw)).trim().replace(/^(?:sai roi|sai|sua lai|sua|doi lai|doi|chinh lai|chinh)\s*[:,.\-]?\s*/,'').replace(/[.!]+$/,'').trim().replace(/^sang\s+(?=goi|hang|nuoc)/,'');
+  let n=norm(normalizeText(raw)).trim().replace(/^(?:sai roi|sai|sua lai|sua|doi lai|doi|dieu chinh lai|dieu chinh|chinh lai|chinh)\s*[:,.\-]?\s*/,'').replace(/[.!]+$/,'').trim().replace(/^sang\s+(?=goi|hang|nuoc)/,'');
   // "gói B nhé em", "bỏ khách 2 giúp c": bỏ chữ lịch sự ở cuối (trừ lệnh sửa tên)
   if(!/^ten\b/.test(n))n=n.replace(/\s+(?:nhe|nhen|nha|nghen|giup|dum)(?:\s+(?:em|e|chi|c|anh|a|ban|b))?$/,'');
   // "… chứ không phải …", "không phải X, …", "nhầm,", "… thôi / ạ / đi": bỏ phần thừa, giữ giá trị mới
@@ -1837,7 +1865,7 @@ function parseEditCmd(raw){
   if(m=R(`(?:so ngay|di|chi di|di co)?${SEP}(\\d{1,3})\\s*ngay`).exec(n)){const k=+m[1];if(k>=1&&k<=180)return{label:`Số ngày → ${k}`,fn:b=>{b.days=k;b.ret=null}}}
   if((m=R(`(?:so nguoi|so khach)${SEP}(\\d{1,2})`).exec(n))||(m=R(`(\\d{1,2})\\s*(?:nguoi|khach|pax)`).exec(n))){const k=+m[1];if(k>=1&&k<=30)return{label:`Số người → ${k}`,fn:b=>{b.statedPax=k}}}
   if(!S.batch&&(m=R(`(?:goi|hang)\\s*([abc][125]?)`).exec(n))){const c=m[1].toUpperCase();return{label:'Gói → '+c,fn:b=>{b.plan={...CODE[c]};b.planCode=c}}}
-  if(m=R(`(?:nuoc den|noi den|diem den|nuoc|di|sang|qua|bay)${SEP}([^\\d]+)`).exec(n)){const f=findCountries(' di '+m[1]+' ');if(f.to.length||f.reg)return{label:'Nơi đến → '+(f.to.join(', ')||REG[f.reg]),fn:b=>{b.to=f.to;b.transit=[];b.reg=f.reg;b.inbound=null}}}
+  if(m=R(`(?:nuoc den|noi den|diem den|nuoc|di|sang|qua|bay)\\b${SEP}([^\\d]+)`).exec(n)){const f=findCountries(' di '+m[1]+' ');if(f.to.length||f.reg)return{label:'Nơi đến → '+(f.to.join(', ')||REG[f.reg]),fn:b=>{b.to=f.to;b.transit=[];b.reg=f.reg;b.inbound=null}}}
   if(m=R(`(?:ho chieu|so ho chieu|hc|passport)${WHO}([a-z0-9][a-z0-9./-]{2,})`).exec(n)){const who=m[1],pp=m[2].toUpperCase();
     return{label:`Hộ chiếu ${who.toUpperCase()} → ${pp}`,fn:b=>{const i=personRef(who,b);if(i<0)return false;b.people[i].passport=pp}}}
   if(m=R(`(?:ngay sinh|ns|dob)${WHO}(\\d{1,2}[\\/.\\-]\\d{1,2}[\\/.\\-]\\d{2,4})`).exec(n)){const who=m[1],d=anyDate(m[2],todayD());

@@ -238,7 +238,7 @@ def normalize_text(text):
     t = re.sub(r"(?<!\w)SG(\s*[-–]\s*[^\n\d]{2,30}?\s*[-–]\s*)SG(?!\w)", r"Sài Gòn\1Sài Gòn", t)
     t = re.sub(r"(?<!\w)(từ|về(?:[ ]+(?:tới|đến|lại))?)[ ]+SG(?!\w)", r"\1 Sài Gòn", t, flags=re.I)
     # "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
-    t = re.sub(r"(^|[\n,;+\-–/(]|\d[ ]|(?<!\w)(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)"
+    t = re.sub(r"(^|[\n,;+\-–/(]|\d[ ]|(?<!\w)(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ]|(?<!\w)(?:chuyến|lần|đợt|trip)[ ]*\d{1,2}[ ]*:[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)"
                r"(?=[ ]*(?:$|[\n,;.\-–+&/(]|\d|(?:gói|hạng|cho|và|tự túc)(?!\w)))",
                lambda m: m.group(1) + m.group(2) + _SHORT_COUNTRY[m.group(3).lower()], t, flags=re.I)
     t = re.sub(r"(?<!\w)((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–/+&(]|\d|(?:gói|hạng)(?!\w)|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?!\w)))", r"\1Anh Quốc", t)
@@ -1035,10 +1035,48 @@ def route_line(text):
     return None
 
 
+_RANGE = r"(?<![\d/.])\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\s*(?:-|–|>|đến|den|tới|toi)\s*\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?(?![\d/])"
+_TRIP_MARK = r"\b(?:2|hai|3|ba)\s*(?:lan|chuyen|dot|trip)\b|\b(?:lan|chuyen|dot|trip)\s*(?:1|2|mot|hai|thu\s*(?:nhat|hai|2))\b"
+_TRIP_LINE = r"^\s*(?:[-*•+]|\d{1,2}[.)])?\s*(?:chuyen|lan|dot|trip)\s*(?:\d|mot|hai|ba|thu)"
+
+
+def split_trips(text):
+    """Một tin có nhiều chuyến đi riêng ("đi Hàn 2 lần: 5/1-10/1 và 20/2-25/2", "Chuyến 1: … / Chuyến 2: …")
+    -> mỗi chuyến một đoạn (anh Đạt chốt 21/12/2026: tách thành đơn riêng). Không phải thì trả [text]."""
+    n = strip_accents(text)
+    if not re.search(_TRIP_MARK, n):
+        return [text]
+    lines = text.splitlines()
+    trip = [i for i, l in enumerate(lines) if re.match(_TRIP_LINE, strip_accents(l)) and re.search(r"\d{1,2}[/.]\d{1,2}", l)]
+    if len(trip) >= 2:
+        shared = [i for i in range(len(lines)) if i not in trip]
+        return ["\n".join(lines[j] for j in sorted(shared + [i])).strip() for i in trip]
+    parts = re.split(r"(\s*(?:[;\n]|,(?!\d)|\.(?=\s)|(?<!\w)(?:và|va)(?!\w))\s*)", text)
+    pieces, seps = parts[0::2], [""] + parts[1::2]
+    trip = [i for i, x in enumerate(pieces) if re.search(_RANGE, x, re.I)]
+    if len(trip) < 2 or any(len(re.findall(_RANGE, pieces[i], re.I)) > 1 for i in trip):
+        return [text]
+    # mỗi chuyến ghi nước riêng ("đi Thái 3/3-6/3; đi Lào 10/4-14/4") -> bỏ cả đoạn của chuyến khác; không thì chỉ bỏ ngày của chuyến khác
+    own = all(extract_rules(pieces[i], date.today())["countries"] for i in trip)
+    out = []
+    for k in trip:
+        keep = []
+        for i, x in enumerate(pieces):
+            if i in trip and i != k:
+                x = "" if own else re.sub(_RANGE, "", x, flags=re.I).strip(" :")
+            if x.strip():
+                keep.append((seps[i] if keep else "") + x)
+        out.append("".join(keep).strip())
+    return out
+
+
 def split_batch(text):
-    """Một tin có nhiều nhóm khách, ngăn bằng dòng ===, ---, ***, ___ -> danh sách đoạn."""
+    """Một tin có nhiều nhóm khách, ngăn bằng dòng ===, ---, ***, ___ -> danh sách đoạn.
+    Không có dòng ngăn mà có nhiều chuyến đi riêng thì tách theo chuyến (split_trips)."""
     blocks = [b.strip() for b in re.split(r"(?m)^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$", text)]
-    return [b for b in blocks if b] if len([b for b in blocks if b]) >= 2 else [text]
+    if len([b for b in blocks if b]) >= 2:
+        return [b for b in blocks if b]
+    return split_trips(text)
 
 
 def trip_from_segments(segs):
@@ -1161,7 +1199,7 @@ def extract_rules(text: str, today: date | None = None) -> dict:
     today = today or date.today()
     out = {"countries": [], "region": None, "depart": None, "return": None, "days": None,
            "travellers": None, "children": 0, "family": False, "plan": None, "budget": None,
-           "people": [], "transit": [], "plan_code": None, "quoted_price": None, "intent": None,
+           "people": [], "transit": [], "plan_code": None, "plan_given": None, "quoted_price": None, "intent": None,
            "invoice": False, "warnings": []}
     text = normalize_text(text)
     whole = " " + strip_accents(text).lower() + " "
@@ -1391,6 +1429,12 @@ def extract_rules(text: str, today: date | None = None) -> dict:
     cp = parse_custom_plan(n)
     if cp["pa"] is not None or cp["ex"] is not None or cp["inc"] is not None or cp["car"]:
         base = CODE_BASE.get(out["plan_code"] or "")
+        # phần gói ghi rõ trong tin: lệnh sửa chỉ có "không sự cố bất ngờ" thì khi ghép vào đơn giữ hạng y tế / tai nạn cũ
+        # "sự cố hạng C" đứng riêng: chữ "hạng C" là hạng sự cố, không phải hạng y tế
+        nn = re.sub(rf"{_INC}\s*(?:hang|goi|muc|loai|:)?\s*[abc]\b|\b(?:hang\s*)?[abc]\s*(?:cho\s*)?{_INC}", " ", n)
+        inc_only = bool(cp["inc"]) and out["plan_code"] == cp["inc"] and not re.search(r"\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*[:=]?\s*[abc]\b|(?:^|[,;\n]|\b(?:lay|chon|mua))\s*[abc][125]\b", nn)
+        out["plan_given"] = {"cls": bool(cp["cls"] or base or (out["plan"] or {}).get("cls")) and not inc_only, "pa": cp["pa"] is not None, "ex": cp["ex"],
+                             "inc": cp["inc"], "car": bool(cp["car"])}
         if base is None and out["plan"]:
             base = {"cls": out["plan"].get("cls") or {2.0: "A", 1.5: "B", 1.0: "C"}.get(float(out["plan"].get("med") or 1), "C"),
                     "pa": out["plan"].get("pa") or 400, "inc": None}
