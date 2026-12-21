@@ -1,7 +1,27 @@
 {
  "version": 1,
- "saved_at": 1797862430,
+ "saved_at": 1797865091,
  "lessons": [
+  {
+   "id": "m1uapg6t",
+   "data": {
+    "msg": "Đi Thái hôm nay",
+    "expect": {
+     "to": [
+      "Thái Lan"
+     ],
+     "reg": "SEA",
+     "dep": "2026-12-21",
+     "ret": null,
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-21",
+    "at": 1797865030753,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1kjh3n7",
    "data": {
