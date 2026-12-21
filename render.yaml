@@ -26,9 +26,9 @@ services:
       - key: GEMINI_API_KEY
         sync: false          # dán khoá Gemini (aistudio.google.com) khi tạo
       - key: GEMINI_MODEL
-        value: gemini-3.8-flash
-      - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.8-flash
       - key: GITHUB_BACKUP_TOKEN
         sync: false          # token GitHub (fine-grained, chỉ repo này, Contents: Read and write) – sao lưu dữ liệu bot học
       - key: GROQ_API_KEY

@@ -151,6 +151,12 @@ Render gói Free không có ổ đĩa: mỗi lần deploy / khởi động lại
 - Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate: Repository access = Only select repositories (repo này), Permissions → Repository → **Contents: Read and write**.
 - Kiểm tra trong chat: gõ "kiểm tra sao lưu"; nhân viên PCV gõ "sao lưu ngay" để ghi ngay. API: `GET /api/backup/status`, `POST /api/backup/now` (PCV).
 
+## Chế độ đối chiếu (nhanh)
+
+Bản nháp của quy tắc được gửi kèm tin cho AI. **Khớp** → AI chỉ trả `{"ok":true}` (vài token), bot dùng luôn bản nháp ("Quy tắc đọc tin · AI đối chiếu: khớp"). **Không khớp** → AI trả `"ok":false` và chỉ các trường cần sửa / bổ sung; bot ghép lên bản nháp (`overlayDraft`), trả kết quả và học từ chỗ sai. Gemini gửi kèm `thinkingConfig.thinkingLevel` = `GEMINI_THINKING` (mặc định `low`; `off` = không gửi; model không nhận thì tự bỏ). Model mặc định: gemini-3.5-flash-lite trước, gemini-3.8-flash sau, rồi Groq.
+
+Lệnh sửa gõ trong chat được đọc bằng quy tắc trước, không chờ AI: "3 người thôi", "đi 4 ngày thôi", "bỏ khách thứ 2", "bỏ khách TRAN THI BINH", "ngày sinh khách 1 là …", "sửa hộ chiếu <tên> thành …", "không phải Nhật, đi Hàn", "đi Hàn chứ không phải Nhật", "gia đình chứ không phải cá nhân". Câu sửa tự do khác mới gửi AI (kèm đơn đang làm).
+
 ## Kết quả cuối là của AI; quy tắc làm bản nháp và học từ AI
 
 Mỗi tin booking (khi bật AI): bộ quy tắc đọc xong tức thì → **bản nháp** gửi kèm cho AI (Gemini → Groq). AI chỉ đối chiếu, giữ chỗ đúng, sửa chỗ sai, bổ sung chỗ thiếu → bot **chỉ trả một kết quả: kết quả cuối của AI**.

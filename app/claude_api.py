@@ -222,13 +222,29 @@ def _http_error_core(r, provider, err, status, kind, msg, reasons, st):
 FAILOVER = ("network", "rate_limited", "api_error", "bad_response", "bad_json", "quota", "bad_model", "overloaded", "auth", "unsupported")
 
 
+_NO_THINKING_CFG = set()   # model không nhận thinkingConfig -> lần sau không gửi nữa
+
+
 def _gemini(model, contents, max_tokens, timeout, json_output):
     gen = {"maxOutputTokens": max(1024, max_tokens or config.AI_MAX_TOKENS), "temperature": 0.1}
     if json_output:
         gen["responseMimeType"] = "application/json"
-    data = _post(f"{API_BASE}/models/{model}:generateContent",
-                 {"x-goog-api-key": _key(), "content-type": "application/json"},
-                 {"contents": contents, "generationConfig": gen}, timeout, "Gemini")
+    # Giảm "suy nghĩ" của model để trả lời nhanh (việc đọc / đối chiếu tin không cần suy nghĩ sâu).
+    # GEMINI_THINKING: low (mặc định) | minimal | medium | high | off (= không gửi cấu hình, để model tự quyết)
+    level = (os.environ.get("GEMINI_THINKING", "") or config.GEMINI_THINKING).strip().lower()
+    if level and level != "off" and model not in _NO_THINKING_CFG:
+        gen["thinkingConfig"] = {"thinkingLevel": level}
+    url = f"{API_BASE}/models/{model}:generateContent"
+    headers = {"x-goog-api-key": _key(), "content-type": "application/json"}
+    try:
+        data = _post(url, headers, {"contents": contents, "generationConfig": gen}, timeout, "Gemini")
+    except ClaudeError as exc:
+        if "thinkingConfig" in gen and exc.code in ("api_error", "bad_model") and "think" in str(exc).lower():
+            _NO_THINKING_CFG.add(model)          # model không hỗ trợ: gửi lại không kèm cấu hình suy nghĩ
+            gen.pop("thinkingConfig")
+            data = _post(url, headers, {"contents": contents, "generationConfig": gen}, timeout, "Gemini")
+        else:
+            raise
     if (data.get("promptFeedback") or {}).get("blockReason"):
         raise ClaudeError("refused", "Gemini từ chối xử lý nội dung này")
     cands = data.get("candidates") or []
