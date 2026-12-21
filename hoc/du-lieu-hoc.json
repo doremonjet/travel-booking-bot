@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797862261,
+ "saved_at": 1797862430,
  "lessons": [
+  {
+   "id": "m1kjh3n7",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Đi Spain. Hôm nay cho 3nguoi\nOk\n\"HÔM NAY\" LÀ NGÀY ĐI NGHĨA LÀ THEO LỊCH TODAY\nVo tuan AN - 260690 - X0000001\nBảo hiểm 30 ngày chọn gói B",
+    "expect": {
+     "to": [
+      "Tây Ban Nha"
+     ],
+     "reg": "WW",
+     "dep": "2026-12-21",
+     "ret": "2027-01-19",
+     "pax": 1,
+     "planCode": "B",
+     "people": 1
+    },
+    "today": "2026-12-21",
+    "at": 1797862369705
+   }
+  },
   {
    "id": "mmu4w9d",
    "data": {
