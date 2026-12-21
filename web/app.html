@@ -453,7 +453,7 @@ function parsePrice(n){
 const SURNAMES=new Set(('nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly dinh doan trinh lam mai cao ta '+
   'giap lai chau to ha luong thai kieu quach trieu vuong luu tang la au phung than khuc tieu dam diep tong luc mac nghiem ton thach quan kha ong').split(' '));
 const NAME_STOP=new Set(('di ve den toi ngay thang nguoi khach goi mua bh bhdl bao hiem du lich cho va voi cung chi anh em oi nhe '+
-  'sinh sn dob ns hc exp het han passport so chieu mr mrs ms miss mstr con vo chong me nha tre be khoang tam duoi tren phi ty trieu tong ngay plan muc loai ten').split(' '));
+  'sinh sn dob ns hc exp het han passport so chieu mr mrs ms miss mstr con vo chong me nha tre be khoang tam duoi tren phi ty trieu tong ngay plan muc loai ten add address dia').split(' '));
 // Trong số đó, những chữ vẫn hay là tên thật (Tuấn Anh, Gia Bảo, Linh Chi, Ngọc Hân...): chỉ nhận khi cả cụm đứng ngay trước ngày sinh / hộ chiếu / tuổi
 const NAME_MAYBE=new Set('anh em bao chi be tam thang sinh han ve phi chieu du lich nha den toi ty hiem cung'.split(' '));
 const LINE_MAYBE=new Set('anh em bao chi be tam thang sinh han phi'.split(' '));   // dòng chỉ có họ tên viết hoa
@@ -465,13 +465,15 @@ const passportToken=v=>/^(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{1,63}$/i.test(v)&
 // Số hiệu chuyến bay "VN310" không phải số hộ chiếu (trừ khi có chữ "hộ chiếu/PP" đứng trước)
 const FLIGHT_NO=/^[a-z]{2}\d{3,4}$/i;
 // Mã đặt chỗ "PNR: ABC123", "Mã đặt chỗ XYZ789", "Code booking K9ZT2P" không phải số hộ chiếu
+// Số nhà trong địa chỉ "ADD: No. 12B08, ..." không phải số hộ chiếu
+const ADDR_NO=/\b(?:add|address|dia chi)\s*[:\-][^\n:]{0,40}?\b(?:no|so)\.?\s*$/i;
 const PNR_LABEL=/(?:\bpnr|\bma\s*dat\s*cho|\bma\s*(?:dat\s*)?booking|\b(?:code|ma)\s*(?:dat\s*)?(?:booking|ve)|\bbooking\s*(?:code|ref|no)|\bre(?:servation|f)\s*(?:code|no)?)\s*[:#.\-=]?\s*$/i;
 function passportCandidates(text){
   const out=[];
   for(const m of text.matchAll(/\b(?:passport(?:\s*(?:no\.?|number))?|so\s+ho\s+chieu|ho\s+chieu|so\s+hc|hc|pp)\b[ \t]*([:#=]?)[ \t]*([a-z0-9][a-z0-9./-]{0,63}(?:[ \t]+\d+)*)(?![a-z0-9./-])/gi)){
     const v=passportText(m[2].trim().replace(/[.\/\-]+$/,''));if(v&&(m[1]||passportToken(v))){const s=m.index+m[0].lastIndexOf(m[2]);out.push({k:'pp',v,s,e:s+m[2].length})}}
   for(const m of text.matchAll(/(?<![a-z0-9./-])(?=[a-z0-9.-]*[a-z])(?=[a-z0-9.-]*\d)([a-z0-9][a-z0-9.-]{3,63})(?![a-z0-9./-])/gi)){const t=m[1].replace(/[.\/\-]+$/,'');
-    if(!passportToken(t)||(t.match(/\d/g)||[]).length<3||t.length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$|^\d+n\d+d$/i.test(t)||FLIGHT_NO.test(t)||PNR_LABEL.test(text.slice(Math.max(0,m.index-24),m.index))||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(t),s:m.index,e:m.index+m[0].length})}
+    if(!passportToken(t)||(t.match(/\d/g)||[]).length<3||t.length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$|^\d+n\d+d$/i.test(t)||FLIGHT_NO.test(t)||PNR_LABEL.test(text.slice(Math.max(0,m.index-24),m.index))||ADDR_NO.test(text.slice(Math.max(0,m.index-60),m.index))||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(t),s:m.index,e:m.index+m[0].length})}
   return out;
 }
 function classifyDate(tok,before,today){
@@ -530,8 +532,12 @@ function findFreePeople(n,today){
   const F={dob:'dob',pp:'passport',exp:'expiry'};
   for(const e of ents){const f=F[e.k];if(!f)continue;const pv=names.filter(x=>x.e<=e.s).at(-1),nx=names.find(x=>x.s>=e.e);
     if(pv&&pv[f]==null&&e.s-pv.e<=60)pv[f]=e.v;else if(nx&&nx[f]==null&&nx.s-e.e<=60)nx[f]=e.v}
-  for(const x of names){const m=/^[\s\-–:,(]{1,5}(\d{1,3})\s*tuoi\b/.exec(n.slice(x.e));if(m&&+m[1]<=110)x.child_age=+m[1]}   // "Nguyễn Văn An – 44 tuổi"
-  const people=names.filter(x=>x.dob||x.passport||x.child_age!=null),chars=[...n];
+  for(const x of names){const m=/^[\s\-–:,(]{1,5}(\d{1,3})\s*tuoi\b/.exec(n.slice(x.e));if(m&&+m[1]<=110)x.child_age=+m[1];   // "Nguyễn Văn An – 44 tuổi"
+    if(/^[ \t]*(?:add|address|dia chi)[ \t]*:/.test(n.slice(x.e)))x.keep=true;   // "NGUYEN VAN AN ADD: ..." (tên rồi địa chỉ)
+    const y=/^[ \t]*[,(\-–:]?[ \t]*(?:sn|ns)?[ \t:]*((?:19|20)\d{2})(?!\d|[/.\-]\d)/.exec(n.slice(x.e));   // "NGUYEN VAN AN 1985", "..., sn 1985"
+    if(y&&today.getFullYear()-110<=+y[1]&&+y[1]<=today.getFullYear())x.keep=true}
+  const people=names.filter(x=>x.dob||x.passport||x.child_age!=null||x.keep),chars=[...n];
+  for(const x of names)delete x.keep;
   for(const x of [...people,...ents])for(let k=x.s;k<x.e;k++)if(chars[k]!='\n')chars[k]=' ';
   for(const x of people){delete x.s;delete x.e}
   return{people,cleaned:chars.join('')};
