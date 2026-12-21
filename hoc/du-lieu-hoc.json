@@ -1,7 +1,25 @@
 {
  "version": 1,
- "saved_at": 1797846738,
+ "saved_at": 1797862261,
  "lessons": [
+  {
+   "id": "mmu4w9d",
+   "data": {
+    "msg": "\"HÔM NAY\" LÀ NGÀY ĐI NGHĨA LÀ THEO LỊCH TODAY",
+    "expect": {
+     "to": [],
+     "reg": null,
+     "dep": "2026-12-21",
+     "ret": null,
+     "pax": null,
+     "planCode": null
+    },
+    "today": "2026-12-21",
+    "at": 1797862258440,
+    "source": "claude",
+    "verified": false
+   }
+  },
   {
    "id": "m1svjn19",
    "data": {
@@ -1172,6 +1190,32 @@
     "reg": "ASIA",
     "source": "claude",
     "at": 1797741276877
+   }
+  },
+  {
+   "id": "memo-mxxcrnr7",
+   "data": {
+    "kind": "memo",
+    "text": "Cụm từ 'hôm nay' được hiểu là ngày đi, ứng với ngày 2026-12-21.",
+    "example": "\"HÔM NAY\" LÀ NGÀY ĐI NGHĨA LÀ THEO LỊCH TODAY",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797862256899
+   }
+  },
+  {
+   "id": "phrase-hom-nay",
+   "data": {
+    "kind": "phrase",
+    "phrase": "hom nay",
+    "action": "request",
+    "value": "ngày đi là hôm nay",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797862257509,
+    "example": "\"HÔM NAY\" LÀ NGÀY ĐI NGHĨA LÀ THEO LỊCH TODAY"
    }
   }
  ]
