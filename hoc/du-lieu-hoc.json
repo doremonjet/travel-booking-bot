@@ -1,7 +1,28 @@
 {
  "version": 1,
- "saved_at": 1797741336,
+ "saved_at": 1797823073,
  "lessons": [
+  {
+   "id": "mmlfm70",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Vn ấn 4/2_25_2, Tiếng Anh",
+    "expect": {
+     "to": [
+      "Ấn Độ"
+     ],
+     "reg": "ASIA",
+     "dep": "2027-02-04",
+     "ret": "2027-03-01",
+     "pax": null,
+     "planCode": "B",
+     "people": null
+    },
+    "today": "2026-12-21",
+    "at": 1797823017455
+   }
+  },
   {
    "id": "mxr3dup",
    "data": {
