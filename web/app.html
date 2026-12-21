@@ -2182,6 +2182,8 @@ function readTicket(text){
         if(wd!=null&&dt&&dt.getDay()!=wd)continue;raw.push({d:+m[1],m:+m[2],y:+m[3]})}
       for(const m of low.matchAll(/\b([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(20\d{2})\b/g))if(TK_MON[m[1]])raw.push({d:+m[2],m:TK_MON[m[1]],y:+m[3]});
       for(const m of low.matchAll(/\b(\d{1,2})\.?\s+([a-z]{3,9})\.?,?\s+(20\d{2})\b/g))if(TK_MON[m[2]])raw.push({d:+m[1],m:TK_MON[m[2]],y:+m[3]});
+      for(const m of low.matchAll(/\b(\d{1,2})([a-z]{3})(20\d{2}|\d{2})\b/g))if(TK_MON[m[2]])raw.push({d:+m[1],m:TK_MON[m[2]],y:m[3].length==2?2000+(+m[3]):+m[3]});   // 10JAN2027, 10JAN27
+      for(const m of line.matchAll(/(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g))raw.push({d:+m[3],m:+m[2],y:+m[1]});   // 2027年1月10日
       for(const m of low.matchAll(/\b(?:departs?|arrives?|abflug|ankunft)\b[,\s]*(?:[a-z]{3},?\s+)?([a-z]{3,9})\s+(\d{1,2})\b(?!,?\s*20\d{2})/g))if(TK_MON[m[1]])raw.push({d:+m[2],m:TK_MON[m[1]],y:null});
     }
     // "(MR) NGUYEN HAI THAI", "(Ông) TRUONG VAN HANH"
@@ -2199,7 +2201,11 @@ function readTicket(text){
   const foreign=codes.filter(c=>!VNA.has(c)),countries=[...new Set(foreign.map(c=>CD.AP[c]).filter(Boolean))];
   if(!countries.length){const t=String(text||'').split(/\r?\n/).filter(l=>!/(tax|company|joint stock|cong ty|province|address|dia chi|district|hoa don|invoice)/i.test(deAcc(l))).join('\n');
     const f=findCountries(' '+sa(t).toLowerCase()+' ');countries.push(...f.to)}
-  const dep=ds.length?new Date(Math.min(...ds)):null,ret=ds.length>1?new Date(Math.max(...ds)):null;
+  let dep=ds.length?new Date(Math.min(...ds)):null,ret=ds.length>1?new Date(Math.max(...ds)):null;
+  // Vé dạng mã GDS ("VN 611 Y 18DEC SGNBKK HK1"), lịch trình gõ tay…: dùng thêm bộ đọc tin nhắn của bot
+  try{const ex=extract(String(text||''),today);
+    if(!countries.length&&ex.to.length)countries.push(...ex.to);
+    if(!dep&&ex.dep){dep=ex.dep;ret=ex.ret||ret}else if(dep&&!ret&&ex.ret&&ex.ret>dep)ret=ex.ret}catch(e){}
   const uniq=[];for(const n of names){const k=n.split(' ').sort().join(' ');if(!uniq.some(u=>u.split(' ').sort().join(' ')==k))uniq.push(n)}
   return{countries,dep,ret,names:uniq,pnr,codes:[...new Set(codes)],ok:!!(countries.length&&dep)};
 }
