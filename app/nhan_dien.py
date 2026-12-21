@@ -1084,6 +1084,8 @@ def parse_custom_plan(n):
         out["ex"], out["inc"] = True, (m.group(1) or m.group(2)).upper()
     elif re.search(r"hanh ly|bat ngo|tre chuyen|delay|hoan huy|(?:^|[,;+\n]|\bva|\bkem)\s*(?:co\s+)?(?:them\s+)?(?:phan\s+)?su co\b(?!\s*(?:gi|thi|xay ra))", n):
         out["ex"] = True
+    elif re.search(r"\bchi\s+(?:lay|mua|can|chon)\b[^\n.]{0,60}\bthoi\b", n):     # "chỉ lấy y tế B + tai nạn 400tr thôi"
+        out["ex"] = False
     # Travel Flex bắt buộc mua kèm tai nạn cá nhân (anh Đạt chốt 21/12/2026): "không tai nạn", "chỉ mua y tế" -> mức thấp nhất 400 triệu
     if out["pa"] is None and re.search(r"\b(?:khong|ko|k|bo|tru|loai bo)\s*(?:can\s*|mua\s*|lay\s*|kem\s*|co\s*|tham gia\s*|bao gom\s*)*(?:phan\s*)?(?:quyen loi\s*)?tai nan(?:\s*ca nhan)?\b(?!\s*(?:muc\s*|la\s*)?(?:400|1|2|5)\b)|\bchi\s*(?:mua|lay|can|tham gia)\s*(?:phan\s*)?(?:quyen loi\s*)?y te\b", n) and not re.search(r"tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(?:400|1|2|5)\b", n):
         out["pa"], out["nopa"] = 400, True
@@ -1365,7 +1367,7 @@ def extract_rules(text: str, today: date | None = None) -> dict:
                     "pa": out["plan"].get("pa") or 400, "inc": None}
         base = base or {"cls": "C", "pa": 400, "inc": None}
         cls = cp["cls"] or base["cls"]
-        ex = cp["ex"] if cp["ex"] is not None else (True if cp["inc"] else base["inc"] is not None)
+        ex = cp["ex"] if cp["ex"] is not None else True      # anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
         out["plan"] = {"cls": cls, "med": {"A": 2, "B": 1.5, "C": 1}[cls], "pa": cp["pa"] or base["pa"],
                        "inc": (cp["inc"] or base["inc"] or cls) if ex else None, "car": bool(cp["car"])}
         out["plan_code"] = None
@@ -2269,7 +2271,7 @@ REAL_TESTS = [
     ("đi UK 5/4-15/4 2 pax plan A",
      dict(countries=["Anh"], depart="2027-04-05", ret="2027-04-15", pax=2, plan="A", region="WW")),
     ("đi USA 3 tuần kể từ 5/4, bố mẹ em, tai nạn 2 tỷ y tế A",
-     dict(countries=["Mỹ"], depart="2027-04-05", ret="2027-04-25", pax=2, custom=dict(cls='A', pa=2000, inc=None, car=False), region="WW")),
+     dict(countries=["Mỹ"], depart="2027-04-05", ret="2027-04-25", pax=2, custom=dict(cls='A', pa=2000, inc="A", car=False), region="WW")),
     ("vợ chồng em và 2 đứa nhỏ đi Thái 5/4-9/4 gói C",
      dict(countries=["Thái Lan"], pax=4, children=2, plan="C", depart="2027-04-05", ret="2027-04-09", region="SEA")),
     ("2 đứa em đi Thái 5/4-9/4 gói C",
@@ -2412,7 +2414,7 @@ REAL_TESTS = [
     ('Đi Campuchia 22/12 - 25/12, 3 người, gói C',
      dict(countries=['Campuchia'], region='SEA', depart='2026-12-22', ret='2026-12-25', days=4, pax=3, plan='C', warn=[])),
     ('cho a xin báo giá bh đi Pháp 10 ngày, khởi hành 15/3, 2 người, y tế 2 tỷ, tai nạn 2 tỷ',
-     dict(countries=['Pháp'], region='WW', depart='2027-03-15', ret='2027-03-24', days=10, pax=2, plan=None, custom={'cls': 'A', 'pa': 2000, 'inc': None, 'car': False}, warn=[])),
+     dict(countries=['Pháp'], region='WW', depart='2027-03-15', ret='2027-03-24', days=10, pax=2, plan=None, custom={'cls': 'A', 'pa': 2000, 'inc': 'A', 'car': False}, warn=[])),
     ('NGUYEN VAN AN sn 12031985 hc C1234567\nĐi Singapore 6/1-9/1',
      dict(countries=['Singapore'], region='SEA', depart='2027-01-06', ret='2027-01-09', days=4, pax=1, plan=None, people=1, passports=['C1234567'], warn=[])),
     ('đi Hàn 2/1-6/1, 2 khách gói B, ko lấy hóa đơn',
@@ -2466,7 +2468,7 @@ REAL_TESTS = [
     ('Cho e hỏi đi Nhật 20/2-28/2 2 khách thì gói nào tầm 800k/khách ạ',
      dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-20', ret='2027-02-28', days=9, pax=2, plan=None, budget=800000, warn=[])),
     ('đi mỹ ngày 2/5, về ngày 20/5, 2 người, y tế B, tai nạn 2 tỷ, không thuê xe',
-     dict(countries=['Mỹ'], region='WW', depart='2027-05-02', ret='2027-05-20', days=19, pax=2, plan=None, custom={'cls': 'B', 'pa': 2000, 'inc': None, 'car': False}, warn=[])),
+     dict(countries=['Mỹ'], region='WW', depart='2027-05-02', ret='2027-05-20', days=19, pax=2, plan=None, custom={'cls': 'B', 'pa': 2000, 'inc': 'B', 'car': False}, warn=[])),
     ('2 khách người nước ngoài vào VN du lịch 10/1-25/1, gói C',
      dict(countries=['Việt Nam'], region='SEA', depart='2027-01-10', ret='2027-01-25', days=16, pax=2, plan='C', warn=[])),
     ('đi Ý Pháp Thụy Sĩ 1/6-15/6, 2 vc + 1 bé 10t, gói A',

@@ -824,7 +824,7 @@ function extract(text,today=todayD()){
      let base=CODE_BASE[o.planCode||'']||null;
      if(!base&&o.plan)base={cls:o.plan.cls||MED2CLS[o.plan.med]||'C',pa:o.plan.pa||400,inc:null};
      base=base||{cls:'C',pa:400,inc:null};
-     const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:(cp.inc?true:base.inc!=null);
+     const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:true;   // anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
      o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null;o.nopa=!!cp.nopa}
    else if(cp.cls&&!o.planCode){o.planCode=cp.cls;o.plan=null}}
   o.price=parsePrice(n);
@@ -877,6 +877,7 @@ function parseCustomPlan(n){
   if(new RegExp(`\\b(?:khong|ko|k|bo|tru|loai bo|khong can)\\s*(?:bao gom|mua|lay|can|chon|kem|co|tham gia)?\\s*(?:them\\s*)?(?:phan\\s*)?(?:quyen loi\\s*)?${_INC}|${_INC}\\s*[:=]\\s*(?:khong|ko|k|no)\\b`).test(n))o.ex=false;
   else if(m=new RegExp(`${_INC}\\s*(?:hang|goi|muc|loai|:)?\\s*([abc])\\b|\\b(?:hang\\s*)?([abc])\\s*(?:cho\\s*)?${_INC}`).exec(n)){o.ex=true;o.inc=(m[1]||m[2]).toUpperCase()}
   else if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy|(?:^|[,;+\n]|\bva|\bkem)\s*(?:co\s+)?(?:them\s+)?(?:phan\s+)?su co\b(?!\s*(?:gi|thi|xay ra))/.test(n))o.ex=true;
+  else if(/\bchi\s+(?:lay|mua|can|chon)\b[^\n.]{0,60}\bthoi\b/.test(n))o.ex=false;   // "chỉ lấy y tế B + tai nạn 400tr thôi"
   // Travel Flex bắt buộc mua kèm tai nạn cá nhân (anh Đạt chốt 21/12/2026): "không tai nạn", "chỉ mua y tế" -> mức thấp nhất 400 triệu
   if(o.pa==null&&/\b(?:khong|ko|k|bo|tru|loai bo)\s*(?:can\s*|mua\s*|lay\s*|kem\s*|co\s*|tham gia\s*|bao gom\s*)*(?:phan\s*)?(?:quyen loi\s*)?tai nan(?:\s*ca nhan)?\b(?!\s*(?:muc\s*|la\s*)?(?:400|1|2|5)\b)|\bchi\s*(?:mua|lay|can|tham gia)\s*(?:phan\s*)?(?:quyen loi\s*)?y te\b/.test(n)&&!/tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(?:400|1|2|5)\b/.test(n)){o.pa=400;o.nopa=true}
   if(/thue xe|xe thue|xe o to thue|thue o to/.test(n)&&!/\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)|(?:thue xe|xe thue|thue o to)\s*[:=]\s*(?:khong|ko|k|no)\b/.test(n))o.car=true;
@@ -1058,7 +1059,7 @@ Quy tắc đọc dữ liệu (data):
 - Ngày không ghi năm là lần gần nhất sắp tới; "14/12 - 18/12/2027" thì ngày đi cùng năm ngày về. Ngày dạng YYYY-MM-DD.
 - people: name in hoa không dấu theo thứ tự HỌ TÊN; với "edit" muốn sửa một khách thì ghi "index" (số thứ tự trong đơn) hoặc đúng tên. Không lấy số nhà / số phòng trong địa chỉ, mã chuyến bay, số điện thoại làm hộ chiếu.
 - Gói B không ghi chi tiết = y tế B + tai nạn 400 triệu + sự cố bất ngờ B. Travel Flex BẮT BUỘC mua kèm tai nạn cá nhân: khách ghi "không tai nạn" / "chỉ mua y tế" thì plan.pa = 400 (mức thấp nhất), không để pa trống.
-- plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); nếu khách chọn TỪNG PHẦN khác gói chuẩn (vd y tế A + tai nạn 1 tỷ + không sự cố bất ngờ, hay sự cố bất ngờ hạng khác hạng y tế) thì plan_code = null, chương trình tự ghép gói tự chọn; "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất", "Standard", "tiêu chuẩn" (gói đề xuất thấp nhất) -> "CƠ BẢN". quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
+- plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); nếu khách chọn TỪNG PHẦN khác gói chuẩn (vd y tế A + tai nạn 1 tỷ + không sự cố bất ngờ, hay sự cố bất ngờ hạng khác hạng y tế) thì plan_code = null, chương trình tự ghép gói tự chọn; khách không nhắc gì về sự cố bất ngờ thì LUÔN kèm sự cố bất ngờ cùng hạng y tế, chỉ bỏ khi khách ghi rõ không lấy; "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất", "Standard", "tiêu chuẩn" (gói đề xuất thấp nhất) -> "CƠ BẢN". quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
 - budget_per_person + budget_type: ngân sách khách nói, tính trên 1 người; budget_type "max" (dưới / tối đa / không quá), "min" (trên / từ), "about" (khoảng / tầm / ngân sách).
 - flags.per_person: true khi yêu cầu xuất giấy chứng nhận riêng từng người ("mỗi người 1 file"); flags.invoice: true khi cần xuất hoá đơn.
 - requests: yêu cầu khác của người gửi mà các trường trên không chứa (ghi ngắn bằng tiếng Việt), để PCV đọc.
@@ -1254,9 +1255,11 @@ function phraseFlags(ph){
   const f={};for(const x of ph){if(x.action=='per_person')f.per_person=true;if(x.action=='one_cert')f.per_person=false;if(x.action=='invoice')f.invoice=true;if(x.action=='no_invoice')f.invoice=false}
   return f;
 }
+// Từ đã học chứa mức quyền lợi y tế ("gói 2 tỷ", "1 5 tỷ"): không dùng, theo quy tắc anh Đạt chốt 2 tỷ = A, 1,5 tỷ = B, 1 tỷ = C
+const MED_WORD=/(?<!tai nan)(?:^|\s)(?:2|1 5|1)\s*t[yi](?:\s|$)/;
 function applyPlanWords(o,n){
   if(o.planCode||(o.plan&&o.plan.cls))return;const t=' '+n.replace(/[^a-z0-9]+/g,' ').trim()+' ';
-  const r=activeRules('planword').find(r=>r.word&&t.includes(' '+r.word+' '));if(r)o.planCode=r.plan_code;
+  const r=activeRules('planword').find(r=>r.word&&!MED_WORD.test(r.word)&&t.includes(' '+r.word+' '));if(r)o.planCode=r.plan_code;
 }
 const normPhrase=s=>sa(String(s||'')).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 // Kiểm tra + lưu 1 quy tắc AI đề xuất. Chỉ các khuôn bot tự chạy được; không có quy tắc về phí / tuổi / điều kiện.
@@ -1274,7 +1277,7 @@ async function saveRule(r,raw){
     const value=r.action=='request'?String(r.value||'').replace(/\s+/g,' ').trim().slice(0,150):null;if(r.action=='request'&&!value)return null;
     id='phrase-'+w.replace(/ /g,'-').slice(0,80);doc={kind:'phrase',phrase:w,action:r.action,value,...base};label=`"${w}" → ${PHRASE_ACTIONS[r.action]}${value?': '+value:''}`}
   else if(r.type=='plan_word'){const w=normPhrase(r.word),code=String(r.plan_code||'').trim().toUpperCase();
-    if(tooShort(w)||!/^[A-C][125]?$/.test(code))return null;
+    if(tooShort(w)||!/^[A-C][125]?$/.test(code)||MED_WORD.test(w))return null;
     id='plan-'+w.replace(/ /g,'-').slice(0,80);doc={kind:'planword',word:w,plan_code:code,...base};label=`"${w}" → gói ${code}`}
   else return null;
   if(MEMO_BAN.test(sa(label)))return null;
