@@ -464,12 +464,14 @@ const DATE_SPAN=/^\d{1,2}(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\
 const passportToken=v=>/^(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{1,63}$/i.test(v)&&!/^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}$/.test(v)&&!/^\d{1,2}[A-Z]{3}\d{2,4}$/i.test(v)&&!DATE_SPAN.test(v);
 // Số hiệu chuyến bay "VN310" không phải số hộ chiếu (trừ khi có chữ "hộ chiếu/PP" đứng trước)
 const FLIGHT_NO=/^[a-z]{2}\d{3,4}$/i;
+// Mã đặt chỗ "PNR: ABC123", "Mã đặt chỗ XYZ789", "Code booking K9ZT2P" không phải số hộ chiếu
+const PNR_LABEL=/(?:\bpnr|\bma\s*dat\s*cho|\bma\s*(?:dat\s*)?booking|\b(?:code|ma)\s*(?:dat\s*)?(?:booking|ve)|\bbooking\s*(?:code|ref|no)|\bre(?:servation|f)\s*(?:code|no)?)\s*[:#.\-=]?\s*$/i;
 function passportCandidates(text){
   const out=[];
   for(const m of text.matchAll(/\b(?:passport(?:\s*(?:no\.?|number))?|so\s+ho\s+chieu|ho\s+chieu|so\s+hc|hc|pp)\b[ \t]*([:#=]?)[ \t]*([a-z0-9][a-z0-9./-]{0,63}(?:[ \t]+\d+)*)(?![a-z0-9./-])/gi)){
     const v=passportText(m[2].trim().replace(/[.\/\-]+$/,''));if(v&&(m[1]||passportToken(v))){const s=m.index+m[0].lastIndexOf(m[2]);out.push({k:'pp',v,s,e:s+m[2].length})}}
   for(const m of text.matchAll(/(?<![a-z0-9./-])(?=[a-z0-9.-]*[a-z])(?=[a-z0-9.-]*\d)([a-z0-9][a-z0-9.-]{3,63})(?![a-z0-9./-])/gi)){const t=m[1].replace(/[.\/\-]+$/,'');
-    if(!passportToken(t)||(t.match(/\d/g)||[]).length<3||t.length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$|^\d+n\d+d$/i.test(t)||FLIGHT_NO.test(t)||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(t),s:m.index,e:m.index+m[0].length})}
+    if(!passportToken(t)||(t.match(/\d/g)||[]).length<3||t.length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$|^\d+n\d+d$/i.test(t)||FLIGHT_NO.test(t)||PNR_LABEL.test(text.slice(Math.max(0,m.index-24),m.index))||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(t),s:m.index,e:m.index+m[0].length})}
   return out;
 }
 function classifyDate(tok,before,today){
@@ -502,6 +504,8 @@ function nameEnd(words,i,n,today){
   return best&&words.slice(i+1,best).some(x=>NAME_MAYBE.has(x.w))?best:null;
 }
 function findFreePeople(n,today){
+  // lệnh sửa "sửa ngày sinh NGUYEN VAN AN thành 12/03/1986": "thành" là lệnh, không phải tên (giữ nguyên độ dài chữ)
+  n=n.replace(/(\b(?:sua|doi|cap nhat|chinh|chinh sua|thay)\s+(?:lai\s+)?(?:ngay sinh|ns|dob|ho chieu|so ho chieu|hc|so hc|passport|pp)\b[^\n]{1,60}?\s)(thanh|la|=)(?=\s*(?:\d|[a-z]\d))/g,(m,a,b)=>a+' '.repeat(b.length));
   const ents=[];
   for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/\-a-z]|\.[\da-z])/g)){
     const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today);if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
@@ -589,6 +593,10 @@ function extractPeople(text,today){
     if((m=/^([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})\s+(MR|MRS|MS|MISS|MSTR)\b((?:\s+[A-Z0-9\/.\-]+){1,4})\s*$/.exec(u))&&s==s.toUpperCase()){
       const tk=m[3].trim().split(/\s+/),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&passportToken(x));
       if(ds.length||pp.length){add({name:m[1],title:m[2],sex:TITLE_SEX[m[2].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
+    // danh xưng đứng trước họ tên (danh sách PNR): "MR NGUYEN VAN AN", "1. MRS TRAN THI BINH C7654321"
+    if((m=/^(?:\d{1,2}\s*[.\/)\-]\s*)?(MR|MRS|MS|MISS|MSTR)\.?\s+([A-Z][A-Z'\-]+(?:\s+[A-Z][A-Z'\-]+){1,5})((?:[\s,;:]+[A-Z0-9\/.\-]+){0,4})[\s,;:.]*$/.exec(u))&&s==s.toUpperCase()){
+      const tk=m[3].trim().split(/[\s,;:]+/).filter(Boolean),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&passportToken(x));
+      if(ds.length+pp.length==tk.length){add({name:m[2],title:m[1],sex:TITLE_SEX[m[1].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
     // dòng chỉ có họ tên viết hoa, chưa kèm ngày sinh / hộ chiếu: "TRAN THI MAU"
     {const w=sa(s).split(/\s+/).filter(Boolean);
       if(s&&s==s.toUpperCase()&&w.length>=2&&w.length<=5&&SURNAMES.has(w[0])&&w.every(x=>/^[a-z]+$/.test(x))&&(!w.slice(1).some(x=>NAME_STOP.has(x))||(w.length>=3&&w.slice(1).every(x=>!NAME_STOP.has(x)||LINE_MAYBE.has(x))&&w.slice(1).some(x=>!NAME_STOP.has(x))))&&!CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(w.join(' ')))&&!ATTR_NEXT.test(sa((LINES.slice(li+1).find(x=>x.trim())||'').trim()).toLowerCase())){add({name:w.join(' ').toUpperCase()});continue}}
