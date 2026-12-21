@@ -459,3 +459,19 @@ def test_ocr_returns_ticket_text_when_not_passport(monkeypatch):
     r = po.scan_document(buf.getvalue(), "image/png")
     page = r["results"][0]
     assert page["passport"] is None and "(DAD)" in page["text"]
+
+
+def test_ocr_pdf_ticket_text_fast_path(monkeypatch):
+    """PDF vé có sẵn chữ, không có dấu hiệu hộ chiếu: trả chữ ngay, không dựng ảnh / OCR (dữ liệu giả)."""
+    import pytest
+    pymupdf = pytest.importorskip("pymupdf")
+    from app import passport_ocr as po
+    monkeypatch.setattr(po, "_scan_image", lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được OCR")))
+    doc = pymupdf.open()
+    page = doc.new_page()
+    text = ("E-TICKET Vietnam Airlines\nTP. Ho Chi Minh (SGN) - Bangkok (BKK)\n18/12/2026 Chuyen bay VN605\n"
+            "Bangkok (BKK) - TP. Ho Chi Minh (SGN)\n21/12/2026 Chuyen bay VN604\n" * 3)
+    page.insert_text((40, 60), text, fontsize=9)
+    data = doc.tobytes()
+    r = po.scan_document(data, "application/pdf")
+    assert r["results"][0]["passport"] is None and "(BKK)" in r["results"][0]["text"]

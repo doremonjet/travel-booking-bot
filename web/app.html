@@ -2221,7 +2221,8 @@ async function handleTickets(tickets){
   const names=[];
   // AI đối chiếu bản đọc của quy tắc với chữ trên vé (OCR có thể đọc nhầm số, ngày, tên)
   let aiNote='';
-  if(L.sample&&$('aimode').checked){
+  // AI chỉ đối chiếu khi chữ là OCR từ ảnh (dễ sai) hoặc còn thiếu nước / ngày; PDF có sẵn chữ đọc đủ thì khỏi chờ AI
+  if(L.sample&&$('aimode').checked&&(good.some(t=>t.ocr)||!countries.length||!dep||!ret)){
     const draft={to:countries,transit:[],reg:countries.length?tkReg(countries):null,dep,ret,days:null,statedPax:null,people:[]};
     const rawT='[Chữ đọc từ vé máy bay / lịch trình (OCR, có thể lỗi chữ). CHỈ đối chiếu nước đến (mọi nước có sân bay trên vé ngoài Việt Nam, kể cả nước quá cảnh), ngày đi (ngày bay chặng đầu) và ngày về (ngày đến của chặng cuối); bỏ qua ngày đặt vé / thanh toán; KHÔNG lấy tên hành khách, để people rỗng.]\n'+good.map(t=>t.text).join('\n---\n').slice(0,6000);
     const t=typing('AI đang đối chiếu vé…');
@@ -2421,7 +2422,7 @@ async function handleImages(files){
         for(const entry of r.results||[]){
           const pageLabel=isPdf(f)?label+' trang '+entry.page:label;
           if(entry.passport)items.push({a:entry.passport,label:pageLabel});
-          else if(entry.text&&entry.text.trim().length>40)tickets.push({text:entry.text,label:pageLabel});
+          else if(entry.text&&entry.text.trim().length>40)tickets.push({text:entry.text,label:pageLabel,ocr:!isPdf(f)});
           else skipped.push(pageLabel);
         }
       }catch(e){
@@ -2429,7 +2430,7 @@ async function handleImages(files){
         lines.push(label+': '+(e&&e.message?e.message:'OCR chưa đọc được, vui lòng gửi bản rõ hơn.'));
       }finally{t.remove()}
     }
-    if(skipped.length)lines.push(skipped.join(', ')+': OCR chưa đọc được dữ liệu hộ chiếu; gửi ảnh rõ phần thông tin hoặc nhập thủ công.');
+    if(skipped.length)lines.push(skipped.join(', ')+': chưa đọc được hộ chiếu hay vé máy bay (ảnh mờ / nhỏ, hoặc máy chủ OCR quá chậm). Gửi file PDF gốc hoặc ảnh rõ hơn, hoặc gõ thông tin giúp em.');
     if(!items.length){if(tickets.length){if(lines.length)await bot(esc(lines.join('\n')));return handleTickets(tickets)}return bot(esc(lines.join('\n'))+esc(TYPE))}
     if(!S.batch&&(!S.b||S.stage=='sent')){S.b=blank();S.msgs=[];S.editing=null;resetForm();S.b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp từ ảnh hộ chiếu']})}
     const before=snapOf(S.b),allNotes=[],batchHits=[],multi=items.length>1;let got=0;

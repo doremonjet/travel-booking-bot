@@ -12,6 +12,9 @@ from threading import Lock
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 10 * 1024 * 1024
 MAX_PAGES = 10
+# Render gói Free rất ít CPU: Tesseract một ảnh lớn có thể mất 20–40 giây, quá giờ thì trả rỗng
+OCR_TIMEOUT = int(os.environ.get("OCR_TIMEOUT", "45") or 45)
+_MRZ_HINT = re.compile(r"P[<A-Z][A-Z]{3}|<<<|PASSPORT|HO CHIEU|HỘ CHIẾU|PASSEPORT", re.I)
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 _lock = Lock()
 _reader = None
@@ -198,13 +201,14 @@ def _tesseract_text(data):
             if img.width * img.height > 16000000:
                 return ""
             img = ImageOps.exif_transpose(img)
-            img.thumbnail((2000, 2000))
+            img.thumbnail((1800, 1800))
             with io.BytesIO() as buf:
                 img.convert("L").save(buf, format="PNG")
                 image = buf.getvalue()
         env = dict(os.environ, OMP_THREAD_LIMIT="1")
         result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng+vie", "--psm", "6"], input=image,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=12, check=False)
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                timeout=OCR_TIMEOUT, check=False)
         return result.stdout.decode("utf-8", errors="replace") if result.returncode == 0 else ""
     except Exception:
         return ""
@@ -269,10 +273,15 @@ def scan_document(data, media_type):
                 result, txt = None, []
                 try:
                     page = doc[i]
+                    layer = page.get_text("text") or ""
+                    # PDF có sẵn chữ (vé điện tử, lịch trình) và không có dấu hiệu hộ chiếu: đọc thẳng chữ, khỏi dựng ảnh / OCR
+                    if len(layer.strip()) >= 200 and not _MRZ_HINT.search(layer):
+                        results.append({"page": i + 1, "passport": None, "text": layer.strip()[:MAX_TEXT_CHARS]})
+                        continue
                     rect = page.rect
                     scale = min(3.0, 2200.0 / max(rect.width, rect.height))
                     pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csRGB, alpha=False)
-                    result = _scan_image(pix.tobytes("png"), page.get_text("text"), want_text=txt)
+                    result = _scan_image(pix.tobytes("png"), layer, want_text=txt)
                     del pix
                 except OCRError:
                     raise
