@@ -440,3 +440,22 @@ def test_backup_learning_to_github(monkeypatch, tmp_path):
     finally:
         store.reset_for_tests(old_path)
         srv.shutdown()
+
+
+def test_ocr_returns_ticket_text_when_not_passport(monkeypatch):
+    """Ảnh vé máy bay (không phải hộ chiếu): trả chữ của trang để trang web đọc hành trình (dữ liệu giả)."""
+    from app import passport_ocr as po
+    fake = "E-TICKET\n01 (MR) NGUYEN VAN AN\nDa Nang (DAD) Seoul, South Korea (ICN)\nFriday, 25/12/2026"
+
+    class NoMRZ:
+        def get_details(self, *a, **k):
+            raise ValueError("no mrz")
+    monkeypatch.setattr(po, "_get_reader", lambda: NoMRZ())
+    monkeypatch.setattr(po, "_tesseract_text", lambda data: fake)
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 40), "white").save(buf, format="PNG")
+    r = po.scan_document(buf.getvalue(), "image/png")
+    page = r["results"][0]
+    assert page["passport"] is None and "(DAD)" in page["text"]

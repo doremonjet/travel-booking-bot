@@ -2150,6 +2150,113 @@ function parseMRZ(l1,l2){
   let sur=null,giv=null;if(/^P/.test(l1)){const nm=l1.slice(5).split('<<');sur=(nm[0]||'').replace(/</g,' ').trim();giv=(nm.slice(1).join(' ')||'').replace(/</g,' ').replace(/\s+/g,' ').trim()}
   return{passport:pp.replace(/</g,''),dob:d(dob,true),expiry:d(exp,false),sex:{M:'M',F:'F'}[l2[20]]||null,nat:l2.slice(10,13),sur,giv,ok,valid:ok.pp&&ok.dob&&ok.exp};
 }
+// ===================== VÉ ĐIỆN TỬ (PDF / ảnh): đọc hành trình, đối chiếu với đơn =====================
+// Máy chủ trả chữ của trang không phải hộ chiếu (lớp chữ PDF hoặc Tesseract). Bot tìm mã sân bay, ngày bay, tên hành khách.
+const TK_SKIP=/(ngay dat|booking date|issue date|ngay xuat|ngay mua|payment|thanh toan|ngay sinh|date of birth|\bdob\b|het han|expir|bestellung|buchungs|tong tien|gia ve)/;
+const TK_MON={jan:1,january:1,januar:1,feb:2,february:2,februar:2,mar:3,march:3,marz:3,maerz:3,apr:4,april:4,may:5,mai:5,jun:6,june:6,juni:6,jul:7,july:7,juli:7,aug:8,august:8,sep:9,sept:9,september:9,oct:10,october:10,okt:10,oktober:10,nov:11,november:11,dec:12,december:12,dez:12,dezember:12};
+const TK_TITLE='(?:MR|MRS|MS|MISS|MSTR|ONG|BA|ANH|CHI|BE|CHAU)';
+const TK_WD=[[/\bchu nhat\b|\bsun(day)?\b|\bsonntag\b/,0],[/\bthu hai\b|\bmon(day)?\b|\bmontag\b/,1],[/\bthu ba\b|\btue(s|sday)?\b|\bdienstag\b/,2],[/\bthu tu\b|\bwed(nesday)?\b|\bmittwoch\b/,3],
+  [/\bthu nam\b|\bthu(rs|rsday)?\b(?! ba| hai| tu| nam| sau| bay)|\bdonnerstag\b/,4],[/\bthu sau\b|\bfri(day)?\b|\bfreitag\b/,5],[/\bthu bay\b|\bsat(urday)?\b|\bsamstag\b/,6]];
+const tkWeekday=s=>{const hit=TK_WD.filter(([re])=>re.test(s));return hit.length==1?hit[0][1]:null};
+function tkName(tokens){
+  let t=tokens.filter(w=>w&&!new RegExp('^'+TK_TITLE+'$').test(w)&&/^[A-Z]{1,12}$/.test(w));
+  if(t.length<2||t.length>6)return null;
+  // "MR VAN DON NGUYEN" (tên trước, họ sau) -> "NGUYEN VAN DON"
+  if(!SURNAMES.has(t[0].toLowerCase())&&SURNAMES.has(t[t.length-1].toLowerCase()))t=[t[t.length-1],...t.slice(0,-1)];
+  return t.join(' ');
+}
+const deAcc=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D');
+function readTicket(text){
+  const today=todayD(),codes=[],raw=[],names=[];let pnr=null,skipNext=false;
+  for(const line0 of String(text||'').split(/\r?\n/)){
+    if(!line0.trim())continue;
+    const line=line0,L=deAcc(line),U=L.toUpperCase(),low=L.toLowerCase();let m;
+    // "Itinerary issue date:" / "Ngày đặt:" đứng riêng một dòng: ngày ở dòng kế tiếp cũng bỏ
+    const skip=TK_SKIP.test(low)||skipNext;skipNext=TK_SKIP.test(low)&&!/\d{1,2}[\/.\-\s][a-z0-9]/.test(low.replace(TK_SKIP,''));
+    for(const m of L.matchAll(/\(([A-Z]{3})(?=[)\s\-])|\b([A-Z]{3})\b/g)){const c=m[1]||m[2];if(CD.AP[c]||VNA.has(c))codes.push(c)}
+    if(!pnr&&(m=/(?:pnr|ma dat cho|booking reference|reservation number|confirmation|airline code)\s*[:\-]?\s*([A-Z0-9]{6})\b/i.exec(L)))pnr=m[1].toUpperCase();
+    if(!skip){
+      for(const m of low.matchAll(/(?<![\d\/])(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2})(?!\d)/g)){
+        // OCR đọc nhầm số (21 -> 24): thứ ghi cạnh ngày không khớp thì bỏ ngày đó
+        const wd=tkWeekday(low.slice(Math.max(0,m.index-16),m.index)+' '+low.slice(m.index+m[0].length,m.index+m[0].length+16)),dt=mk(+m[3],+m[2],+m[1]);
+        if(wd!=null&&dt&&dt.getDay()!=wd)continue;raw.push({d:+m[1],m:+m[2],y:+m[3]})}
+      for(const m of low.matchAll(/\b([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(20\d{2})\b/g))if(TK_MON[m[1]])raw.push({d:+m[2],m:TK_MON[m[1]],y:+m[3]});
+      for(const m of low.matchAll(/\b(\d{1,2})\.?\s+([a-z]{3,9})\.?,?\s+(20\d{2})\b/g))if(TK_MON[m[2]])raw.push({d:+m[1],m:TK_MON[m[2]],y:+m[3]});
+      for(const m of low.matchAll(/\b(?:departs?|arrives?|abflug|ankunft)\b[,\s]*(?:[a-z]{3},?\s+)?([a-z]{3,9})\s+(\d{1,2})\b(?!,?\s*20\d{2})/g))if(TK_MON[m[1]])raw.push({d:+m[2],m:TK_MON[m[1]],y:null});
+    }
+    // "(MR) NGUYEN HAI THAI", "(Ông) TRUONG VAN HANH"
+    if(m=new RegExp('\\(\\s*'+TK_TITLE+'\\s*\\)\\s*([A-Z][A-Z ]{3,48})').exec(U)){const n=tkName(m[1].trim().split(/\s+/));if(n)names.push(n)}
+    // "NGUYEN, THI MEN MS 2053…", "NGUYEN/VAN LONG MR" (chữ in hoa trong vé gốc)
+    else if(m=/^\s*(?:\d{1,2}\s+)?([A-Z]{2,12})\s*[,\/]\s*([A-Z][A-Z ]{1,40}?)(?:\s+(?:MR|MRS|MS|MISS|MSTR))?(?=\s+\d|\s+[A-Z0-9]{6}\b|\s*$|\s{2,})/.exec(L)){
+      if(line===line.toUpperCase()||/^[A-Z ,\/]+$/.test(m[0])){const n=tkName([m[1],...m[2].trim().split(/\s+/)]);if(n)names.push(n)}}
+    // "MR VAN DON NGUYEN", "MRS THI LIEU PHAM" (tên đứng sau danh xưng)
+    else if(m=/^\s*(?:Name\s+|NAME\s+)?(MR|MRS|MS|MISS|MSTR)\s+((?:[A-Z]{1,12}(?:\s+|$)){2,6})/.exec(L)){const n=tkName(m[2].trim().split(/\s+/));if(n)names.push(n)}
+  }
+  // năm cho ngày không ghi năm ("Departs Sun, Dec 27"): theo ngày đứng trước, qua tháng nhỏ hơn thì sang năm sau
+  let y=null;const ds=[];
+  for(const x of raw){if(x.y)y=x.y;let yy=x.y||y||today.getFullYear();if(!x.y&&ds.length){const p=ds[ds.length-1];if(x.m<p.getMonth()+1)yy=p.getFullYear()+1;else yy=p.getFullYear()}
+    const d=mk(yy,x.m,x.d);if(d&&d.getDate()==x.d&&dayDiff(d,today)>=-30&&dayDiff(d,today)<=500)ds.push(d)}
+  const foreign=codes.filter(c=>!VNA.has(c)),countries=[...new Set(foreign.map(c=>CD.AP[c]).filter(Boolean))];
+  if(!countries.length){const t=String(text||'').split(/\r?\n/).filter(l=>!/(tax|company|joint stock|cong ty|province|address|dia chi|district|hoa don|invoice)/i.test(deAcc(l))).join('\n');
+    const f=findCountries(' '+sa(t).toLowerCase()+' ');countries.push(...f.to)}
+  const dep=ds.length?new Date(Math.min(...ds)):null,ret=ds.length>1?new Date(Math.max(...ds)):null;
+  const uniq=[];for(const n of names){const k=n.split(' ').sort().join(' ');if(!uniq.some(u=>u.split(' ').sort().join(' ')==k))uniq.push(n)}
+  return{countries,dep,ret,names:uniq,pnr,codes:[...new Set(codes)],ok:!!(countries.length&&dep)};
+}
+const tkReg=to=>to.map(c=>(CD.C[c]||[])[0]).filter(Boolean).reduce((x,y)=>RANK[y]>RANK[x]?y:x,'SEA');
+async function handleTickets(tickets){
+  // gộp các trang / file vé: cùng một chuyến (vé đi + vé về gửi riêng) thì ghép thành một hành trình
+  const all=tickets.map(t=>({...t,r:readTicket(t.text)}));
+  const good=all.filter(t=>t.r.ok||t.r.countries.length);
+  if(!good.length)return bot(`${esc(all.map(t=>t.label).join(', '))}: chưa đọc được hộ chiếu hay hành trình vé máy bay. Anh/chị gửi bản rõ hơn hoặc gõ hành trình giúp em.`);
+  let countries=[...new Set(good.flatMap(t=>t.r.countries))];const dts=good.flatMap(t=>[t.r.dep,t.r.ret]).filter(Boolean);
+  let dep=dts.length?new Date(Math.min(...dts)):null,ret=dts.length>1?new Date(Math.max(...dts)):null;
+  // Theo anh Đạt: từ vé chỉ lấy ngày đi, ngày về và nước đến; KHÔNG lấy tên hành khách trên vé
+  const names=[];
+  // AI đối chiếu bản đọc của quy tắc với chữ trên vé (OCR có thể đọc nhầm số, ngày, tên)
+  let aiNote='';
+  if(L.sample&&$('aimode').checked){
+    const draft={to:countries,transit:[],reg:countries.length?tkReg(countries):null,dep,ret,days:null,statedPax:null,people:[]};
+    const rawT='[Chữ đọc từ vé máy bay / lịch trình (OCR, có thể lỗi chữ). CHỈ đối chiếu nước đến (mọi nước có sân bay trên vé ngoài Việt Nam, kể cả nước quá cảnh), ngày đi (ngày bay chặng đầu) và ngày về (ngày đến của chặng cuối); bỏ qua ngày đặt vé / thanh toán; KHÔNG lấy tên hành khách, để people rỗng.]\n'+good.map(t=>t.text).join('\n---\n').slice(0,6000);
+    const t=typing('AI đang đối chiếu vé…');
+    try{const c=await aiCommand(rawT,draft);
+      if(c&&c.ok===false&&c.data){const d=overlayDraft(draft,c.data),ch=[];
+        const to=(d.countries||[]).map(x=>Object.keys(CD.C).find(k=>sa(k)==sa(x))||x).filter(Boolean);
+        if(to.length&&to.join()!=countries.join()){ch.push('nước: '+to.join(', '));countries=to}
+        const d1=fromIso(d.depart),d2=fromIso(d.return);
+        if(d1&&+d1!=+dep){ch.push('ngày đi: '+fd(d1));dep=d1}if(d2&&+d2!=+ret){ch.push('ngày về: '+fd(d2));ret=d2}
+        aiNote=ch.length?'\n🤖 AI sửa theo chữ trên vé: '+ch.join('; '):'';
+      }else if(c&&c.ok===true)aiNote='\n🤖 AI đối chiếu: khớp';
+    }catch(e){aiNote='\n<small>AI chưa đối chiếu được ('+esc(aiWhy(e).short.replace(/[()]/g,'').trim())+')</small>'}
+    t.remove();
+  }
+  const pnrs=[...new Set(good.map(t=>t.r.pnr).filter(Boolean))];
+  const sum=`${countries.join(', ')||'?'} · ${dep?fd(dep):'?'} → ${ret?fd(ret):'?'}${dep&&ret?` (${dayDiff(ret,dep)+1} ngày)`:''}`;
+  const head=`<span class="src">Vé điện tử · ${esc(good.map(t=>t.label).join(', '))} · file không được lưu</span>🎫 ${esc(sum)}${pnrs.length?`\nMã đặt chỗ: ${esc(pnrs.join(', '))}`:''}${aiNote}`;
+  const b=S.b;
+  // chưa có đơn (hoặc đơn đã gửi): tạo booking từ vé
+  if(!b||S.stage=='sent'||(!b.to.length&&!b.reg&&!b.dep&&!b.people.length)){
+    await bot(head+'\nEm tạo booking từ vé:');
+    const msg=`Vé máy bay: đi ${countries.join(', ')}${dep?` từ ${fd(dep)}`:''}${ret?` đến ${fd(ret)}`:''}`;
+    S.src=null;return route(msg);
+  }
+  // đã có đơn: đối chiếu
+  const diff=[],cur=new Set(b.to);
+  const miss=countries.filter(c=>!cur.has(c)&&!(b.transit||[]).includes(c));
+  if(miss.length)diff.push(`nước trên vé chưa có trong đơn: ${miss.join(', ')}`);
+  if(dep&&b.dep&&+dep!=+b.dep)diff.push(`ngày đi: đơn ${fd(b.dep)} · vé ${fd(dep)}`);
+  if(ret&&b.ret&&+ret!=+b.ret)diff.push(`ngày về: đơn ${fd(b.ret)} · vé ${fd(ret)}`);
+  if(ret&&!b.ret&&b.dep&&b.days&&dayDiff(ret,b.dep)+1!=b.days)diff.push(`số ngày: đơn ${b.days} · vé ${dayDiff(ret,b.dep)+1}`);
+  const apply=()=>applyEdit(x=>{if(countries.length){x.to=countries;x.transit=[];x.reg=tkReg(countries);x.inbound=null}
+      if(dep)x.dep=dep;if(ret){x.ret=ret;x.days=null}
+},'Sửa đơn theo vé điện tử (nước đến, ngày đi, ngày về)');
+  if(!diff.length){
+    if((!b.to.length&&countries.length)||(!b.dep&&dep)||(!b.ret&&!b.days&&ret))return apply();
+    return bot(head+'\n✅ Vé khớp với đơn đang làm (nước đến, ngày đi, ngày về).');
+  }
+  return bot(head+'\n⚠ Khác với đơn đang làm:\n• '+esc(diff.join('\n• ')),{btns:[['Sửa đơn theo vé',()=>apply(),1],['Giữ đơn như cũ',()=>bot('Dạ, em giữ đơn như cũ.')]]});
+}
+window.__readTicket=readTicket;
 async function readPassport(blob){
   const mediaType=isPdf(blob)?'application/pdf':(blob.type||'image/jpeg');
   const r=await fetch('/api/ocr/passport',{method:'POST',headers:{'Content-Type':mediaType},body:blob,credentials:'same-origin'});
@@ -2298,7 +2405,7 @@ async function handleImages(files){
       else{const u=URL.createObjectURL(f);addMsg('me',`<span class="fw">↪ Ảnh hộ chiếu</span><img class="thumb" src="${u}" alt="Ảnh hộ chiếu đại lý gửi">`)}}
     const TYPE='\n\nTạm thời anh/chị gõ mỗi khách một dòng, ví dụ:\nNGUYEN VAN AN MR 12/03/1990 C1234567';
     // Đọc mỗi file một lượt qua API, giữ từng trang PDF thành mục riêng.
-    const items=[],lines=[],skipped=[];let ni=0;
+    const items=[],lines=[],skipped=[],tickets=[];let ni=0;
     for(const f of files){
       const label=isPdf(f)?(f.name||'PDF'):(fromZip.has(f)?f.name:files.length>1?'Ảnh '+(++ni):'Ảnh');
       const t=typing('OCR '+(files.indexOf(f)+1)+'/'+files.length+' · '+label+'…');
@@ -2308,6 +2415,7 @@ async function handleImages(files){
         for(const entry of r.results||[]){
           const pageLabel=isPdf(f)?label+' trang '+entry.page:label;
           if(entry.passport)items.push({a:entry.passport,label:pageLabel});
+          else if(entry.text&&entry.text.trim().length>40)tickets.push({text:entry.text,label:pageLabel});
           else skipped.push(pageLabel);
         }
       }catch(e){
@@ -2316,7 +2424,7 @@ async function handleImages(files){
       }finally{t.remove()}
     }
     if(skipped.length)lines.push(skipped.join(', ')+': OCR chưa đọc được dữ liệu hộ chiếu; gửi ảnh rõ phần thông tin hoặc nhập thủ công.');
-    if(!items.length)return bot(esc(lines.join('\n'))+esc(TYPE));
+    if(!items.length){if(tickets.length){if(lines.length)await bot(esc(lines.join('\n')));return handleTickets(tickets)}return bot(esc(lines.join('\n'))+esc(TYPE))}
     if(!S.batch&&(!S.b||S.stage=='sent')){S.b=blank();S.msgs=[];S.editing=null;resetForm();S.b.hist.push({at:Date.now(),by:'Bot',changes:['Tạo booking nháp từ ảnh hộ chiếu']})}
     const before=snapOf(S.b),allNotes=[],batchHits=[],multi=items.length>1;let got=0;
     for(let i=0;i<items.length;i++){
@@ -2342,7 +2450,8 @@ async function handleImages(files){
     finalize(S.b,todayD());track(S.b,before,'OCR (hộ chiếu)');S.stage='collect';
     S.src='OCR đọc hộ chiếu';
     await bot(`<span class="src">OCR đọc hộ chiếu · ảnh, PDF không được lưu</span>${head}`);
-    return respond();
+    await respond();
+    if(tickets.length)await handleTickets(tickets);
   }finally{busy=false;chips()}
 }
 $('img').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';handleImages(f)});

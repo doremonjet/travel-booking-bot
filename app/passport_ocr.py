@@ -210,7 +210,12 @@ def _tesseract_text(data):
         return ""
 
 
-def _scan_image(data, text_layer=""):
+MAX_TEXT_CHARS = 8000
+
+
+def _scan_image(data, text_layer="", want_text=None):
+    """Trả kết quả hộ chiếu (hoặc None). want_text: list để nhận chữ của trang khi KHÔNG phải hộ chiếu
+    (vé điện tử, lịch trình…) – ưu tiên lớp chữ PDF, không có thì Tesseract. Không ghi chữ ra log / file."""
     try:
         result = passport_result(_get_reader().get_details(data, input_type="bytes"))
         if result:
@@ -218,7 +223,14 @@ def _scan_image(data, text_layer=""):
     except Exception:
         # Không ghi ảnh, MRZ hay thông tin khách vào log lỗi.
         pass
-    return visual_result(text_layer, "pdf_text") or visual_result(_tesseract_text(data))
+    found = visual_result(text_layer, "pdf_text")
+    if found:
+        return found
+    ocr = "" if len((text_layer or "").strip()) >= 200 else _tesseract_text(data)   # PDF có sẵn chữ (vé điện tử): khỏi OCR
+    found = visual_result(ocr)
+    if not found and want_text is not None:
+        want_text.append(((text_layer or "").strip() or ocr.strip())[:MAX_TEXT_CHARS])
+    return found
 
 
 def scan_document(data, media_type):
@@ -239,8 +251,10 @@ def scan_document(data, media_type):
         raise OCRError("ocr_busy", "OCR đang xử lý tệp khác, thử lại sau.", 429)
     try:
         if not pdf:
+            txt = []
+            res = _scan_image(data, want_text=txt)
             return {"total_pages": 1, "processed_pages": 1,
-                    "results": [{"page": 1, "passport": _scan_image(data)}]}
+                    "results": [{"page": 1, "passport": res, **({"text": txt[0]} if txt and txt[0] else {})}]}
         try:
             import pymupdf
             doc = pymupdf.open(stream=data, filetype="pdf")
@@ -252,19 +266,19 @@ def scan_document(data, media_type):
             total = len(doc)
             results = []
             for i in range(min(total, MAX_PAGES)):
-                result = None
+                result, txt = None, []
                 try:
                     page = doc[i]
                     rect = page.rect
                     scale = min(3.0, 2200.0 / max(rect.width, rect.height))
                     pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csRGB, alpha=False)
-                    result = _scan_image(pix.tobytes("png"), page.get_text("text"))
+                    result = _scan_image(pix.tobytes("png"), page.get_text("text"), want_text=txt)
                     del pix
                 except OCRError:
                     raise
                 except Exception:
                     pass
-                results.append({"page": i + 1, "passport": result})
+                results.append({"page": i + 1, "passport": result, **({"text": txt[0]} if txt and txt[0] else {})})
             return {"total_pages": total, "processed_pages": len(results), "results": results}
     finally:
         _lock.release()

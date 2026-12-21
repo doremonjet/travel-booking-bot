@@ -185,6 +185,13 @@ Khi AI sửa theo lời người dùng, ngoài câu ghi nhớ (`memo`, chỉ AI 
 
 Quy tắc / ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho đại lý đó đến khi PCV duyệt (máy chủ ép `verified=false` với kind memo / phrase / planword). Không có quy tắc về phí, độ tuổi, điều kiện bảo hiểm. Gõ "bot nhớ gì" để xem / quên / duyệt. Phần AI vẫn trả `requests` (yêu cầu thêm cho PCV), `question` (hỏi lại; chưa trả lời thì không tự gửi PCV).
 
+## Vé điện tử (PDF / ảnh): xác nhận hành trình
+
+Gửi vé máy bay / lịch trình như gửi ảnh hộ chiếu. Trang nào không phải hộ chiếu thì máy chủ (`/api/ocr/passport`) trả thêm `text` của trang: PDF dùng lớp chữ có sẵn (không OCR), ảnh dùng Tesseract; không lưu file, không ghi log. Trang web (`readTicket`) tìm mã sân bay ("(ICN)", "HAN -> NRT"), ngày bay (dd/mm/yyyy, "Feb 03, 2027", "22 Dec 2026", "18 Dezember, 2026", "Departs Sun, Dec 27"…; bỏ ngày đặt vé / xuất vé / thanh toán; ngày lệch với thứ ghi cạnh – thường do OCR đọc nhầm số – bị bỏ) và chỉ lấy **nước đến (gồm nước quá cảnh), ngày đi (chặng đầu), ngày về (chặng cuối)**. **Không lấy tên hành khách trên vé** (theo anh Đạt). Nhiều file vé (vé đi + vé về) gửi cùng lúc được ghép thành một hành trình. Bật AI thì AI đối chiếu với chữ trên vé.
+
+- Chưa có đơn → tạo booking từ vé (nước, ngày đi, ngày về).
+- Đã có đơn → so sánh: khớp ("✅ Vé khớp với đơn đang làm") hoặc liệt kê chỗ khác kèm nút **Sửa đơn theo vé** / **Giữ đơn như cũ**.
+
 ## Đọc danh sách khách từ file Excel (rooming list)
 
 Đính kèm file .xlsx (hoặc để trong ZIP). Máy chủ đọc bằng openpyxl trong bộ nhớ, không lưu file (tối đa 5MB, 5 sheet, 400 dòng, 30 file/giờ/người dùng; API /api/sheet/parse). Trang tự tìm dòng tiêu đề (Họ tên / Họ + Tên, Giới tính, Ngày sinh, Số hộ chiếu, Ngày hết hạn…), dòng tiêu đề không cần nằm ở dòng 1. Mỗi khách được ghép thành một dòng rồi đọc như tin nhắn, gộp vào booking đang làm. File .xls đời cũ: lưu lại thành .xlsx.
