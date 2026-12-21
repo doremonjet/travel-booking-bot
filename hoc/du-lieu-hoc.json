@@ -1,6 +1,6 @@
 {
  "version": 1,
- "saved_at": 1797873937,
+ "saved_at": 1797874043,
  "lessons": [
   {
    "id": "mbsj134",
@@ -16,11 +16,11 @@
      "dep": "2026-12-29",
      "ret": "2027-01-12",
      "pax": null,
-     "planCode": "CƠ BẢN",
+     "planCode": "C",
      "people": null
     },
     "today": "2026-12-22",
-    "at": 1797873923083
+    "at": 1797874028205
    }
   },
   {
@@ -1325,6 +1325,45 @@
     "source": "ai-rule",
     "at": 1797873921494,
     "example": "Bỏ sự cố bất ngờ đj"
+   }
+  },
+  {
+   "id": "memo-mxxjr018",
+   "data": {
+    "kind": "memo",
+    "text": "Cụm từ 'chưa thấy bỏ' được hiểu là yêu cầu kiểm tra lại việc thực hiện bỏ sự cố bất ngờ.",
+    "example": "Kiểm tra lại chưa thấy bỏ",
+    "by": "admin",
+    "verified": true,
+    "source": "chat",
+    "at": 1797873983469
+   }
+  },
+  {
+   "id": "phrase-chua-thay-bo",
+   "data": {
+    "kind": "phrase",
+    "phrase": "chua thay bo",
+    "action": "request",
+    "value": "Bỏ sự cố bất ngờ",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797873984050,
+    "example": "Kiểm tra lại chưa thấy bỏ"
+   }
+  },
+  {
+   "id": "plan-van-plan-c-kia",
+   "data": {
+    "kind": "planword",
+    "word": "van plan c kia",
+    "plan_code": "C",
+    "by": "admin",
+    "verified": true,
+    "source": "ai-rule",
+    "at": 1797874026808,
+    "example": "Sự cố bất ngờ vẫn Plan C kìa"
    }
   }
  ]
