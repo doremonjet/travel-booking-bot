@@ -39,7 +39,8 @@ def fee_cell(row, days):
 
 
 def mk_plan(cls, pa, inc, car=False):
-    return {"cls": cls, "med": MEDV[cls], "pa": pa, "inc": inc, "car": car}
+    # Sự cố bất ngờ luôn cùng hạng với y tế (anh Đạt chốt 22/12/2026); inc chỉ còn nghĩa có / không
+    return {"cls": cls, "med": MEDV[cls], "pa": pa, "inc": cls if inc else None, "car": car}
 
 
 # Gói đại lý hay gọi (khớp báo giá thật): C = y tế C + tai nạn 400tr + sự cố C; A = y tế A + tai nạn 5 tỷ + sự cố A.
@@ -51,8 +52,10 @@ PLANS = [mk_plan(c, pa, inc) for c in "CBA" for pa in (400, 1000, 2000, 5000) fo
 
 
 def norm_plan(p):
-    if not p or p.get("cls"):
+    if not p:
         return p
+    if p.get("cls"):
+        return {**p, "inc": p["cls"]} if p.get("inc") and p["inc"] != p["cls"] else p
     cls = {2: "A", 1.5: "B", 1: "C"}.get(p.get("med"), "C")
     return mk_plan(cls, p.get("pa") or 400, cls if p.get("extra") else None)
 
