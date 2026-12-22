@@ -294,7 +294,7 @@ function normalizeText(text){
   t=t.replace(/(?<![\p{L}\p{N}_])SG(\s*[-–]\s*[^\n\d]{2,30}?\s*[-–]\s*)SG(?![\p{L}\p{N}_])/gu,'Sài Gòn$1Sài Gòn');
   t=t.replace(/(?<![\p{L}\p{N}_])(từ|về(?:[ ]+(?:tới|đến|lại))?)[ ]+SG(?![\p{L}\p{N}_])/giu,'$1 Sài Gòn');
   // "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
-  t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm)[ ]|(?<![\p{L}\p{N}_])(?:chuyến|lần|đợt|trip)[ ]*\d{1,2}[ ]*:[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
+  t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm|khách|bay|dl)[ ]|(?<![\p{L}\p{N}_])(?:chuyến|lần|đợt|trip)[ ]*\d{1,2}[ ]*:[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])|(?:ngày|từ)[ ]+(?:ngày[ ]+)?\d))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)(Áo|Bỉ|Séc)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và)(?![\p{L}\p{N}_])))/gu,(m,a,c)=>a+{'Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc'}[c]);
   // "Nước: Hàn", "Điểm đến: Mỹ", "Quốc gia: Anh"
@@ -415,7 +415,8 @@ function prepare(text,today=todayD()){
   // "dời ngày đi từ 5/3 sang 8/3", "đổi 5-9/3 sang 8-12/3": chỉ lấy ngày mới
   const dd='\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?';
   n=n.replace(new RegExp(`\\b((?:doi|chuyen|lui)\\s+(?:lich\\s+)?(?:ngay\\s+)?(?:(?:di|ve|bay|khoi hanh)\\s+)?)(?:tu\\s+)?(?:ngay\\s+)?${dd}(?:\\s*-\\s*${dd})?\\s+(?:sang|thanh|qua)\\s+(?:ngay\\s+)?(?=\\d{1,2}[/.]\\d)`,'g'),'$1');
-  return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem');
+  return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem')
+    .replace(/\b(\d{1,2})n(?=\s+(?:tu|khoi hanh|xuat phat|bat dau)(?:\s+ngay)?\s+\d)/g,'$1 ngay');   // "12N từ 03/04" = 12 ngày
 }
 // Ý, Bỉ, Áo, Séc, Đức trong chuỗi nước châu Âu: "Pháp - Ý - Bỉ", "Pháp Ý Thụy Sĩ", "Đức, Áo, Séc"
 function euChain(n){
@@ -428,7 +429,7 @@ function euChain(n){
     const endOk=/^\s*(?:$|\d|[,.;()\n]|(?:goi|hang|plan|cho|tu|khoi|bay|kh|trong|va|di|ngay)\b)/.test(n.slice(m.index+m[0].length));
     toks.forEach(([t,s,e],k)=>{
       if(!EU_SHORT[t])return;
-      if(k==toks.length-1){const spaced=!n.slice(toks[k-1][2],s).trim();if(!endOk||(spaced&&t!='y'))return}   // "đi Pháp, bị trễ", "đi Đức, y tế 2 tỷ": không phải nước
+      if(k==toks.length-1){const spaced=!n.slice(toks[k-1][2],s).trim();if(!endOk||(spaced&&t!='y'&&t!='sec'))return}   // "đi Pháp, bị trễ", "đi Đức, y tế 2 tỷ": không phải nước
       else if(k==0&&!n.slice(e,toks[1][1]).trim()&&!led)return;
       out.push([EU_SHORT[t],s])})}
   return out;
@@ -932,7 +933,7 @@ function extract(text,today=todayD()){
   total=countTotal(n);
   big=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\bnguoi lon\s*[:=]\s*(\d{1,2})\b/g);
   kids=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))||sum(/\btre em\s*[:=]\s*(\d{1,2})\b/g);
-  if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|pax(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
+  if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|(?:pax|khach)(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
   if(!ad&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
