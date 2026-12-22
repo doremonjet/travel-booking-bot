@@ -89,7 +89,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,textarea:focus-visible,i
       <label id="aiw" hidden><input type="checkbox" id="aimode" checked> Tự gọi AI khi quy tắc chưa chắc</label>
       <label><input type="checkbox" id="auto" checked> Đủ thông tin thì gửi PCV ngay</label>
     </div>
-    <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh, PDF hoặc ZIP hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
+    <form class="inp" id="f"><label class="att" title="Gửi ảnh, PDF, Word, Excel hoặc file ZIP (hoặc dán / kéo thả vào khung chat)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span class="sr">Ảnh hoặc PDF hộ chiếu</span><input type="file" id="img" accept="image/*,application/pdf,.pdf,.zip,application/zip,.txt,.csv,.xlsx,.docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></label><textarea id="t" placeholder="Dán tin nhắn, ảnh, PDF hoặc ZIP hộ chiếu…" aria-label="Tin nhắn"></textarea><button>Gửi</button></form>
   </div>
 </section>
 
@@ -703,7 +703,29 @@ function routeLine(text){
   return null;
 }
 // Một tin nhiều nhóm khách, ngăn bằng dòng ===, ---, ***, ___
-function splitBatch(text){const b=text.split(/^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$/m).map(x=>x.trim()).filter(Boolean);return b.length>=2?b:splitTrips(text)}
+// Nhiều mã đặt chỗ GDS dán liền nhau (file Word / tin nhắn của đại lý vé): mỗi mã đặt chỗ là một đơn;
+// vé đi và vé về cùng một khách ở hai mã khác nhau thì gộp lại (cùng danh sách tên)
+const GDS_NAME=/^\s*\d{1,2}\.\d\s*[A-Z][A-Z]*\/[A-Z]/;
+function splitPnr(text){
+  const lines=text.split(/\r?\n/);if(lines.filter(l=>GDS_NAME.test(l)).length<2)return null;
+  const blocks=[];let cur=null;
+  const isPnr=l=>/^\s*(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6}\s*$/.test(l);
+  for(const l of lines){
+    if(/^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$/.test(l)||!l.trim())continue;
+    if(isPnr(l)||(GDS_NAME.test(l)&&cur&&cur.names.length&&cur.segs)){cur={lines:[],names:[],segs:0};blocks.push(cur)}
+    if(!cur){cur={lines:[],names:[],segs:0};blocks.push(cur)}
+    cur.lines.push(l);
+    if(GDS_NAME.test(l))for(const m of l.matchAll(/\d{1,2}\.\d\s*([A-Z]+)\/([A-Z ]+?)(?=\s+\d{1,2}\.\d|\s*$|\s{2,})/g))cur.names.push((m[1]+' '+m[2]).replace(/\s+(MR|MRS|MS|MSTR|MISS)$/,'').trim());
+    if(/^\s*\d{1,2}\s+[A-Z0-9]{2}\s*\d{1,4}[A-Z]?\s+\d{1,2}[A-Z]{3}\b/.test(l))cur.segs++;
+  }
+  const out=[];
+  for(const b of blocks.filter(b=>b.names.length||b.segs)){
+    const key=b.names.slice().sort().join('|'),same=key&&out.find(o=>o.key==key);
+    if(same)same.lines.push(...b.lines);else out.push({key,lines:b.lines.slice()});
+  }
+  return out.length>=2?out.map(o=>o.lines.join('\n')):null;
+}
+function splitBatch(text){const pn=splitPnr(text);if(pn)return pn;const b=text.split(/^\s*(?:={3,}|-{3,}|\*{3,}|_{3,})\s*$/m).map(x=>x.trim()).filter(Boolean);return b.length>=2?b:splitTrips(text)}
 // Một tin nhiều chuyến đi riêng ("đi Hàn 2 lần: 5/1-10/1 và 20/2-25/2", "Chuyến 1: … / Chuyến 2: …") -> mỗi chuyến một đơn (anh Đạt chốt 21/12/2026)
 const TRIP_RANGE=/(?<![\d\/.])\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?\s*(?:-|–|>|đến|den|tới|toi)\s*\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?(?![\d\/])/i;
 function splitTrips(text){
@@ -2383,10 +2405,39 @@ function nextCerts(n){
   return Array.from({length:n},(_,i)=>`TF${yy}-${String(max+1+i).padStart(6,'0')}`);
 }
 
+// ===================== FILE WORD (.docx): chữ (mã đặt chỗ, danh sách khách…) + ảnh nhúng (hộ chiếu, vé) =====================
+const DOCX_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const isDocx=f=>f&&(/wordprocessingml/.test(f.type||'')||/\.docx$/i.test(f.name||''));
+const isOldDoc=f=>f&&/\.doc$/i.test(f.name||'');
+async function readDocx(f){
+  if(f.size>20*1024*1024)throw {code:'file_too_large',message:'File Word tối đa 20MB.'};
+  const r=await fetch('/api/doc/parse',{method:'POST',headers:{'Content-Type':DOCX_TYPE},body:f,credentials:'same-origin'});
+  if(r.status===401){location.href='/login';throw {code:'not_granted',message:'Phiên đăng nhập đã hết.'}}
+  let d;try{d=await r.json()}catch(e){throw {code:'bad_response',message:'Máy chủ chưa đọc được file Word. Kiểm tra bản cập nhật trên Render.'}}
+  if(!r.ok)throw {code:d.error?.code||'http_'+r.status,message:d.error?.message||'Không đọc được file Word.'};
+  const imgs=(d.images||[]).map((x,i)=>{const bin=atob(x.data),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
+    return new File([u],`${(f.name||'word').replace(/\.docx$/i,'')} · ảnh ${i+1}.${x.type.split('/')[1]}`,{type:x.type})});
+  return{text:d.text||'',images:imgs};
+}
 async function handleImages(files){
-  files=[...files];const zips=files.filter(isZip),txts=files.filter(f=>isTxt(f)&&!isZip(f)),sheets=files.filter(isXlsx),oldXls=files.filter(isOldXls);
+  files=[...files];const docs=files.filter(isDocx),oldDocs=files.filter(isOldDoc);
+  // file Word: chữ đọc như tin nhắn, ảnh nhúng đưa vào OCR (hộ chiếu / vé) – làm trước để tạo nhóm, ảnh hộ chiếu ghép đúng nhóm theo tên
+  const docTexts=[];
+  for(const f of oldDocs){addMsg('me',`<span class="fw">↪ File Word</span><span class="pdfchip">${esc(f.name)}</span>`);await bot('File .doc (Word đời cũ) em chưa đọc được. Anh/chị mở bằng Word, chọn Lưu thành (Save As) định dạng .docx rồi gửi lại nhé.')}
+  for(const f of docs){
+    addMsg('me',`<span class="fw">↪ File Word</span><span class="pdfchip">${esc(f.name||'tệp.docx')}</span>`);
+    const t=typing(`Đang đọc ${f.name||'file Word'}…`);
+    try{const d=await readDocx(f);t.remove();
+      await bot(`<span class="src">Đọc ${esc(f.name||'file Word')} · file không được lưu</span>Có ${d.text.trim()?d.text.split('\n').filter(x=>x.trim()).length+' dòng chữ':'không có chữ'} và ${d.images.length} ảnh${d.images.length?' (em đọc ảnh như ảnh hộ chiếu / vé)':''}.`);
+      if(d.text.trim())docTexts.push(new File([d.text],(f.name||'word')+' (chữ)',{type:'text/plain'}));
+      files.push(...d.images);
+    }catch(e){t.remove();if(e&&e.code=='not_granted')return;await bot(`${esc(f.name||'File Word')}: ${esc(e?.message||'Không đọc được file Word.')}`)}
+  }
+  files=files.filter(f=>!isDocx(f)&&!isOldDoc(f));
+  const zips=files.filter(isZip),txts=[...docTexts,...files.filter(f=>isTxt(f)&&!isZip(f))],sheets=files.filter(isXlsx),oldXls=files.filter(isOldXls);
   files=files.filter(f=>isImg(f)||isPdf(f));
   if((!files.length&&!zips.length&&!txts.length&&!sheets.length&&!oldXls.length)||busy)return;busy=true;$('chips').innerHTML='';
+  const fromDoc=new Set(files.filter(f=>/ · ảnh \d+\./.test(f.name||'')));
   try{
     const fromZip=new Set();
     for(const f of oldXls){addMsg('me',`<span class="fw">↪ File Excel</span><span class="pdfchip">${esc(f.name)}</span>`);await bot('File .xls (Excel đời cũ) em chưa đọc được. Anh/chị mở bằng Excel, chọn Lưu thành (Save As) định dạng .xlsx rồi gửi lại nhé.')}
@@ -2395,6 +2446,7 @@ async function handleImages(files){
       const t=typing(`Đang giải nén ${z.name||'file ZIP'}…`);
       try{const r=await unzipFile(z);t.remove();
         const im=r.files.filter(isImg),pd=r.files.filter(isPdf),tx=r.files.filter(isTxt);sheets.push(...r.files.filter(isXlsx));
+        for(const dx of r.files.filter(isDocx)){try{const d=await readDocx(dx);if(d.text.trim())tx.push(new File([d.text],dx.name+' (chữ)',{type:'text/plain'}));im.push(...d.images)}catch(e){}}
         im.concat(pd).forEach(x=>fromZip.add(x));files.push(...im,...pd);txts.push(...tx);
         const list=r.files.map(x=>x.name).slice(0,12).join('\n• ');
         await bot(`<span class="src">Giải nén ${esc(z.name||'ZIP')} · file không được lưu</span>Có ${r.files.length} file đọc được: ${im.length} ảnh, ${pd.length} PDF, ${tx.length} file chữ${r.files.length?':\n• '+esc(list)+(r.files.length>12?'\n…':''):''}${r.skip.length?`\n\nBỏ qua ${r.skip.length} file không đọc được: ${esc(r.skip.slice(0,6).join(', '))}${r.skip.length>6?'…':''}`:''}`)}
@@ -2420,7 +2472,7 @@ async function handleImages(files){
     if(files.length>30){await bot('Chỉ OCR 30 ảnh/PDF đầu tiên trong mỗi lượt. Hãy gửi các tệp còn lại ở lượt sau.');files=files.slice(0,30)}
     if(!files.length)return;
     for(const f of files){
-      if(fromZip.has(f))continue;
+      if(fromZip.has(f)||fromDoc.has(f))continue;
       if(isPdf(f))addMsg('me',`<span class="fw">↪ File PDF</span><span class="pdfchip">${esc(f.name||'tệp.pdf')}</span>`);
       else{const u=URL.createObjectURL(f);addMsg('me',`<span class="fw">↪ Ảnh hộ chiếu</span><img class="thumb" src="${u}" alt="Ảnh hộ chiếu đại lý gửi">`)}}
     const TYPE='\n\nTạm thời anh/chị gõ mỗi khách một dòng, ví dụ:\nNGUYEN VAN AN MR 12/03/1990 C1234567';

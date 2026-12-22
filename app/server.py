@@ -268,7 +268,8 @@ _zip_lock = Lock()
 _zip_calls = defaultdict(deque)
 _ZIP_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
               "gif": "image/gif", "pdf": "application/pdf", "txt": "text/plain", "csv": "text/csv",
-              "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+              "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 
 
 def expand_zip(raw):
@@ -381,6 +382,98 @@ async def zip_expand_api(request):
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
     finally:
         _zip_lock.release()
+
+
+# ---------------------------------------------------------------- Word (.docx): chữ + ảnh trong file
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_DOC_MAX = 20 * 1024 * 1024
+_doc_calls = defaultdict(deque)
+
+
+def parse_docx(raw):
+    """Đọc .docx trong bộ nhớ (không lưu): chữ theo đoạn / bảng và ảnh nhúng theo thứ tự xuất hiện."""
+    import base64
+    import re as _re
+    import xml.etree.ElementTree as ET
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names = set(z.namelist())
+        if "word/document.xml" not in names:
+            raise ValueError("not docx")
+        info = z.getinfo("word/document.xml")
+        if info.file_size > 15 * 1024 * 1024:
+            raise ValueError("too big")
+        root = ET.fromstring(z.read("word/document.xml"))
+        rels = {}
+        if "word/_rels/document.xml.rels" in names:
+            for r in ET.fromstring(z.read("word/_rels/document.xml.rels")):
+                rels[r.get("Id")] = r.get("Target", "")
+        lines, order = [], []
+
+        def para_text(p):
+            out = []
+            for el in p.iter():
+                tag = el.tag.split("}")[-1]
+                if tag == "t" and el.text:
+                    out.append(el.text)
+                elif tag == "tab":
+                    out.append("\t")
+                elif tag in ("br", "cr"):
+                    out.append("\n")
+                elif tag == "blip":
+                    rid = el.get(R_NS + "embed")
+                    if rid and rid in rels:
+                        order.append(rels[rid])
+            return "".join(out)
+        body = root.find(W + "body")
+        for child in (list(body) if body is not None else []):
+            tag = child.tag.split("}")[-1]
+            if tag == "p":
+                lines.append(para_text(child))
+            elif tag == "tbl":
+                for tr in child.iter(W + "tr"):
+                    cells = [" ".join(para_text(p) for p in tc.iter(W + "p")).strip() for tc in tr.iter(W + "tc")]
+                    lines.append("\t".join(cells))
+        text = _re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()[:30000]
+        images, total = [], 0
+        for target in dict.fromkeys(order):
+            path = "word/" + target.lstrip("/") if not target.startswith("word/") else target
+            path = path.replace("word/../", "")
+            ext = path.rsplit(".", 1)[-1].lower()
+            media = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}.get(ext)
+            if not media or path not in names:
+                continue
+            size = z.getinfo(path).file_size
+            if size > 5 * 1024 * 1024 or total + size > 25 * 1024 * 1024 or len(images) >= 30:
+                continue
+            total += size
+            images.append({"name": path.rsplit("/", 1)[-1], "type": media, "data": base64.b64encode(z.read(path)).decode()})
+    return {"text": text, "images": images}
+
+
+async def doc_parse_api(request):
+    user = _user(request)
+    if not user:
+        return _deny("Chưa đăng nhập", 401)
+    q, now = _doc_calls[user["name"]], time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= 30:
+        return JSONResponse({"error": {"code": "rate_limited", "message": "Tối đa 30 file Word mỗi giờ."}}, status_code=429)
+    q.append(now)
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > _DOC_MAX:
+            return JSONResponse({"error": {"code": "file_too_large", "message": "File Word tối đa 20MB."}}, status_code=413)
+        data.extend(chunk)
+    if bytes(data[:2]) != b"PK":
+        return JSONResponse({"error": {"code": "bad_doc", "message": "Chỉ đọc được file Word .docx (file .doc cũ: mở bằng Word rồi lưu thành .docx)."}}, status_code=400)
+    try:
+        result = await run_in_threadpool(parse_docx, bytes(data))
+    except Exception:
+        return JSONResponse({"error": {"code": "bad_doc", "message": "Không đọc được file Word (hỏng hoặc có mật khẩu)."}}, status_code=400)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
 async def ai_status(request):
@@ -537,6 +630,7 @@ app = Starlette(routes=[
     Route("/api/ocr/passport", passport_ocr_api, methods=["POST"]),
     Route("/api/zip/expand", zip_expand_api, methods=["POST"]),
     Route("/api/sheet/parse", sheet_parse_api, methods=["POST"]),
+    Route("/api/doc/parse", doc_parse_api, methods=["POST"]),
     Route("/api/ai/status", ai_status, methods=["GET"]),
     Route("/api/backup/status", backup_status, methods=["GET"]),
     Route("/api/backup/now", backup_run, methods=["POST"]),

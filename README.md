@@ -185,6 +185,12 @@ Khi AI sửa theo lời người dùng, ngoài câu ghi nhớ (`memo`, chỉ AI 
 
 Quy tắc / ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý chỉ áp dụng cho đại lý đó đến khi PCV duyệt (máy chủ ép `verified=false` với kind memo / phrase / planword). Không có quy tắc về phí, độ tuổi, điều kiện bảo hiểm. Gõ "bot nhớ gì" để xem / quên / duyệt. Phần AI vẫn trả `requests` (yêu cầu thêm cho PCV), `question` (hỏi lại; chưa trả lời thì không tự gửi PCV).
 
+## File Word (.docx)
+
+Đính kèm .docx (hoặc để trong ZIP). Máy chủ (`/api/doc/parse`, zipfile + XML, không cần thư viện thêm; không lưu file; ≤ 20MB, 30 file/giờ) trả chữ theo đoạn / bảng và ảnh nhúng theo thứ tự. Chữ được đọc như tin nhắn; ảnh đưa vào OCR như ảnh hộ chiếu / vé, ghép đúng nhóm theo tên. File .doc cũ: lưu lại thành .docx.
+
+Nhiều mã đặt chỗ GDS dán liền nhau (`ABCDEF` / `1.1NGUYEN/VAN AN` / `1 JL 70Q 31AUG 1 SGNHND HK1 …`): mỗi mã đặt chỗ là một đơn (`splitPnr`); vé đi và vé về cùng khách ở hai mã khác nhau được gộp (cùng danh sách tên). Dòng `===` / `---` trong kiểu tin này không dùng để tách.
+
 ## Vé điện tử (PDF / ảnh): xác nhận hành trình
 
 Gửi vé máy bay / lịch trình như gửi ảnh hộ chiếu. Trang nào không phải hộ chiếu thì máy chủ (`/api/ocr/passport`) trả thêm `text` của trang: PDF dùng lớp chữ có sẵn (không OCR), ảnh dùng Tesseract; không lưu file, không ghi log. Trang web (`readTicket`) tìm mã sân bay ("(ICN)", "HAN -> NRT"), ngày bay (dd/mm/yyyy, "Feb 03, 2027", "22 Dec 2026", "18 Dezember, 2026", "Departs Sun, Dec 27"…; bỏ ngày đặt vé / xuất vé / thanh toán; ngày lệch với thứ ghi cạnh – thường do OCR đọc nhầm số – bị bỏ) và chỉ lấy **nước đến (gồm nước quá cảnh), ngày đi (chặng đầu), ngày về (chặng cuối)**. **Không lấy tên hành khách trên vé** (theo anh Đạt). Nhiều file vé (vé đi + vé về) gửi cùng lúc được ghép thành một hành trình. Bật AI thì AI đối chiếu với chữ trên vé.

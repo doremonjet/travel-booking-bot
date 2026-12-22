@@ -475,3 +475,43 @@ def test_ocr_pdf_ticket_text_fast_path(monkeypatch):
     data = doc.tobytes()
     r = po.scan_document(data, "application/pdf")
     assert r["results"][0]["passport"] is None and "(BKK)" in r["results"][0]["text"]
+
+
+def _fake_docx(paragraphs, image=None):
+    """File .docx tối giản (dữ liệu giả) dựng bằng zipfile."""
+    import io
+    import zipfile
+    W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' \
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' \
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    body = "".join(f"<w:p><w:r><w:t xml:space=\"preserve\">{p}</w:t></w:r></w:p>" for p in paragraphs)
+    if image:
+        body += '<w:p><w:r><w:drawing><a:blip r:embed="rId9"/></w:drawing></w:r></w:p>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", f"<w:document {W}><w:body>{body}</w:body></w:document>")
+        rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        if image:
+            rels += '<Relationship Id="rId9" Type="image" Target="media/image1.png"/>'
+            z.writestr("word/media/image1.png", image)
+        z.writestr("word/_rels/document.xml.rels", rels + "</Relationships>")
+    return buf.getvalue()
+
+
+def test_doc_parse_docx_text_and_images(server):
+    import io
+    from PIL import Image
+    png = io.BytesIO()
+    Image.new("RGB", (30, 20), "white").save(png, format="PNG")
+    raw = _fake_docx(["ABCDEF", " 1.1NGUYEN/VAN AN", " 1 JL  70Q 31AUG 1 SGNHND HK1  2315  0655", "====="], png.getvalue())
+    url = server + "/api/doc/parse"
+    dtype = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert requests.post(url, data=raw, headers={"content-type": dtype}).status_code == 401
+    s = login(server, "daily1", "daily-pass")
+    r = s.post(url, data=raw, headers={"content-type": dtype})
+    assert r.ok and r.headers["Cache-Control"] == "no-store", r.text
+    d = r.json()
+    assert "1.1NGUYEN/VAN AN" in d["text"] and "SGNHND" in d["text"]
+    assert len(d["images"]) == 1 and d["images"][0]["type"] == "image/png"
+    assert s.post(url, data=b"not a docx", headers={"content-type": dtype}).status_code == 400
