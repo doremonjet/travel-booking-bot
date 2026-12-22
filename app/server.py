@@ -269,7 +269,7 @@ _zip_calls = defaultdict(deque)
 _ZIP_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
               "gif": "image/gif", "pdf": "application/pdf", "txt": "text/plain", "csv": "text/csv",
               "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-              "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+              "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "doc": "application/msword"}
 
 
 def expand_zip(raw):
@@ -452,6 +452,24 @@ def parse_docx(raw):
     return {"text": text, "images": images}
 
 
+def parse_doc_legacy(raw):
+    """File .doc (Word 97-2003): lấy chữ bằng antiword qua file tạm, xoá ngay sau khi đọc. Không lấy được ảnh."""
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which("antiword"):
+        raise RuntimeError("no antiword")
+    with tempfile.NamedTemporaryFile(suffix=".doc", delete=True) as tmp:
+        tmp.write(raw)
+        tmp.flush()
+        r = subprocess.run(["antiword", "-w", "0", "-m", "UTF-8.txt", tmp.name], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=30, check=False)
+    text = r.stdout.decode("utf-8", "replace").strip()
+    if r.returncode != 0 and not text:
+        raise ValueError("bad doc")
+    return {"text": text[:30000], "images": []}
+
+
 async def doc_parse_api(request):
     user = _user(request)
     if not user:
@@ -467,10 +485,13 @@ async def doc_parse_api(request):
         if len(data) + len(chunk) > _DOC_MAX:
             return JSONResponse({"error": {"code": "file_too_large", "message": "File Word tối đa 20MB."}}, status_code=413)
         data.extend(chunk)
-    if bytes(data[:2]) != b"PK":
-        return JSONResponse({"error": {"code": "bad_doc", "message": "Chỉ đọc được file Word .docx (file .doc cũ: mở bằng Word rồi lưu thành .docx)."}}, status_code=400)
+    legacy = bytes(data[:8]) == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"     # .doc đời cũ (OLE)
+    if bytes(data[:2]) != b"PK" and not legacy:
+        return JSONResponse({"error": {"code": "bad_doc", "message": "Không phải file Word (.docx / .doc) hợp lệ."}}, status_code=400)
     try:
-        result = await run_in_threadpool(parse_docx, bytes(data))
+        result = await run_in_threadpool(parse_doc_legacy if legacy else parse_docx, bytes(data))
+    except RuntimeError:
+        return JSONResponse({"error": {"code": "no_doc_reader", "message": "Máy chủ chưa có bộ đọc file .doc. Anh/chị lưu file thành .docx rồi gửi lại."}}, status_code=400)
     except Exception:
         return JSONResponse({"error": {"code": "bad_doc", "message": "Không đọc được file Word (hỏng hoặc có mật khẩu)."}}, status_code=400)
     return JSONResponse(result, headers={"Cache-Control": "no-store"})

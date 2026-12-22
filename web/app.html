@@ -2418,24 +2418,23 @@ const isDocx=f=>f&&(/wordprocessingml/.test(f.type||'')||/\.docx$/i.test(f.name|
 const isOldDoc=f=>f&&/\.doc$/i.test(f.name||'');
 async function readDocx(f){
   if(f.size>20*1024*1024)throw {code:'file_too_large',message:'File Word tối đa 20MB.'};
-  const r=await fetch('/api/doc/parse',{method:'POST',headers:{'Content-Type':DOCX_TYPE},body:f,credentials:'same-origin'});
+  const r=await fetch('/api/doc/parse',{method:'POST',headers:{'Content-Type':isOldDoc(f)?'application/msword':DOCX_TYPE},body:f,credentials:'same-origin'});
   if(r.status===401){location.href='/login';throw {code:'not_granted',message:'Phiên đăng nhập đã hết.'}}
   let d;try{d=await r.json()}catch(e){throw {code:'bad_response',message:'Máy chủ chưa đọc được file Word. Kiểm tra bản cập nhật trên Render.'}}
   if(!r.ok)throw {code:d.error?.code||'http_'+r.status,message:d.error?.message||'Không đọc được file Word.'};
   const imgs=(d.images||[]).map((x,i)=>{const bin=atob(x.data),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
-    return new File([u],`${(f.name||'word').replace(/\.docx$/i,'')} · ảnh ${i+1}.${x.type.split('/')[1]}`,{type:x.type})});
+    return new File([u],`${(f.name||'word').replace(/\.docx?$/i,'')} · ảnh ${i+1}.${x.type.split('/')[1]}`,{type:x.type})});
   return{text:d.text||'',images:imgs};
 }
 async function handleImages(files){
   files=[...files];const docs=files.filter(isDocx),oldDocs=files.filter(isOldDoc);
   // file Word: chữ đọc như tin nhắn, ảnh nhúng đưa vào OCR (hộ chiếu / vé) – làm trước để tạo nhóm, ảnh hộ chiếu ghép đúng nhóm theo tên
   const docTexts=[];
-  for(const f of oldDocs){addMsg('me',`<span class="fw">↪ File Word</span><span class="pdfchip">${esc(f.name)}</span>`);await bot('File .doc (Word đời cũ) em chưa đọc được. Anh/chị mở bằng Word, chọn Lưu thành (Save As) định dạng .docx rồi gửi lại nhé.')}
-  for(const f of docs){
+  for(const f of [...docs,...oldDocs]){
     addMsg('me',`<span class="fw">↪ File Word</span><span class="pdfchip">${esc(f.name||'tệp.docx')}</span>`);
     const t=typing(`Đang đọc ${f.name||'file Word'}…`);
     try{const d=await readDocx(f);t.remove();
-      await bot(`<span class="src">Đọc ${esc(f.name||'file Word')} · file không được lưu</span>Có ${d.text.trim()?d.text.split('\n').filter(x=>x.trim()).length+' dòng chữ':'không có chữ'} và ${d.images.length} ảnh${d.images.length?' (em đọc ảnh như ảnh hộ chiếu / vé)':''}.`);
+      await bot(`<span class="src">Đọc ${esc(f.name||'file Word')} · file không được lưu</span>Có ${d.text.trim()?d.text.split('\n').filter(x=>x.trim()).length+' dòng chữ':'không có chữ'} và ${d.images.length} ảnh${d.images.length?' (em đọc ảnh như ảnh hộ chiếu / vé)':''}.${isOldDoc(f)?' File .doc đời cũ chỉ đọc được chữ; muốn đọc cả ảnh hộ chiếu trong file thì lưu thành .docx.':''}`);
       if(d.text.trim())docTexts.push(new File([d.text],(f.name||'word')+' (chữ)',{type:'text/plain'}));
       files.push(...d.images);
     }catch(e){t.remove();if(e&&e.code=='not_granted')return;await bot(`${esc(f.name||'File Word')}: ${esc(e?.message||'Không đọc được file Word.')}`)}
@@ -2453,7 +2452,7 @@ async function handleImages(files){
       const t=typing(`Đang giải nén ${z.name||'file ZIP'}…`);
       try{const r=await unzipFile(z);t.remove();
         const im=r.files.filter(isImg),pd=r.files.filter(isPdf),tx=r.files.filter(isTxt);sheets.push(...r.files.filter(isXlsx));
-        for(const dx of r.files.filter(isDocx)){try{const d=await readDocx(dx);if(d.text.trim())tx.push(new File([d.text],dx.name+' (chữ)',{type:'text/plain'}));im.push(...d.images)}catch(e){}}
+        for(const dx of r.files.filter(x=>isDocx(x)||isOldDoc(x))){try{const d=await readDocx(dx);if(d.text.trim())tx.push(new File([d.text],dx.name+' (chữ)',{type:'text/plain'}));im.push(...d.images)}catch(e){}}
         im.concat(pd).forEach(x=>fromZip.add(x));files.push(...im,...pd);txts.push(...tx);
         const list=r.files.map(x=>x.name).slice(0,12).join('\n• ');
         await bot(`<span class="src">Giải nén ${esc(z.name||'ZIP')} · file không được lưu</span>Có ${r.files.length} file đọc được: ${im.length} ảnh, ${pd.length} PDF, ${tx.length} file chữ${r.files.length?':\n• '+esc(list)+(r.files.length>12?'\n…':''):''}${r.skip.length?`\n\nBỏ qua ${r.skip.length} file không đọc được: ${esc(r.skip.slice(0,6).join(', '))}${r.skip.length>6?'…':''}`:''}`)}
@@ -2534,11 +2533,11 @@ async function handleImages(files){
   }finally{busy=false;chips()}
 }
 $('img').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';handleImages(f)});
-T.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].filter(x=>isImg(x)||isPdf(x)||isZip(x)||isTxt(x));if(f.length){e.preventDefault();handleImages(f)}});
+T.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].filter(x=>isImg(x)||isPdf(x)||isZip(x)||isTxt(x)||isDocx(x)||isOldDoc(x)||isXlsx(x)||isOldXls(x));if(f.length){e.preventDefault();handleImages(f)}});
 const dropZone=document.querySelector('.panel.chat')||chat;
 dropZone.addEventListener('dragover',e=>{if([...e.dataTransfer.items].some(i=>i.kind=='file')){e.preventDefault();dropZone.classList.add('drop')}});
 dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drop'));
-dropZone.addEventListener('drop',e=>{dropZone.classList.remove('drop');const f=[...e.dataTransfer.files].filter(x=>isImg(x)||isPdf(x)||isZip(x)||isTxt(x));if(f.length){e.preventDefault();handleImages(f)}});
+dropZone.addEventListener('drop',e=>{dropZone.classList.remove('drop');const f=[...e.dataTransfer.files].filter(x=>isImg(x)||isPdf(x)||isZip(x)||isTxt(x)||isDocx(x)||isOldDoc(x)||isXlsx(x)||isOldXls(x));if(f.length){e.preventDefault();handleImages(f)}});
 
 $('f').addEventListener('submit',e=>{e.preventDefault();send(T.value)});
 T.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();send(T.value)}});

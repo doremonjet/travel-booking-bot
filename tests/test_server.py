@@ -515,3 +515,11 @@ def test_doc_parse_docx_text_and_images(server):
     assert "1.1NGUYEN/VAN AN" in d["text"] and "SGNHND" in d["text"]
     assert len(d["images"]) == 1 and d["images"][0]["type"] == "image/png"
     assert s.post(url, data=b"not a docx", headers={"content-type": dtype}).status_code == 400
+
+
+def test_doc_parse_legacy_doc_header(server):
+    """File .doc đời cũ (OLE) hỏng / không đọc được: báo lỗi rõ ràng, không treo máy chủ."""
+    s = login(server, "daily1", "daily-pass")
+    r = s.post(server + "/api/doc/parse", data=b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 600,
+               headers={"content-type": "application/msword"})
+    assert r.status_code == 400 and r.json()["error"]["code"] in ("bad_doc", "no_doc_reader")

@@ -187,7 +187,7 @@ Quy tắc / ghi nhớ của nhân viên PCV dùng chung ngay; của đại lý c
 
 ## File Word (.docx)
 
-Đính kèm .docx (hoặc để trong ZIP). Máy chủ (`/api/doc/parse`, zipfile + XML, không cần thư viện thêm; không lưu file; ≤ 20MB, 30 file/giờ) trả chữ theo đoạn / bảng và ảnh nhúng theo thứ tự. Chữ được đọc như tin nhắn; ảnh đưa vào OCR như ảnh hộ chiếu / vé, ghép đúng nhóm theo tên. File .doc cũ: lưu lại thành .docx.
+Đính kèm .docx hoặc .doc (bấm nút kẹp giấy, kéo thả, dán, hoặc để trong ZIP). Máy chủ (`/api/doc/parse`, zipfile + XML, không cần thư viện thêm; không lưu file; ≤ 20MB, 30 file/giờ) trả chữ theo đoạn / bảng và ảnh nhúng theo thứ tự. Chữ được đọc như tin nhắn; ảnh đưa vào OCR như ảnh hộ chiếu / vé, ghép đúng nhóm theo tên. File .doc đời cũ (Word 97–2003): máy chủ lấy chữ bằng `antiword` (cài trong Dockerfile, đọc qua file tạm rồi xoá ngay), không lấy được ảnh nhúng — muốn đọc cả ảnh hộ chiếu thì lưu thành .docx.
 
 Nhiều mã đặt chỗ GDS dán liền nhau (`ABCDEF` / `1.1NGUYEN/VAN AN` / `1 JL 70Q 31AUG 1 SGNHND HK1 …`): mỗi mã đặt chỗ là một đơn (`splitPnr`); vé đi và vé về cùng khách ở hai mã khác nhau được gộp (cùng danh sách tên). Dòng `===` / `---` trong kiểu tin này không dùng để tách.
 
