@@ -2083,7 +2083,7 @@ function renderQuote(){
   const vg=Object.entries(v.G).map(([g,items])=>items.length?`<div class="vg"><b>${g}</b><ul>${items.map(x=>`<li class="${x.s}"><i>${icon[x.s]}</i>${esc(x.t)}</li>`).join('')}</ul></div>`:'').join('');
   const nOk=Object.values(v.G).flat().filter(x=>x.s=='ok').length;
   const hist=(b.hist||[]).filter(h=>h.by!='Bot').slice(-4).reverse();
-  const strip=S.batch?`<div class="grp">${S.batch.map((g,i)=>{const [k,t]=groupState(g);return `<button type="button" data-grp="${i}" class="${i==S.bi?'on':''} ${k}"><b>Nhóm ${i+1}</b><small>${g.b.pax||g.b.people.length} người · ${esc(t)}</small></button>`}).join('')}</div>`:'';
+  const strip=S.batch?`<div class="grp">${S.batch.map((g,i)=>{const [k,t]=groupState(g);return `<button type="button" data-grp="${i}" class="${i==S.bi?'on':''} ${k}" title="${esc(t)}"><b>Nhóm ${i+1}</b><small>${g.b.pax||g.b.people.length} người · ${esc(t.length>40?t.slice(0,38)+'…':t)}</small></button>`}).join('')}</div>`:'';
   body.innerHTML=`${strip}
   <dl class="trip">
     ${row('Nơi đến',esc(b.to.join(', '))+(b.transit.length?`<small>quá cảnh ${esc(b.transit.join(', '))}</small>`:''),'to')}
@@ -2683,7 +2683,12 @@ function sameName(a,b){const A=nameKey(a),B=nameKey(b);if(!A.length||!B.length)r
   const inB=A.filter(x=>sb.has(x)).length,inA=B.filter(x=>sa_.has(x)).length;return (inB==A.length||inA==B.length)&&Math.min(A.length,B.length)>=2}
 function findGroup(name){if(!S.batch)return-1;return S.batch.findIndex(g=>g.b.people.some(p=>sameName(p.name,name)))}
 function useGroup(i){if(!S.batch||!S.batch[i])return;S.bi=i;const g=S.batch[i];S.b=g.b;S.msgs=g.msgs;S.stage=g.id?'sent':'collect';S.lastId=g.id||S.lastId;S.editing=null}
-function groupState(g){if(g.id)return['sent','Đã gửi '+g.id];const m=missing(g.b),v=validate(g.b);return m.length||v.errors.length?['miss',`Thiếu ${m.length+v.errors.length}`]:['ok','Đủ, chưa gửi']}
+// Ghi rõ còn thiếu gì (trước đây chỉ ghi "Thiếu 2" khó hiểu)
+const missText=(m,v)=>{const out=[];const key=s=>sa(String(s)).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).slice(0,3).join(' ');
+  for(const t of [...m.map(x=>String(x.t).replace(/\s*\(.*\)\s*$/,'').replace(/^(.+?): thiếu /,'$1 thiếu ')),...v.errors.map(e=>String(e).replace(/^(.+?): thiếu /,'$1 thiếu '))])
+    if(!out.some(o=>key(o)==key(t)))out.push(t);
+  return out.join('; ')};
+function groupState(g){if(g.id)return['sent','Đã gửi '+g.id];const m=missing(g.b),v=validate(g.b);return m.length||v.errors.length?['miss','Thiếu: '+missText(m,v)]:['ok','Đủ, chưa gửi']}
 function batchSummary(){
   return S.batch.map((g,i)=>{const b=g.b,[,st]=groupState(g);
     const pl=b.plan&&b.plan.cls?b.plan:null,x=pl?parts(b,pl):null;
