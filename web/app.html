@@ -229,6 +229,7 @@ const STOP=new Set(['bao','hiem','du','lich','nguoi','ngay','thang','chi','anh',
 const EURO=new Set(['Pháp','Đức','Ý','Tây Ban Nha','Thụy Sĩ','Hà Lan','Bỉ','Áo','Séc','Đan Mạch','Na Uy','Thụy Điển','Phần Lan','Bắc Âu','Đông Âu','Hy Lạp','Bồ Đào Nha']);
 // Đứng sau dấu gạch nối hai nơi đến ("Hà Lan - Đức") cũng là nước; không gồm "sg" (HN - SG) và "phi" (- phí)
 const DASH_OK=new Set(['nhat','duc','my','nga','uc','hk','jp','hq','tq','nz','lao']);
+const DL_NO=new Set(['phi','sg','sin','us','eu']);   // sau "du lịch" vẫn chưa chắc là nước: "du lịch phí ...", "du lịch SG" (Sài Gòn)
 // Tên nước châu Âu rất ngắn: chỉ nhận trong chuỗi nước "Pháp - Ý - Bỉ", "Đức, Áo, Séc"
 const EU_SHORT={y:'Ý',bi:'Bỉ',ao:'Áo',sec:'Séc',duc:'Đức'};
 // Ngữ cảnh nhân viên đã dạy là KHÔNG phải số hộ chiếu (chữ đứng ngay trước mã), vd "no" trong "NO. 9A99"
@@ -399,7 +400,7 @@ function prepare(text,today=todayD()){
   // "đi ngày 6,7,8,9/3" -> 6/3 - 9/3
   n=n.replace(/\bngay\s+(\d{1,2})((?:\s*,\s*\d{1,2})*)\s*,\s*(\d{1,2})\s*\/\s*(\d{1,2})\b/g,(m,a,_,b,mo)=>+a<+b?`ngay ${a}/${mo} - ${b}/${mo}`:m);
   n=n.replace(/(\d+(?:[.,]\d+)?\s*(?:k|tr|trieu|nghin|ngan)\b\s*(?:(?:\/\s*1?|1|mot|moi)\s*(?:nguoi|ng|pax|khach)\b)?)\s*(?:do lai|tro lai|tro xuong)\b/g,'duoi $1 ');
-  n=n.replace(/(?:ngay|mung|mong)?\s*\b(\d{1,2})\s*thang\s*(\d{1,2})(?:\s*nam\s*(\d{4}))?/g,(m,d,mo,y)=>` ${d}/${mo}`+(y?`/${y}`:''));
+  n=n.replace(/(?:ngay|mung|mong)?\s*\b(\d{1,2})\s*thang\s*(\d{1,2})(?![/.]?\d)(?:\s*nam\s*(\d{4}))?/g,(m,d,mo,y)=>` ${d}/${mo}`+(y?`/${y}`:''));
   n=n.replace(/\b(?:mung|mong)\s+(\d{1,2}[\/.])/g,'$1');
   n=n.replace(/(\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4})\s*[-–~]\s*(?=\d{1,2}[\/.]\d{1,2})/g,'$1 - ');
   n=n.replace(new RegExp(`\\b(\\d{1,2})\\s*(${MONRE})(?:(\\d{4}|\\d{2})\\b|\\b(?:\\s*(\\d{4}))?)`,'g'),(m,d,mo,y,y2)=>`${d}/${MON[mo]}`+(y||y2?`/${y||y2}`:''));
@@ -444,7 +445,7 @@ function findCountries(n){
   const found=[],pos={};let reg=null,taken=n;
   const add=(name,at=1e6)=>{pos[name]=Math.min(pos[name]??at,at);if(!found.includes(name)){found.push(name);const r=CD.C[name][0];if(!reg||RANK[r]>RANK[reg])reg=r}};
   for(const [a,name] of ALIASES){
-    const pat=NC.has(a)?new RegExp(`(?:^\\s*|\\b(?:di|sang|qua|toi|den|bay|ve|bh|bhdl)\\s+|\\b(?:nuoc|den|quoc gia|destination)\\s*:\\s*|,\\s*|\\bva\\s+|\\+\\s*${DASH_OK.has(a)?'|(?<=[a-z])\\s*[-–]\\s*':''})${rx(a)}\\b${a=='phi'?'(?!\\s*(?:khoang|tam|bao|bh|la|moi|tong|duoi|toi da|thap|cao|re|:|\\d+(?:[.,]\\d+)?\\s*(?:k|tr|trieu|d|vnd)\\b))':''}`):new RegExp(`\\b${rx(a)}\\b`);
+    const pat=NC.has(a)?new RegExp(`(?:^\\s*|\\b(?:di|sang|qua|toi|den|bay|ve|bh|bhdl)\\s+|\\b(?:nuoc|den|quoc gia|destination)\\s*:\\s*|,\\s*|\\bva\\s+|\\+\\s*${DASH_OK.has(a)?'|(?<=[a-z])\\s*[-–]\\s*':''}${DL_NO.has(a)?'':'|\\b(?:du lich|dl)\\s+'})${rx(a)}\\b${a=='phi'?'(?!\\s*(?:khoang|tam|bao|bh|la|moi|tong|duoi|toi da|thap|cao|re|:|\\d+(?:[.,]\\d+)?\\s*(?:k|tr|trieu|d|vnd)\\b))':''}`):new RegExp(`\\b${rx(a)}\\b`);
     const m=pat.exec(taken);if(m){add(name,m.index);taken=taken.replace(new RegExp(`\\b${rx(a)}\\b`,'g'),' ')}}
   const y=/(?:,|\bva|\bdi|\bsang|\bqua)\s+y\b(?!\s*te)/.exec(n);if(y)add('Ý',y.index);
   for(const [name,at] of euChain(n))add(name,at);
