@@ -546,7 +546,7 @@ function findFreePeople(n,today){
   for(let i=0;i<words.length;){
     if(SURNAMES.has(words[i].w)){let j=i+1;
       while(j<words.length&&j-i<5){const gap=n.slice(words[j-1].e,words[j].s),cur=words[j];
-        if(!/^[ \t]+$/.test(gap)||NAME_STOP.has(cur.w))break;if(cur.w=='tu'&&/^\s+\d/.test(n.slice(cur.e))){const y=/^\s+\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})/.exec(n.slice(cur.e));if(!(y&&+y[1]<=today.getFullYear()-2))break}if(words[i].w=='chau'&&j==i+1&&['au','a'].includes(cur.w))break;if(cur.w=='gia'&&words[j+1]&&words[j+1].w=='dinh')break;j++}
+        if(!/^[ \t]+$/.test(gap)||NAME_STOP.has(cur.w))break;if(cur.w=='tu'&&/^\s+\d/.test(n.slice(cur.e))){const y=/^\s+\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})/.exec(n.slice(cur.e));if(!(y&&+y[1]<=today.getFullYear()-2))break}if(words[i].w=='chau'&&j==i+1&&['au','a'].includes(cur.w))break;if(cur.w=='gia'&&words[j+1]&&words[j+1].w=='dinh')break;if(cur.w=='nam'&&words[j+1]&&words[j+1].w=='sinh'&&(j-i>=3||/^[ \t:]*(?:19|20)\d{2}(?![\d\/.\-])/.test(n.slice(words[j+1].e))))break;j++}
       const ke=nameEnd(words,i,n,today);
       if(ke&&ke>j){j=ke;if(words[j-1].w=='han')for(const x of ents)   // "Hân 12/03/1985": là ngày sinh, không phải hạn hộ chiếu
         if(x.k=='exp'&&x.s>=words[j-1].e&&/^[^a-z0-9_]*$/.test(n.slice(words[j-1].e,x.s))){x.k='dob';x.v=anyDate(n.slice(x.s,x.e),today,'dob')}}

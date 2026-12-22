@@ -60,6 +60,11 @@ def test_tach_nhieu_chuyen():
     assert all(len(extract_rules(b, TODAY_REAL)["people"]) == 1 for b in bs)
     bs = split_batch("2 đợt: đi Thái 3/3 đến 6/3; đi Lào 10/4 - 14/4. 3 người, y tế 1,5 tỷ")
     assert [(extract_rules(b, TODAY_REAL)["countries"], extract_rules(b, TODAY_REAL)["travellers"]) for b in bs] == [(["Thái Lan"], 3), (["Lào"], 3)]
+    # anh Đạt chốt 22/12/2026: "Đi Lào 2 lần: 5/1-8/1 và 20/1-23/1" phải tách 2 đơn
+    bs = split_batch("Đi Lào 2 lần: 5/1-8/1 và 20/1-23/1, 1 khách gói C\nNGUYEN VAN AN 12/03/1985 C1234567")
+    rs = [extract_rules(b, TODAY_REAL) for b in bs]
+    assert [(r["countries"], r["depart"].isoformat(), r["return"].isoformat(), r["travellers"], r["plan_code"], len(r["people"])) for r in rs] == [
+        (["Lào"], "2027-01-05", "2027-01-08", 1, "C", 1), (["Lào"], "2027-01-20", "2027-01-23", 1, "C", 1)]
     # một chuyến, hoặc "đã đi 2 lần" -> không tách
     assert len(split_batch("đi Hàn 10/1-15/1 cho 2 khách, khách đã đi Hàn 2 lần rồi")) == 1
     assert len(split_batch("đi Nhật 5/1-10/1, 2 khách gói A")) == 1

@@ -724,6 +724,9 @@ def find_free_people(n, today):
                     break
                 if cur.group(0) == "gia" and j + 1 < len(words) and words[j + 1].group(0) == "dinh":   # "gia đình"
                     break
+                if cur.group(0) == "nam" and j + 1 < len(words) and words[j + 1].group(0) == "sinh" \
+                        and (j - i >= 3 or re.match(r"[ \t:]*(?:19|20)\d{2}(?![\d/.\-])", n[words[j + 1].end():])):   # "TRAN THI BINH năm sinh 1990" (khác "NGUYEN HOAI NAM sinh 12/03/1985")
+                    break
                 j += 1
             if (k := _name_end(words, i, n, today)) and k > j:
                 j = k
@@ -3113,6 +3116,17 @@ REAL_TESTS = [
      dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-07', ret='2027-01-12', days=6, pax=2, plan=None, custom={'cls': 'B', 'pa': 400, 'inc': 'B', 'car': False}, warn=['bắt buộc mua kèm tai nạn'])),
     ('đi Nhật 3/2-9/2 1 khách, QL y tế 2 tỷ và tai nạn 400tr',
      dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-03', ret='2027-02-09', days=7, pax=1, plan=None, custom={'cls': 'A', 'pa': 400, 'inc': 'A', 'car': False}, warn=[])),
+    # anh Đạt chốt 22/12/2026: "năm sinh" sau tên không phải một phần của tên ("TRAN THI BINH năm sinh 1990"), "NAM sinh 12/03/1985" vẫn là tên Nam
+    ('TRAN THI BINH năm sinh 1990, đi Hàn 3/2-8/2 gói B',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-08', days=6, pax=1, plan='B', people=1, names=['TRAN THI BINH'], passports=[None], warn=[])),
+    ('TRAN THI BINH năm sinh 05/07/1990 C7654321 đi Hàn 3/2-8/2',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-08', days=6, pax=1, people=1, names=['TRAN THI BINH'], passports=['C7654321'], warn=[])),
+    ('NGUYEN VAN AN năm sinh 1985\nTRAN THI BINH năm sinh 1990\nđi Nhật 1/3-6/3 gói A',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-03-01', ret='2027-03-06', days=6, pax=2, plan='A', people=2, names=['NGUYEN VAN AN', 'TRAN THI BINH'], warn=[])),
+    ('Lê Văn Nam năm sinh 1980 đi Lào 3/1-5/1',
+     dict(countries=['Lào'], region='SEA', depart='2027-01-03', ret='2027-01-05', days=3, pax=1, people=1, names=['LE VAN NAM'], warn=[])),
+    ('NGUYEN HOAI NAM sinh 12/03/1985 C1234567 đi Nhật 2/2-6/2',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-02', ret='2027-02-06', days=5, pax=1, people=1, names=['NGUYEN HOAI NAM'], passports=['C1234567'], warn=[])),
 ]
 
 
