@@ -3108,6 +3108,11 @@ REAL_TESTS = [
      dict(countries=['Úc'], region='ASIA', depart=None, ret=None, pax=1, warn=['Tháng 11/2026 đã qua'])),
     ('đi Nhật cả tháng 1, 2 khách gói C',
      dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-01', ret='2027-01-31', days=31, pax=2, plan='C', warn=[])),
+    # Anh Đạt chốt 22/12/2026: "chỉ mua y tế" vẫn kèm sự cố bất ngờ (dữ liệu giả)
+    ('bh đi Hàn 7/1-12/1 cho 2 khách, chỉ mua y tế B',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-07', ret='2027-01-12', days=6, pax=2, plan=None, custom={'cls': 'B', 'pa': 400, 'inc': 'B', 'car': False}, warn=['bắt buộc mua kèm tai nạn'])),
+    ('đi Nhật 3/2-9/2 1 khách, QL y tế 2 tỷ và tai nạn 400tr',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-03', ret='2027-02-09', days=7, pax=1, plan=None, custom={'cls': 'A', 'pa': 400, 'inc': 'A', 'car': False}, warn=[])),
 ]
 
 
