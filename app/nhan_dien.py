@@ -214,6 +214,7 @@ def normalize_text(text):
     # ngày kiểu 2027-01-10 -> 10/01/2027
     t = re.sub(r"(?<![\w/.\-])((?:19|20)\d{2})([-/.])(0?[1-9]|1[0-2])\2(0?[1-9]|[12]\d|3[01])(?![\w]|[-/.]\d)", r"\4/\3/\1", t)
     t = re.sub(r"\b(\d{1,2})\s*/\s*[tT](0?[1-9]|1[0-2])\b", r"\1/\2", t)          # "20/T1" -> 20/1
+    t = re.sub(r"(?<![\d/.])(\d{1,2})/(\d{1,2})_(\d{1,2})[_/](\d{1,2})(?![\d/.])", r"\1/\2 - \3/\4", t)   # "4/2_25_2" = 4/2 - 25/2 (anh Đạt chốt)
     # "5 March", "March 5, 2027" -> "5 mar", "5 mar 2027"
     t = re.sub(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_EN})\b", lambda m: f"{m.group(1)} {m.group(2)[:3].lower()}", t, flags=re.I)
     t = re.sub(rf"\b({_MONTH_EN})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s*(20\d{{2}})\b)?",
@@ -224,7 +225,7 @@ def normalize_text(text):
     t = re.sub(rf"\b(\d{{1,2}}(?:{MON_RE})(?:\d{{4}}|\d{{2}})?)\s*[-–]\s*(?=\d{{1,2}}(?:{MON_RE})(?![a-z]))", r"\1 đến ", t, flags=re.I)
     t = re.sub(rf"(\d(?:{MON_RE})(?:\d{{4}}|\d{{2}})?)\s*/\s*(?=(?:plan|gói|goi|hạng|hang|\d{{1,2}}\s*pax)\b)", r"\1 , ", t, flags=re.I)   # "05APR-09APR/PLAN C"
     # "đi Ấn 8 ngày", "đi Đài 5/4", "đi Cam 3 ngày"; "Nhật thay vì Hàn" chỉ còn Nhật
-    t = re.sub(r"(?<!\w)((?:đi|sang|tour)[ ]+)(ấn|đài|cam|miến|trung)(?=[ ]*(?:$|[\n,;.\-–+&/(]|\d|(?:gói|hạng|cho|và|từ|tháng|ngày)(?!\w)))",
+    t = re.sub(r"(?<!\w)((?:đi|sang|tour)[ ]+|(?:vn|việt nam)(?:[ ]*(?:-+>?|–|→|>)[ ]*|[ ]+))(ấn|đài|cam|miến|trung)(?=[ ]*(?:$|[\n,;.\-–+&/(]|\d|(?:gói|hạng|cho|và|từ|tháng|ngày)(?!\w)))",
                lambda m: m.group(1) + _SHORT_DI[m.group(2).lower()], t, flags=re.I)
     t = re.sub(r"(?<!\w)(?:đi[ ]+)?(hàn|thái|nhật|mỹ|úc|đức)[ ]+thay vì[ ]+(?:đi[ ]+)?(?:hàn|thái|nhật|mỹ|úc|đức)(?!\w)(?:[ ]+(?:quốc|lan|bản)(?!\w))?",
                lambda m: "đi " + _SHORT_COUNTRY[m.group(1).lower()], t, flags=re.I)
@@ -355,10 +356,13 @@ def _prepare(text: str, today: date) -> str:
     n = re.sub(r"\b(?:ngay|mung|mong)\s+(\d{1,2})\s+thang\s+(sau|toi|nay)\b",
                lambda m: f"ngay {m.group(1)}/{today.month}/{today.year}" if m.group(2) == "nay" else f"ngay {m.group(1)}/{nm[1]}/{nm[0]}", n)
     # "cả tháng 3", "suốt / trọn tháng 5", "từ đầu tháng 2 đến hết (cuối) tháng (2)" -> 1/3/yyyy - 31/3/yyyy
+    # Anh Đạt chốt 22/12/2026: tháng này / tháng vừa qua (ngày 1 cách hôm nay ≤ 60 ngày) thì không tự đoán, hỏi lại ngày đi / về
     def _whole_month(m1, m2=None):
         m1, m2 = int(m1), int(m2 or m1)
         if not (1 <= m1 <= 12 and 1 <= m2 <= 12):
             return None
+        if m1 <= today.month and (today - date(today.year, m1, 1)).days <= 60 and date(today.year, m1, 1) < today:
+            return f" thangdaqua_{m1}_{today.year}_ "
         y1 = today.year + (m1 < today.month)
         y2 = y1 + (m2 < m1)
         last = (date(y2 + m2 // 12, m2 % 12 + 1, 1) - timedelta(days=1)).day
@@ -1575,6 +1579,8 @@ def extract_rules(text: str, today: date | None = None) -> dict:
     # cảnh báo
     if out["depart"] and out["depart"] < today:
         W.append(f"Ngày đi {out['depart']:%d/%m/%Y} đã qua: kiểm tra lại ngày/năm")
+    if not out["depart"] and (m := re.search(r"thangdaqua_(\d{1,2})_(\d{4})_", n)):
+        W.append(f"Tháng {m.group(1)}/{m.group(2)} đã qua: vui lòng chọn lại ngày đi hoặc ngày về")
     if stated_days and out["days"] and stated_days != out["days"]:
         W.append(f"Tin ghi tổng {stated_days} ngày nhưng ngày đi–về tính ra {out['days']} ngày")
     if out["days"] and out["days"] > 180:
@@ -3089,6 +3095,19 @@ REAL_TESTS = [
      dict(countries=['Úc'], region='ASIA', depart='2027-06-01', ret='2027-06-10', days=10, pax=1, plan=None, custom={'cls': 'A', 'pa': 1000, 'inc': 'A', 'car': False}, warn=[])),
     ('1 tỷ tai nạn, y tế A, đi Nhật 2/2-6/2',
      dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-02', ret='2027-02-06', days=5, pax=None, plan=None, custom={'cls': 'A', 'pa': 1000, 'inc': 'A', 'car': False}, warn=[])),
+    # Anh Đạt chốt 22/12/2026: "y tế 2 tỷ và tai nạn 400tr" = gói tự chọn; "Vn ấn 4/2_25_2" = VN đi Ấn Độ 4/2 - 25/2; tháng này / tháng vừa qua thì hỏi lại ngày đi / về
+    ('QL y tế 2 tỷ và tai nạn 400tr',
+     dict(plan=None, custom={'cls': 'A', 'pa': 400, 'inc': 'A', 'car': False}, warn=[])),
+    ('Vn ấn 4/2_25_2, Tiếng Anh',
+     dict(countries=['Ấn Độ'], region='ASIA', depart='2027-02-04', ret='2027-02-25', days=22, pax=None, warn=[])),
+    ('VN - Ấn 4/2_25/2 2 khách gói B',
+     dict(countries=['Ấn Độ'], region='ASIA', depart='2027-02-04', ret='2027-02-25', days=22, pax=2, plan='B', warn=[])),
+    ('bh đi mỹ cả tháng 12, 2 khách',
+     dict(countries=['Mỹ'], region='WW', depart=None, ret=None, days=None, pax=2, warn=['Tháng 12/2026 đã qua: vui lòng chọn lại ngày đi hoặc ngày về'])),
+    ('đi Úc từ đầu tháng 11 đến hết tháng 1, 1 khách',
+     dict(countries=['Úc'], region='ASIA', depart=None, ret=None, pax=1, warn=['Tháng 11/2026 đã qua'])),
+    ('đi Nhật cả tháng 1, 2 khách gói C',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-01', ret='2027-01-31', days=31, pax=2, plan='C', warn=[])),
 ]
 
 

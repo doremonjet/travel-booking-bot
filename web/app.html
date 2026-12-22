@@ -272,6 +272,7 @@ function normalizeText(text){
   // ngày kiểu 2027-01-10 -> 10/01/2027
   t=t.replace(/(?<![\p{L}\p{N}_\/.\-])((?:19|20)\d{2})([-\/.])(0?[1-9]|1[0-2])\2(0?[1-9]|[12]\d|3[01])(?![\p{L}\p{N}_]|[-\/.]\d)/gu,'$4/$3/$1');
   t=t.replace(/\b(\d{1,2})\s*\/\s*[tT](0?[1-9]|1[0-2])\b/g,'$1/$2');   // "20/T1" -> 20/1
+  t=t.replace(/(?<![\d\/.])(\d{1,2})\/(\d{1,2})_(\d{1,2})[_\/](\d{1,2})(?![\d\/.])/g,'$1/$2 - $3/$4');   // "4/2_25_2" = 4/2 - 25/2 (anh Đạt chốt)
   // "5 March", "March 5, 2027" -> "5 mar", "5 mar 2027"
   t=t.replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTH_EN})\\b`,'gi'),(m,d,mo)=>d+' '+mo.slice(0,3).toLowerCase());
   t=t.replace(new RegExp(`\\b(${MONTH_EN})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s*(20\\d{2})\\b)?`,'gi'),(m,mo,d,y)=>d+' '+mo.slice(0,3).toLowerCase()+(y?' '+y:''));
@@ -280,7 +281,7 @@ function normalizeText(text){
   t=t.replace(new RegExp(`\\b(\\d{1,2}(?:${MONRE})(?:\\d{4}|\\d{2})?)\\s*[-–]\\s*(?=\\d{1,2}(?:${MONRE})(?![a-z]))`,'gi'),'$1 đến ');
   t=t.replace(new RegExp(`(\\d(?:${MONRE})(?:\\d{4}|\\d{2})?)\\s*/\\s*(?=(?:plan|gói|goi|hạng|hang|\\d{1,2}\\s*pax)\\b)`,'gi'),'$1 , ');   // "05APR-09APR/PLAN C"
   // "đi Ấn 8 ngày", "đi Đài 5/4", "đi Cam 3 ngày"; "Nhật thay vì Hàn" chỉ còn Nhật
-  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|tour)[ ]+)(ấn|đài|cam|miến|trung)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|từ|tháng|ngày)(?![\p{L}\p{N}_])))/giu,(m,a,c)=>a+SHORT_DI[c.toLowerCase()]);
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|tour)[ ]+|(?:vn|việt nam)(?:[ ]*(?:-+>?|–|→|>)[ ]*|[ ]+))(ấn|đài|cam|miến|trung)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|từ|tháng|ngày)(?![\p{L}\p{N}_])))/giu,(m,a,c)=>a+SHORT_DI[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])(?:đi[ ]+)?(hàn|thái|nhật|mỹ|úc|đức)[ ]+thay vì[ ]+(?:đi[ ]+)?(?:hàn|thái|nhật|mỹ|úc|đức)(?![\p{L}\p{N}_])(?:[ ]+(?:quốc|lan|bản)(?![\p{L}\p{N}_]))?/giu,(m,a)=>'đi '+SHORT_COUNTRY[a.toLowerCase()]);
   // "Đài Bắc - Đài Trung - Cao Hùng"
   t=t.replace(/(Đài Bắc|Đài Loan)((?:\s*[-–,\/+]\s*(?:Đài Trung|Cao Hùng|Đài Nam|Hoa Liên)(?![\p{L}\p{N}_]))+)/giu,'$1');
@@ -371,7 +372,10 @@ function prepare(text,today=todayD()){
   n=n.replace(/\b(?:ngay|mung|mong)\s+(\d{1,2})\s+thang\s+(sau|toi|nay)\b/g,(m,d,w)=>w=='nay'?`ngay ${d}/${cm}/${cy}`:`ngay ${d}/${nm}/${ny}`);
   // "cả tháng 3", "suốt / trọn tháng 5", "từ đầu tháng 2 đến hết (cuối) tháng (2)" -> 1/3/yyyy - 31/3/yyyy; "10/2 đến hết tháng (2)" -> "10/2 - 28/2/yyyy"
   const lastDay=(y,mo)=>new Date(y,mo,0).getDate();
-  const wholeMonth=(a,b)=>{const m1=+a,m2=+(b||a);if(!(m1>=1&&m1<=12&&m2>=1&&m2<=12))return null;const y1=cy+(m1<cm?1:0),y2=y1+(m2<m1?1:0);return ` 1/${m1}/${y1} - ${lastDay(y2,m2)}/${m2}/${y2} `};
+  // anh Đạt chốt 22/12/2026: tháng này / tháng vừa qua (ngày 1 cách hôm nay ≤ 60 ngày) thì không tự đoán, hỏi lại ngày đi / về
+  const wholeMonth=(a,b)=>{const m1=+a,m2=+(b||a);if(!(m1>=1&&m1<=12&&m2>=1&&m2<=12))return null;
+    const d1=new Date(cy,m1-1,1),t0=new Date(cy,cm-1,today.getDate());if(m1<=cm&&d1<t0&&Math.round((t0-d1)/864e5)<=60)return ` thangdaqua_${m1}_${cy}_ `;
+    const y1=cy+(m1<cm?1:0),y2=y1+(m2<m1?1:0);return ` 1/${m1}/${y1} - ${lastDay(y2,m2)}/${m2}/${y2} `};
   n=n.replace(/\b(?:tu\s+)?dau\s+(?:toi\s+|cua\s+)?thang\s+(\d{1,2})\s+(?:cho\s+)?(?:toi|den)\s+(?:het|cuoi)\s+thang\b(?:\s+(\d{1,2})\b)?(?![\/.]\d)/g,(m,a,b)=>wholeMonth(a,b)||m);
   n=n.replace(/\b(?:ca|suot|tron)\s+thang\s+(\d{1,2})\b(?![\/.]\d)/g,(m,a)=>wholeMonth(a)||m);
   n=n.replace(/(?<![\d\/.])((\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?)\s*(?:-|cho\s+)?\s*(?:den|toi)\s+(?:het|cuoi)\s+thang\b(?:\s+(\d{1,2})\b)?(?![\/.]\d)/g,(m,g1,g2,g3,g4,g5)=>{
@@ -772,6 +776,7 @@ function finalize(o,today){
     if(noPP.length&&noPP.length<P.length+1&&P.some(p=>p.passport))W.push('Thiếu số hộ chiếu: '+noPP.join(', '));
   }
   if(o.dep&&o.dep<today)W.push(`Ngày đi ${fd(o.dep)} đã qua: kiểm tra lại ngày/năm`);
+  if(!o.dep&&o.monthPassed)W.push(`Tháng ${o.monthPassed} đã qua: vui lòng chọn lại ngày đi hoặc ngày về`);
   if(o.statedDays&&o.days&&o.statedDays!=o.days)W.push(`Tin ghi tổng ${o.statedDays} ngày nhưng ngày đi–về tính ra ${o.days} ngày`);
   if(o.days&&o.days>180)W.push(`Chuyến ${o.days} ngày vượt mức tối đa 180 ngày của form`);
   if(o.health||P.some(p=>p.wheelchair))W.push('Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán');
@@ -811,6 +816,7 @@ function extract(text,today=todayD()){
   const fx=fxToVnd(prepare(rest,today));let n=fx.n,m;
   const o={to:[],transit:[],reg:null,dep:null,ret:null,days:null,people,plan:null,planCode:null,planGiven:null,price:null,budget:null,intent:null,invoice:false};
   if(fx.notes.length)o.fx=fx.notes;
+  if(m=/thangdaqua_(\d{1,2})_(\d{4})_/.exec(n))o.monthPassed=m[1]+'/'+m[2];
   const st=tripFromSegments(segs);
   const route=st&&st.countries.length?null:routeLine(rest);
   if(st&&st.countries.length){o.to=st.countries;o.transit=st.transit;o.reg=st.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
@@ -1704,7 +1710,7 @@ function combine(a,r){
     price:int(a.quoted_price_per_person,30000,100000000)||r.price,budget:bv?{v:bv,min:a.budget_type=='min',approx:!['min','max'].includes(a.budget_type),total:false,raw:''}:r.budget,
     intent:['mua','báo giá'].includes(a.intent)?a.intent:r.intent,invoice:!!a.invoice||r.invoice,
     statedPax:int(a.travellers,1,60)||r.statedPax,kidsStated:int(a.children,0,30)||r.kidsStated||0,familyStated:r.familyStated,
-    statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,
+    statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,monthPassed:dep?null:r.monthPassed,
     c:{em:/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(a.email||'')?a.email:null,ph:/^\+?\d[\d .]{8,14}$/.test(a.phone||'')?String(a.phone).replace(/\D/g,''):null,addr:typeof a.address=='string'?a.address.slice(0,200):null}};
   finalize(o,today);
   // đối chiếu: chỗ nào quy tắc đọc ra mà khác AI
