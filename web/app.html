@@ -783,6 +783,7 @@ function finalize(o,today){
     const noPP=P.filter(p=>!p.passport).map(p=>p.name);
     if(noPP.length&&noPP.length<P.length+1&&P.some(p=>p.passport))W.push('Thiếu số hộ chiếu: '+noPP.join(', '));
   }
+  for(const g of o.gone||[])W.push(`Đã bỏ ${g} khỏi danh sách: tin báo khách không đi nữa`);
   if(o.dep&&o.dep<today)W.push(`Ngày đi ${fd(o.dep)} đã qua: kiểm tra lại ngày/năm`);
   if(!o.dep&&o.monthPassed)W.push(`Tháng ${o.monthPassed} đã qua: vui lòng chọn lại ngày đi hoặc ngày về`);
   if(o.statedDays&&o.days&&o.statedDays!=o.days)W.push(`Tin ghi tổng ${o.statedDays} ngày nhưng ngày đi–về tính ra ${o.days} ngày`);
@@ -803,6 +804,20 @@ function manyPlans(n){
 }
 const BIG_U='nguoi lon|ng lon|nl|lon|adt|adults?',KID_U='be|chau|tre em|tre|te|con|em be|nho|chd|child|children|infants?|inf|eb';
 // Tổng số khách: nhắc lại cùng một số chỉ tính một lần; "trong đó có 2 khách", "2 khách trên 70 tuổi" là một phần của đoàn; "500k/1 người" là giá
+// khách rút khỏi danh sách: "anh Tuấn không đi nữa", "khách Cường hủy", "chị Bình không tham gia", "bỏ khách TRAN THI BINH"
+const DROP_TITLE='(?:anh|chi|ong|ba|em|co|chu|bac|be|chau|khach|ban)';
+const DROP_TAIL='\\s+(?:(?:vua|da|moi|cung)\\s+)*(?:(?:thong\\s+)?bao\\s+)?(?:(?:khong|ko|k)\\s+(?:tham gia|di(?:\\s+(?:chuyen nay|duoc))?\\s+nua)\\b|huy(?:\\s+(?:chuyen(?:\\s+di)?|roi|ve))?(?=\\s*(?:$|[,.;:!\\n]|(?:nen|chi|con|roi)\\b)))';
+const DROP_HEAD='\\b(?:bo|huy|xoa|rut|bot)\\s+(?:bot\\s+)?(?:khach|ten|nguoi)\\s+(?:ten\\s+)?';   // "bỏ khách ..." (không lấy "bố Nguyễn Văn An")
+const DROP_HEAD_T=`\\b(?:huy|xoa|rut|bot)\\s+(?:bot\\s+)?(?:khach\\s+)?${DROP_TITLE}\\s+`;
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function dropPeople(people,whole){   // gọi theo tên riêng (chữ cuối) chỉ khi không trùng với khách khác
+  const lasts=people.map(p=>p.name?sa(p.name).trim().split(/\s+/).pop():''),keep=[],gone=[];
+  people.forEach((p,i)=>{const full=reEsc(sa(p.name||'').replace(/\s+/g,' ').trim()),last=lasts[i];
+    const pats=full?[`\\b${full}${DROP_TAIL}`,`${DROP_HEAD}${full}\\b`]:[];
+    if(last&&lasts.filter(x=>x==last).length==1)pats.push(`\\b${DROP_TITLE}\\s+${reEsc(last)}${DROP_TAIL}`,`(?:${DROP_HEAD}|${DROP_HEAD_T})${reEsc(last)}\\b`);
+    (pats.some(x=>new RegExp(x).test(whole))?gone:keep).push(p)});
+  return keep.length?{people:keep,gone}:{people,gone:[]};
+}
 function countTotal(n){
   const t=/\btong\s*(?:cong|so)?\s*(?:la|co|:)?\s*(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/.exec(n);if(t)return +t[1];
   // "cho 3 khách, sửa lại thành 4 khách": lấy số sau lệnh sửa
@@ -811,7 +826,7 @@ function countTotal(n){
   for(const m of n.matchAll(/\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g)){
     const v=+m[1],before=n.slice(Math.max(0,m.index-16),m.index);
     if(v==1&&/[\/]\s*$|\bmoi\s*$|\bbao nhieu\s*(?:tien\s*)?$/.test(before))continue;
-    if(/\b(?:giam|rut|bot|chi)\s*(?:xuong\s*)?con\s*$|\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*con\s*$/.test(n.slice(Math.max(0,m.index-26),m.index))){   // "giảm còn 5 người"
+    if(/\b(?:giam|rut|bot|chi|nen|vay|gio|thi)\s*(?:xuong\s*)?con(?:\s+lai)?\s*$|\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*con\s*$/.test(n.slice(Math.max(0,m.index-26),m.index))){   // "giảm còn 5 người"
       if(/\b(?:co the|du kien|neu|co khi)\b[^.\n]*$/.test(n.slice(Math.max(0,m.index-45),m.index)))continue;return v}
     if(/trong do\s*(?:co\s*)?$|\bgcn\s*(?:cho\s*)?$/.test(before)||/^\s*(?:tren|duoi|tu|hon)\s*\d{1,3}\s*tuoi/.test(n.slice(m.index+m[0].length)))part.push(v);
     else if(!main.includes(v)||/(?:\+|\bva|\bthem|\bvoi)\s*$/.test(before))main.push(v)}
@@ -821,6 +836,7 @@ function extract(text,today=todayD()){
   text=normalizeText(text);
   const whole=norm(text);
   let {people,rest,cleaned}=extractPeople(text,today);
+  const dp=dropPeople(people,whole);people=dp.people;
   const {segs,used}=extractSegments(rest,today);
   const pairOnly=segs.length>0&&segs.every(s=>s.pair);   // dòng "SGN-BKK 05/02, 2 khách": giữ lại phần chữ còn lại
   rest=cleaned.split(/\r?\n/).map((l,i)=>used.has(i)?(pairOnly?l.replace(new RegExp(`\\b[a-z]{3}${ARROW}[a-z]{3}\\b`,'g'),' '):null):l).filter(l=>l!=null).join('\n').replace(/\bVND\s*[\d.,]+/gi,' ');
@@ -899,6 +915,7 @@ function extract(text,today=todayD()){
     else if(/\bcho (?:me|bo|ba|ong|chong|vo)\b/.test(n)&&(n.match(/\b(?:me|bo|ba|ong|chong|vo)\s*(?:em\s*|chi\s*|minh\s*)?\d{2}\s*(?:t|tuoi)\b/g)||[]).length>=2)ad=n.match(/\b(?:me|bo|ba|ong|chong|vo)\s*(?:em\s*|chi\s*|minh\s*)?\d{2}\s*(?:t|tuoi)\b/g).length;   // "cho mẹ 70 tuổi và bố 72 tuổi"
     else if((n.match(/\b\d{1,3}\s*(?:t|tuoi)\b/g)||[]).length==1&&/\b(?:(?:1 )?khach\s*(?:nu|nam)|cho (?:me|bo|ba|ong|chong|vo))\s*(?:em\s*|chi\s*|minh\s*)?\d{2}\s*(?:t|tuoi)\b/.test(n))ad=1}   // "khách nữ 58 tuổi", "cho mẹ 72 tuổi"
   if(ad||kids){o.statedPax=ad+kids;o.kidsStated=kids;o.familyStated=!!kids&&/vo chong|bo me|ba me|ca nha|gia dinh|vc\b/.test(n)}
+  if(dp.gone.length){o.gone=dp.gone.map(p=>p.name);if(o.statedPax>people.length)o.statedPax=Math.max(people.length,o.statedPax-dp.gone.length)}   // "6 người ... anh Tuấn không đi nữa" = 5
   if(/goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat/.test(n))o.plan={med:1,pa:400,ex:false};
   if(m=/y te\s*(1[.,]5|1|2)\s*ty/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),med:+m[1].replace(',','.')};
   if(m=/tai nan\s*(400|1|2|5)\b/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),pa:m[1]=='400'?400:m[1]*1000};
