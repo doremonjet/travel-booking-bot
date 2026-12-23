@@ -53,7 +53,7 @@ COUNTRIES = {
     "Singapore":  ("SEA", ["singapore", "sing", "sin", "sg", "singapo"]),
     "Malaysia":   ("SEA", ["malaysia", "malay", "kuala lumpur", "kl", "penang", "langkawi", "malacca", "johor", "ma lai", "kota kinabalu", "sabah"]),
     "Indonesia":  ("SEA", ["indonesia", "indo", "bali", "jakarta"]),
-    "Philippines": ("SEA", ["philippines", "philippine", "phi", "manila", "boracay", "cebu"]),
+    "Philippines": ("SEA", ["philippines", "philippine", "phil", "phi", "manila", "boracay", "cebu"]),
     "Campuchia":  ("SEA", ["campuchia", "cambodia", "cam pu chia", "siem reap", "phnom penh", "nam vang"]),
     "Lào":        ("SEA", ["lao", "laos", "vientiane", "luang prabang"]),
     "Brunei":     ("SEA", ["brunei"]),
@@ -129,7 +129,7 @@ COUNTRIES = {
 EURO = {"Pháp", "Đức", "Ý", "Tây Ban Nha", "Thụy Sĩ", "Hà Lan", "Bỉ", "Áo", "Séc", "Đan Mạch", "Na Uy", "Thụy Điển",
         "Phần Lan", "Bắc Âu", "Đông Âu", "Hy Lạp", "Bồ Đào Nha"}
 # Biệt danh ngắn dễ nhầm -> chỉ nhận khi đứng sau "đi/sang/qua/tới" hoặc dấu phẩy, "và"
-NEEDS_CONTEXT = {"sin", "sg", "phi", "tho", "nga", "my", "us", "uc", "eu", "hk", "jp", "hq", "tq", "nz", "lao",
+NEEDS_CONTEXT = {"sin", "sg", "phi", "phil", "tho", "nga", "my", "us", "uc", "eu", "hk", "jp", "hq", "tq", "nz", "lao",
                  "nhat", "duc", "nam phi", "kl"}   # "nam phi" (năm phí), "nhat" (rẻ nhất), "duc" (tên người như VAN DUC) dễ nhầm
 
 DL_NO = {"phi", "sg", "sin", "us", "eu"}   # sau "du lịch" vẫn chưa chắc là nước: "du lịch phí ...", "du lịch SG" (Sài Gòn)
@@ -1279,8 +1279,8 @@ def count_total(n):
     "trong đó có 2 khách", "2 khách trên 70 tuổi" là một phần của đoàn; "500k/1 người" là giá."""
     if m := re.search(r"\btong\s*(?:cong|so)?\s*(?:la|co|:)?\s*(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)", n):
         return int(m.group(1))
-    # "cho 3 khách, sửa lại thành 4 khách": lấy số sau lệnh sửa
-    if fix := [*re.finditer(r"\b(?:sua|doi|chinh)\s*(?:lai\s*)?(?:so\s*(?:khach|nguoi)\s*)?(?:thanh|sang|lai la)\s*(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)", n)]:
+    # "cho 3 khách, sửa lại thành 4 khách", "2 khách gói B, sửa lại 3 khách": lấy số sau lệnh sửa
+    if fix := [*re.finditer(r"\b(?:sua|doi|chinh)\s*(?:lai\s*)?(?:so\s*(?:khach|nguoi)\s*)?(?:(?:thanh|sang|lai la)\s*|(?<=\blai\s))(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)", n)]:
         return int(fix[-1].group(1))
     main, part = [], []
     # "2 người, 1 người gói A 1 người gói C": các nhóm chia gói cộng lại đúng bằng tổng đã ghi -> chỉ là chia, không cộng thêm
@@ -1311,6 +1311,8 @@ DOI_GOI = (r"\b(?:doi|chuyen)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|an
            r"([a-c])([125])?\b(?!\s*[/.\-]?\s*\d)")
 HOM_NAY = (r"|(?<!\bden )(?<!\btoi )(?<!\bgui )\bhom nay\b(?!\s+(?:c|chi|e|em|a|anh|minh|toi|khach|ben|gui|bao|chot|check|xem|nho"
            r"|hoi|co|la|thi|duoc|cap|lam|ok)\b)")
+DOI_NGAY = (r"\b(?:sua|doi|chinh|cap nhat|thay)\s+(?:lai\s+)?(?:(?:giup|dum|ho)\s+)?(?:(?:c|e|em|chi)\s+)?ngay\s+(di|ve)\s*(?:(?:thanh|sang|la|qua)\s+|[:=]\s*)?"
+            r"(?:ngay\s+)?(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{4}|\d{2}))?(?![\d/])")
 TUAN_SAU = r"\b(?:tu|di|bay|khoi hanh|xuat phat)\s+tuan sau\b|(?<!\bcuoi )(?<!\bdau )(?<!\bgiua )\btuan sau\s+(?:di|bay|khoi hanh|xuat phat)\b"
 # khách rút khỏi danh sách: "anh Tuấn không đi nữa", "khách Cường hủy", "chị Bình không tham gia", "bỏ khách TRAN THI BINH"
 _DROP_TITLE = r"(?:anh|chi|ong|ba|em|co|chu|bac|be|chau|khach|ban)"
@@ -1493,6 +1495,15 @@ def extract_rules(text: str, today: date | None = None) -> dict:
                 seg_trip["return"] = back
     if seg_trip and seg_trip["depart"]:
         dates = [seg_trip["depart"]] + ([seg_trip["return"]] if seg_trip["return"] else [])
+    # lệnh sửa ngày: "sửa lại ngày đi 11/1", "đổi ngày đi sang 11/1", "đổi ngày về 18/1": ngày trong lệnh thay ngày cũ
+    fix_d = {}
+    if not (seg_trip and seg_trip["depart"]) and len(dates) >= 3:
+        for m in re.finditer(DOI_NGAY, n):
+            dt = _parse_date(m.group(2), m.group(3), m.group(4), today)
+            if dt and dt in dates:
+                i = len(dates) - 1 - dates[::-1].index(dt)
+                del dates[i], has_year[i]
+                fix_d[m.group(1)] = dt
     # "14/12 - 18/12/2027": ngày đi không ghi năm -> lấy năm của ngày về (lùi 1 năm nếu rơi sau ngày về)
     if not (seg_trip and seg_trip["depart"]) and len(dates) >= 2 and not has_year[0] and has_year[1]:
         try:
@@ -1547,6 +1558,14 @@ def extract_rules(text: str, today: date | None = None) -> dict:
                 out["return"] = ret
             except ValueError:
                 pass
+
+    if fix_d.get("di"):
+        out["depart"] = fix_d["di"]
+    if fix_d.get("ve"):
+        r = fix_d["ve"]
+        if out["depart"] and r < out["depart"]:
+            r = r.replace(year=r.year + 1)
+        out["return"] = r
 
     # số ngày
     if m := re.search(r"\b(\d{1,3})\s*(?:ngay|days?)\b", n):
@@ -3712,6 +3731,88 @@ REAL_TESTS = [
      dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-10', ret='2027-01-15', days=6, pax=2, plan='C', warn=[])),
     ('Đi Hàn 20/2-26/2\nNGUYEN VAN AN 12/03/1985 C1234567\nLE VAN CUONG 01/01/2015 C2345678\ngói C',
      dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-20', ret='2027-02-26', days=7, pax=2, plan='C', children=1, people=2, names=['NGUYEN VAN AN', 'LE VAN CUONG'], passports=['C1234567', 'C2345678'], warn=[])),
+    # Train 23/12 15:14: "Đi Phil" = Philippines, "2 khách gói B, sửa lại 3 khách" = 3 khách, lệnh sửa ngày "sửa lại ngày đi 11/1",
+    # "đổi ngày đi sang 6/2", "đổi ngày về 18/1" (rút ngắn) thay ngày cũ (dữ liệu giả)
+    ('Đi Nhật 28/12-3/1, 2 người lớn 1 trẻ em 5 tuổi, gói A',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2026-12-28', ret='2027-01-03', days=7, pax=3, plan='A', children=1, warn=[])),
+    ('Khách đi Đài Loan\nĐi: 15/01\nVề: 20/01\nSố khách: 3\nGói: C',
+     dict(countries=['Đài Loan'], region='ASIA', depart='2027-01-15', ret='2027-01-20', days=6, pax=3, plan='C', warn=[])),
+    ('PNR ABC123\n1.NGUYEN/VAN AN MR\n2.TRAN/THI BINH MS\nVN300 SGN NRT 10JAN\nVN301 NRT SGN 17JAN',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-10', ret='2027-01-17', days=8, pax=2, plan=None, people=2, names=['NGUYEN VAN AN', 'TRAN THI BINH'], passports=[None, None], warn=[])),
+    ('NGUYEN VAN AN 12031985 C1234567\nTRAN THI BINH 05071990 C2345678\nĐi Hàn 6/2-11/2 gói C',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-06', ret='2027-02-11', days=6, pax=2, plan='C', people=2, names=['NGUYEN VAN AN', 'TRAN THI BINH'], passports=['C1234567', 'C2345678'], warn=[])),
+    ('Đi Sing 3N2Đ từ 15/1, 2 khách, gói C',
+     dict(countries=['Singapore'], region='SEA', depart='2027-01-15', ret='2027-01-17', days=3, pax=2, plan='C', warn=[])),
+    ('Đi Pháp 10 ngày từ 1/4, y tế 1,5 tỷ, tai nạn 1 tỷ, có thuê xe, 2 người',
+     dict(countries=['Pháp'], region='WW', depart='2027-04-01', ret='2027-04-10', days=10, pax=2, plan=None, custom={'cls': 'B', 'pa': 1000, 'inc': 'B', 'car': True}, warn=[])),
+    ('Bay HAN-ICN 5/2, ICN-HAN 10/2, 2 pax gói B',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-05', ret='2027-02-10', days=6, pax=2, plan='B', warn=[])),
+    ('Đi Malaysia 1/2-5/2 1 người\nNGUYEN VAN AN sinh 12/3/1985 hộ chiếu C1234567',
+     dict(countries=['Malaysia'], region='SEA', depart='2027-02-01', ret='2027-02-05', days=5, pax=1, plan=None, people=1, names=['NGUYEN VAN AN'], passports=['C1234567'], warn=[])),
+    ('Đi Trung Quốc (Thượng Hải) 8/3-14/3, 2 khách, quyền lợi 2 tỷ',
+     dict(countries=['Trung Quốc'], region='ASIA', depart='2027-03-08', ret='2027-03-14', days=7, pax=2, plan='A', warn=[])),
+    ('đi Ấn Độ 20 ngày từ 3/2, 1 khách, gói cơ bản',
+     dict(countries=['Ấn Độ'], region='ASIA', depart='2027-02-03', ret='2027-02-22', days=20, pax=1, plan='CƠ BẢN', warn=[])),
+    ('dl Châu Âu (Pháp, Ý, Thuỵ Sĩ) 10/5-25/5, 2 ng, y tế 2 tỷ, tai nạn 2 tỷ',
+     dict(countries=['Pháp', 'Ý', 'Thụy Sĩ'], region='WW', depart='2027-05-10', ret='2027-05-25', days=16, pax=2, plan=None, custom={'cls': 'A', 'pa': 2000, 'inc': 'A', 'car': False}, warn=[])),
+    ('Đi Nhật 2 tuần từ 10/2 cho 1 khách gói C',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-10', ret='2027-02-23', days=14, pax=1, plan='C', warn=[])),
+    ('Đi Lào 5/1-8/1, gói C\nKhách: NGUYEN VAN AN (12/03/1985) - C1234567',
+     dict(countries=['Lào'], region='SEA', depart='2027-01-05', ret='2027-01-08', days=4, pax=1, plan='C', people=1, names=['NGUYEN VAN AN'], passports=['C1234567'], warn=[])),
+    ('Đi Hàn 15-20/1 2 khách gói B',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-15', ret='2027-01-20', days=6, pax=2, plan='B', warn=[])),
+    ('Đi Thái 3-7/2, 1 người gói C',
+     dict(countries=['Thái Lan'], region='SEA', depart='2027-02-03', ret='2027-02-07', days=5, pax=1, plan='C', warn=[])),
+    ('Bh đi Canada 2 tháng từ 1/6, 1 khách, gói B',
+     dict(countries=['Canada'], region='WW', depart='2027-06-01', ret='2027-07-30', days=60, pax=1, plan='B', warn=[])),
+    ('Khách đi Thổ Nhĩ Kỳ 4/4-14/4 2 khách, ytế 1,5 tỷ, không lấy sự cố bất ngờ',
+     dict(countries=['Thổ Nhĩ Kỳ'], region='WW', depart='2027-04-04', ret='2027-04-14', days=11, pax=2, plan=None, custom={'cls': 'B', 'pa': 400, 'inc': None, 'car': False}, warn=[])),
+    ('Đi HK 20/1-23/1, 2 khách, gói C, đổi ngày về 24/1',
+     dict(countries=['Hồng Kông'], region='ASIA', depart='2027-01-20', ret='2027-01-24', days=5, pax=2, plan='C', warn=[])),
+    ('Đi Úc 1/2-28/2\n2 khách:\n- NGUYEN VAN AN, 12/03/1985, C1234567\n- TRAN THI BINH, 05/07/1990, C2345678\ngói B',
+     dict(countries=['Úc'], region='ASIA', depart='2027-02-01', ret='2027-02-28', days=28, pax=2, plan='B', people=2, names=['NGUYEN VAN AN', 'TRAN THI BINH'], passports=['C1234567', 'C2345678'], warn=[])),
+    ('Đi Nhật 10/1-15/1, 2 khách, ngân sách tối đa 500k/người',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-10', ret='2027-01-15', days=6, pax=2, plan=None, budget=500000, warn=[])),
+    ('đi hàn 1 tuần từ 20/1 2 ng goi c',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-20', ret='2027-01-26', days=7, pax=2, plan='C', warn=[])),
+    ('Đi Ý 5/6-15/6, 1 khách, tai nạn 2 tỷ, y tế 1 tỷ',
+     dict(countries=['Ý'], region='WW', depart='2027-06-05', ret='2027-06-15', days=11, pax=1, plan=None, custom={'cls': 'C', 'pa': 2000, 'inc': 'C', 'car': False}, warn=[])),
+    ('Đi Đức 1/3 - 10/3 1 khách gói A, bỏ sự cố bất ngờ',
+     dict(countries=['Đức'], region='WW', depart='2027-03-01', ret='2027-03-10', days=10, pax=1, plan=None, custom={'cls': 'A', 'pa': 5000, 'inc': None, 'car': False}, warn=[])),
+    ('Đi Hàn 10/1-15/1 2 khách gói B, sửa lại 3 khách',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-10', ret='2027-01-15', days=6, pax=3, plan='B', warn=[])),
+    ('Đi Phil 12/1-16/1 3 người gói B',
+     dict(countries=['Philippines'], region='SEA', depart='2027-01-12', ret='2027-01-16', days=5, pax=3, plan='B', warn=[])),
+    ('bh di phil 5/3-9/3 1 ng goi c',
+     dict(countries=['Philippines'], region='SEA', depart='2027-03-05', ret='2027-03-09', days=5, pax=1, plan='C', warn=[])),
+    ('Khách đi Phil (Cebu) 2/2-6/2, 2 pax, y tế 1 tỷ',
+     dict(countries=['Philippines'], region='SEA', depart='2027-02-02', ret='2027-02-06', days=5, pax=2, plan='C', warn=[])),
+    ('Đi Nhật 3/2-9/2 4 khách gói B, đổi lại 2 khách',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-03', ret='2027-02-09', days=7, pax=2, plan='B', warn=[])),
+    ('Đi Úc 10/1-20/1 1 người gói A\nsửa lại ngày đi 11/1',
+     dict(countries=['Úc'], region='ASIA', depart='2027-01-11', ret='2027-01-20', days=10, pax=1, plan='A', warn=[])),
+    ('Đi Hàn 5/1-9/1 cho 2 khách, à quên, gói C',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-05', ret='2027-01-09', days=5, pax=2, plan='C', warn=[])),
+    ('BH du lịch Malay 6/2-9/2, 3 khách: 2 NL 1 TE, gói B',
+     dict(countries=['Malaysia'], region='SEA', depart='2027-02-06', ret='2027-02-09', days=4, pax=3, plan='B', children=1, warn=[])),
+    ('Đi Bali 20/1-25/1 vợ chồng + 2 con, y tế 1,5 tỷ',
+     dict(countries=['Indonesia'], region='SEA', depart='2027-01-20', ret='2027-01-25', days=6, pax=4, plan='B', children=2, warn=[])),
+    ('Bay VN 310 SGN-ICN 08/02, về 14/02\nNGUYEN VAN AN 12/03/1985 C1234567\ngói C',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-08', ret='2027-02-14', days=7, pax=1, plan='C', people=1, names=['NGUYEN VAN AN'], passports=['C1234567'], warn=[])),
+    ('đi thái từ 31/12 tới 3/1, 2 ng gói c',
+     dict(countries=['Thái Lan'], region='SEA', depart='2026-12-31', ret='2027-01-03', days=4, pax=2, plan='C', warn=[])),
+    ('Đi Thượng Hải 14/1-18/1\nTRAN THI BINH 05.07.1990 C2345678\nY tế 2 tỷ, tai nạn 1 tỷ, có sự cố bất ngờ',
+     dict(countries=['Trung Quốc'], region='ASIA', depart='2027-01-14', ret='2027-01-18', days=5, pax=1, plan=None, custom={'cls': 'A', 'pa': 1000, 'inc': 'A', 'car': False}, people=1, names=['TRAN THI BINH'], passports=['C2345678'], warn=[])),
+    ('Khách đi Sing 1 người ngày 7/1 về ngày 9/1 phí thấp nhất',
+     dict(countries=['Singapore'], region='SEA', depart='2027-01-07', ret='2027-01-09', days=3, pax=1, plan='CƠ BẢN', warn=[])),
+    ('Đi Thái Lan, Lào, Campuchia 1/3-15/3, 2 khách gói B',
+     dict(countries=['Thái Lan', 'Lào', 'Campuchia'], region='SEA', depart='2027-03-01', ret='2027-03-15', days=15, pax=2, plan='B', warn=[])),
+    ('Đi Úc 10/1-20/1, đổi ngày về 18/1',
+     dict(countries=['Úc'], region='ASIA', depart='2027-01-10', ret='2027-01-18', days=9, pax=None, plan=None, warn=[])),
+    ('Đi Nhật 28/12-3/1, đổi ngày về thành 5/1',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2026-12-28', ret='2027-01-05', days=9, pax=None, plan=None, warn=[])),
+    ('Đi Sing 5/2-8/2 2 khách gói B, đổi ngày đi sang 6/2',
+     dict(countries=['Singapore'], region='SEA', depart='2027-02-06', ret='2027-02-08', days=3, pax=2, plan='B', warn=[])),
 ]
 
 
