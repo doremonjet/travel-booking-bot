@@ -293,6 +293,8 @@ function normalizeText(text){
   // "từ SG", "về SG", "SG - Đài Bắc - SG": Sài Gòn, không phải Singapore
   t=t.replace(/(?<![\p{L}\p{N}_])SG(\s*[-–]\s*[^\n\d]{2,30}?\s*[-–]\s*)SG(?![\p{L}\p{N}_])/gu,'Sài Gòn$1Sài Gòn');
   t=t.replace(/(?<![\p{L}\p{N}_])(từ|về(?:[ ]+(?:tới|đến|lại))?)[ ]+SG(?![\p{L}\p{N}_])/giu,'$1 Sài Gòn');
+  // Train 24/12: "đi Nhật Hàn 10/4", "bay Thái Hàn 5/1": nước viết tắt thứ hai đứng liền sau nước viết tắt thứ nhất
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|bh|bhdl|tour|bay|khách)[ ]+)(hàn|thái|nhật|mỹ|úc|đức)([ ]+)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|tự túc)(?![\p{L}\p{N}_])|(?:ngày|từ)[ ]+(?:ngày[ ]+)?\d))/giu,(m,a,b,sp,c)=>a+SHORT_COUNTRY[b.toLowerCase()]+sp+SHORT_COUNTRY[c.toLowerCase()]);
   // "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
   t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm|khách|bay|dl|chuyến|thêm)[ ]|(?<![\p{L}\p{N}_])(?:chuyến|lần|đợt|trip)[ ]*\d{1,2}[ ]*:[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])|(?:ngày|từ)[ ]+(?:ngày[ ]+)?\d))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
@@ -666,14 +668,20 @@ function extractPeople(text,today){
   for(const line of rest){
     const u=line.replace(/đ/g,'d').replace(/Đ/g,'D').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     for(const m of u.matchAll(INLINE_CAPS)){
-      const ws=m[1].split(/\s+/);let k=ws.findIndex((w,i)=>i>=2&&NAME_STOP.has(w.toLowerCase()));if(k<0)k=ws.length;
-      const nm=ws.slice(0,k).join(' ');   // "NGUYEN VAN AN GOI B"
-      if(SURNAMES.has(ws[0].toLowerCase())&&!people.some(x=>x.name==nm))add({name:nm});
+      const grp=[m[1]];let end=m.index+m[0].length,c;
+      while((c=INLINE_CAPS_NEXT.exec(u.slice(end)))){grp.push(c[1]);end+=c[0].length}   // "cho NGUYEN VAN AN và TRAN THI BINH", "cho NGUYEN VAN AN, TRAN THI BINH"
+      for(const g of grp){
+        const ws=g.split(/\s+/);let k=ws.findIndex((w,i)=>i>=2&&NAME_STOP.has(w.toLowerCase()));if(k<0)k=ws.length;
+        const nm=ws.slice(0,k).join(' ');   // "NGUYEN VAN AN GOI B"
+        if(SURNAMES.has(ws[0].toLowerCase())&&!people.some(x=>x.name==nm))add({name:nm});
+      }
     }
   }
   return{people,rest:restText,cleaned:fr.cleaned};
 }
 const INLINE_CAPS=/(?<![A-Za-z0-9])(?:[Aa]nh|[Cc]hi|[Oo]ng|[Bb]a|[Cc]o|[Cc]hu|[Ee]m|[Bb]e|[Kk]hach|[Cc]ho|[Bb]o|[Mm]e|[Vv]o|[Cc]hong|[Cc]on)\s+([A-Z]{2,}(?:[ ]+[A-Z]{2,}){1,4})(?![A-Za-z0-9])/g;
+// Train 24/12: tên VIẾT HOA nối tiếp sau tên vừa đọc, cách bằng "," / "và" / "+" / "&" (có thể kèm danh xưng)
+const INLINE_CAPS_NEXT=/^[ ]*(?:,|\+|&|va(?![A-Za-z0-9])|voi(?![A-Za-z0-9]))[ ]*(?:(?:anh|chi|ong|ba|co|chu|em|be|bo|me|vo|chong|con)[ ]+)?([A-Z]{2,}(?:[ ]+[A-Z]{2,}){1,4})(?![A-Za-z0-9])/;
 const ARROW='\\s*(?:->|-|–|>|→)\\s*',knownAP=c=>!!CD.AP[c]||VNA.has(c);
 // Chuỗi từ 3 mã sân bay trở lên: "SGN-KUL-SIN-SGN" -> danh sách mã
 function airportChain(line){
@@ -821,7 +829,7 @@ function finalize(o,today){
 }
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
-const DOI_GOI=/\b(?:doi|chuyen)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;   // "đổi lại gói B"
+const DOI_GOI=/\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;   // "đổi lại gói B"
 const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
 // Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
 function paOptions(n){
