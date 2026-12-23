@@ -660,8 +660,18 @@ function extractPeople(text,today){
   // tên dính dấu "/", "-", ";": đọc lại trên chữ đã tách dấu, lấy kết quả nhiều người hơn
   {const fr2=findFreePeople(sa(restText),today);if(fr2.people.length>fr.people.length)fr=fr2}
   for(const p of fr.people)add(p);
+  // "Mua bh cho anh NGUYEN VAN AN đi Đức": họ tên VIẾT HOA sau danh xưng, chưa có ngày sinh / hộ chiếu vẫn là 1 khách (anh Đạt chốt 23/12/2026)
+  for(const line of rest){
+    const u=line.replace(/đ/g,'d').replace(/Đ/g,'D').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    for(const m of u.matchAll(INLINE_CAPS)){
+      const ws=m[1].split(/\s+/);let k=ws.findIndex((w,i)=>i>=2&&NAME_STOP.has(w.toLowerCase()));if(k<0)k=ws.length;
+      const nm=ws.slice(0,k).join(' ');   // "NGUYEN VAN AN GOI B"
+      if(SURNAMES.has(ws[0].toLowerCase())&&!people.some(x=>x.name==nm))add({name:nm});
+    }
+  }
   return{people,rest:restText,cleaned:fr.cleaned};
 }
+const INLINE_CAPS=/(?<![A-Za-z0-9])(?:[Aa]nh|[Cc]hi|[Oo]ng|[Bb]a|[Cc]o|[Cc]hu|[Ee]m|[Bb]e|[Kk]hach|[Cc]ho|[Bb]o|[Mm]e|[Vv]o|[Cc]hong|[Cc]on)\s+([A-Z]{2,}(?:[ ]+[A-Z]{2,}){1,4})(?![A-Za-z0-9])/g;
 const ARROW='\\s*(?:->|-|–|>|→)\\s*',knownAP=c=>!!CD.AP[c]||VNA.has(c);
 // Chuỗi từ 3 mã sân bay trở lên: "SGN-KUL-SIN-SGN" -> danh sách mã
 function airportChain(line){

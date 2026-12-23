@@ -990,7 +990,20 @@ def extract_people(text, today):
         free, cleaned = free2, cleaned2
     for p in free:
         add(**{k: v for k, v in p.items()})
+    # 8) "Mua bh cho anh NGUYEN VAN AN đi Đức": họ tên VIẾT HOA ngay sau danh xưng, trong câu chữ thường, chưa có ngày sinh / hộ chiếu
+    #    vẫn tính là 1 khách (anh Đạt chốt 23/12/2026); bot sẽ hỏi thêm ngày sinh, số hộ chiếu
+    for line in rest:
+        u = "".join(c for c in unicodedata.normalize("NFD", line.replace("đ", "d").replace("Đ", "D")) if unicodedata.category(c) != "Mn")
+        for m in re.finditer(INLINE_CAPS, u):
+            ws = m.group(1).split()
+            nm = " ".join(ws[:next((i for i, w in enumerate(ws) if i >= 2 and w.lower() in NAME_STOP), len(ws))])   # "NGUYEN VAN AN GOI B"
+            if ws[0].lower() in SURNAMES and not any(x["name"] == nm for x in people):
+                add(name=nm)
     return people, rest_text, cleaned
+
+
+INLINE_CAPS = (r"(?<![A-Za-z0-9])(?:[Aa]nh|[Cc]hi|[Oo]ng|[Bb]a|[Cc]o|[Cc]hu|[Ee]m|[Bb]e|[Kk]hach|[Cc]ho|[Bb]o|[Mm]e|[Vv]o|[Cc]hong|[Cc]on)"
+               r"\s+([A-Z]{2,}(?:[ ]+[A-Z]{2,}){1,4})(?![A-Za-z0-9])")
 
 
 _ARROW = r"\s*(?:->|-|–|>|→)\s*"
@@ -3813,6 +3826,19 @@ REAL_TESTS = [
      dict(countries=['Nhật Bản'], region='ASIA', depart='2026-12-28', ret='2027-01-05', days=9, pax=None, plan=None, warn=[])),
     ('Đi Sing 5/2-8/2 2 khách gói B, đổi ngày đi sang 6/2',
      dict(countries=['Singapore'], region='SEA', depart='2027-02-06', ret='2027-02-08', days=3, pax=2, plan='B', warn=[])),
+    # anh Đạt chốt 23/12/2026: tai nạn ghi dưới 400tr (100tr, 200tr) vẫn lấy mức 400tr; họ tên VIẾT HOA sau danh xưng, chưa có ngày sinh / hộ chiếu vẫn là 1 khách
+    ('đi Hàn 9/1-14/1, khách lấy y tế 1,5 tỷ, tai nạn 200tr, có thuê xe',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-01-09', ret='2027-01-14', days=6, pax=None, plan=None, custom={'cls': 'B', 'pa': 400, 'inc': 'B', 'car': True}, warn=[])),
+    ('đi Nhật 10/1-15/1 cho 2 khách. Y tế 1 tỷ, tai nạn 100tr, không mua sự cố',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-10', ret='2027-01-15', days=6, pax=2, plan=None, custom={'cls': 'C', 'pa': 400, 'inc': None, 'car': False}, warn=[])),
+    ('Mua bh cho anh NGUYEN VAN AN đi Đức công tác 12/1-20/1 gói C',
+     dict(countries=['Đức'], region='WW', depart='2027-01-12', ret='2027-01-20', days=9, pax=1, plan='C', people=1, names=['NGUYEN VAN AN'], passports=[None], warn=[])),
+    ('bh đi Nhật 5/1-9/1 cho anh NGUYEN VAN AN và chị TRAN THI BINH, gói B',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-05', ret='2027-01-09', days=5, pax=2, plan='B', people=2, names=['NGUYEN VAN AN', 'TRAN THI BINH'], passports=[None, None], warn=[])),
+    ('Chị ơi làm bh cho bé LE VAN CUONG đi Sing 3/2-6/2',
+     dict(countries=['Singapore'], region='SEA', depart='2027-02-03', ret='2027-02-06', days=4, pax=1, plan=None, people=1, names=['LE VAN CUONG'], passports=[None], warn=[])),
+    ('cho anh NGUYEN VAN AN GOI B đi Thái 5/1-8/1',
+     dict(countries=['Thái Lan'], region='SEA', depart='2027-01-05', ret='2027-01-08', days=4, pax=1, plan='B', people=1, names=['NGUYEN VAN AN'], passports=[None], warn=[])),
 ]
 
 
