@@ -429,7 +429,7 @@ function euChain(n){
     const endOk=/^\s*(?:$|\d|[,.;()\n]|(?:goi|hang|plan|cho|tu|khoi|bay|kh|trong|va|di|ngay)\b)/.test(n.slice(m.index+m[0].length));
     toks.forEach(([t,s,e],k)=>{
       if(!EU_SHORT[t])return;
-      if(k==toks.length-1){const spaced=!n.slice(toks[k-1][2],s).trim();if(!endOk||(spaced&&t!='y'&&t!='sec'))return}   // "đi Pháp, bị trễ", "đi Đức, y tế 2 tỷ": không phải nước
+      if(k==toks.length-1){const spaced=!n.slice(toks[k-1][2],s).trim(),tight=/^\s*(?:$|\d|[,;(\n]|(?:goi|hang)\b)/.test(n.slice(e));if(!endOk||(spaced&&t!='y'&&t!='sec'&&!((t=='bi'||t=='ao')&&tight)))return}   // "Đức Hà Lan Bỉ 10/5": Bỉ / Áo đứng cuối, ngay sau là ngày   // "đi Pháp, bị trễ", "đi Đức, y tế 2 tỷ": không phải nước
       else if(k==0&&!n.slice(e,toks[1][1]).trim()&&!led)return;
       out.push([EU_SHORT[t],s])})}
   return out;
@@ -581,7 +581,7 @@ function findFreePeople(n,today){
 // Dấu / - ; dùng để NGĂN CÁCH thông tin (không phải dấu trong ngày tháng) -> ' ; ' (giống normalize_seps trong nhan_dien.py)
 const UNIT='(?:người|nguoi|ng\\b|khách|khach|pax|ngày|ngay|bé|be\\b|trẻ|tre\\b)';
 function normalizeSeps(t){
-  t=t.replace(new RegExp(`(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}\\s*${UNIT}(?!\\s*sinh))`,'giu'),'$1 ; ');
+  t=t.replace(new RegExp(`(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}[ \\t]*${UNIT}(?!\\s*sinh))`,'giu'),'$1 ; ');   // "05/01-08/01\nKhách: ..." không phải "08 / 1 khách"
   t=t.replace(/(?<=\p{L})(?<!\dk)(?<!\dtr)\s*[\/;\-]\s*(?=\d)/giu,' ; ');
   return t.replace(new RegExp(`(?<=\\d)\\s*[/;\\-]\\s*(?=\\p{L})(?!${UNIT})`,'giu'),' ; ');
 }
@@ -605,6 +605,13 @@ function normalizeCompactDates(text,today){
       if(/^\s*(?:k\b|d\b|đ|dong|vnd|tr\b|\/\s*(?:khach|nguoi|ng|pax))/i.test(sa(line.slice(off+tok.length))))return tok;
       for(const o of COMPACT_ORDERS){const dt=compactDate(tok,o,today);if(dt)return fd(dt)}return tok});
   }).join('\n');
+}
+const LIST_LABEL='(?:(?:ten|ho ten|danh sach|ds)\\s+)?(?:khach hang|khach|hanh khach|nguoi di|pax|ho ten|ho va ten|ten|danh sach|ds)';
+// họ tên viết hoa đứng riêng (không kèm ngày sinh / hộ chiếu): "TRAN THI MAU" -> tên, không phải thì null
+function bareCaps(s){
+  const w=sa(s).split(/\s+/).filter(Boolean);
+  if(s&&s==s.toUpperCase()&&w.length>=2&&w.length<=5&&SURNAMES.has(w[0])&&w.every(x=>/^[a-z]+$/.test(x))&&(!w.slice(1).some(x=>NAME_STOP.has(x))||(w.length>=3&&w.slice(1).every(x=>!NAME_STOP.has(x)||LINE_MAYBE.has(x))&&w.slice(1).some(x=>!NAME_STOP.has(x))))&&!CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(w.join(' '))))return w.join(' ').toUpperCase();
+  return null;
 }
 function extractPeople(text,today){
   const people=[],rest=[];text=normalizeCompactDates(text,today);
@@ -640,8 +647,12 @@ function extractPeople(text,today){
       const tk=m[3].trim().split(/[\s,;:]+/).filter(Boolean),ds=tk.filter(x=>/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(x)),pp=tk.filter(x=>!ds.includes(x)&&passportToken(x));
       if(ds.length+pp.length==tk.length){add({name:m[2],title:m[1],sex:TITLE_SEX[m[1].toLowerCase()]||null,dob:ds[0]?anyDate(ds[0],today):null,expiry:ds[1]?anyDate(ds[1],today,'exp'):null,passport:pp[0]||null});continue}}
     // dòng chỉ có họ tên viết hoa, chưa kèm ngày sinh / hộ chiếu: "TRAN THI MAU"
-    {const w=sa(s).split(/\s+/).filter(Boolean);
-      if(s&&s==s.toUpperCase()&&w.length>=2&&w.length<=5&&SURNAMES.has(w[0])&&w.every(x=>/^[a-z]+$/.test(x))&&(!w.slice(1).some(x=>NAME_STOP.has(x))||(w.length>=3&&w.slice(1).every(x=>!NAME_STOP.has(x)||LINE_MAYBE.has(x))&&w.slice(1).some(x=>!NAME_STOP.has(x))))&&!CD.VNP.some(v=>new RegExp(`\\b${v}\\b`).test(w.join(' ')))&&!ATTR_NEXT.test(sa((LINES.slice(li+1).find(x=>x.trim())||'').trim()).toLowerCase())){add({name:w.join(' ').toUpperCase()});continue}}
+    {const attrNext=ATTR_NEXT.test(sa((LINES.slice(li+1).find(x=>x.trim())||'').trim()).toLowerCase()),nm=bareCaps(s);
+      if(nm&&!attrNext){add({name:nm});continue}
+      // nhiều họ tên viết hoa trên một dòng, có thể kèm nhãn: "Khách: NGUYEN VAN AN, TRAN THI BINH", "Danh sách: A, B và C"
+      let lab=/^([^:\n]{2,22}):\s*/.exec(s);if(lab&&!new RegExp(`^${LIST_LABEL}$`).test(sa(lab[1]).trim()))lab=null;
+      const parts=(lab?s.slice(lab[0].length):s).split(/\s*(?:[,;&+]|\s(?:VÀ|và|VA|va|AND|and)\s)\s*/).filter(x=>x.trim()),names=parts.map(x=>bareCaps(x.trim()));
+      if(parts.length&&names.every(Boolean)&&(names.length>=2||(lab&&!attrNext))){names.forEach(x=>add({name:x}));continue}}
     rest.push(line);
   }
   const restText=normalizeSeps(rest.join('\n'));let fr=findFreePeople(sa(rest.join('\n')),today);
@@ -797,7 +808,7 @@ function finalize(o,today){
 }
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
-const DOI_GOI=/\b(?:doi|chuyen)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;
+const DOI_GOI=/\b(?:doi|chuyen)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;   // "đổi lại gói B"
 const PAX_GOI='(?:nguoi|khach|pax|ng)\\s*(?:mua\\s*|chon\\s*|lay\\s*|dung\\s*)?(?:goi|hang|plan)\\s*';
 function manyPlans(n){
   const g='(?:goi|hang|plan)',stop='(?!\\s*(?:cho\\s*)?(?:y te|tai nan|su co|scbn|bat ngo))';
@@ -847,7 +858,7 @@ function countTotal(n){
   const fix=[...n.matchAll(/\b(?:sua|doi|chinh)\s*(?:lai\s*)?(?:so\s*(?:khach|nguoi)\s*)?(?:thanh|sang|lai la)\s*(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/g)];if(fix.length)return +fix[fix.length-1][1];
   const main=[],part=[];
   // "2 người, 1 người gói A 1 người gói C": các nhóm chia gói cộng lại đúng bằng tổng đã ghi -> chỉ là chia, không cộng thêm
-  let allm=[...n.matchAll(/\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g)];
+  let allm=[...n.matchAll(/\b(\d{1,2})[ \t]*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g)];   // "8/2\nkhách: ..." không phải 2 khách
   const split=allm.filter(m=>/^\s*(?:mua\s*|chon\s*|lay\s*|dung\s*)?(?:goi|hang|plan)\s*[abc]\b/.test(n.slice(m.index+m[0].length)));
   if(split.length>=2&&allm.filter(m=>!split.includes(m)).map(m=>+m[1]).includes(split.reduce((a,m)=>a+ +m[1],0)))allm=allm.filter(m=>!split.includes(m));
   for(const m of allm){
