@@ -362,9 +362,9 @@ function prepare(text,today=todayD()){
   // "SC C", "ko SC" = sự cố bất ngờ; "ko tai nạn 5 tỷ, chỉ 400tr thôi"
   n=n.replace(/\bsc\b(?=\s*(?:hang|goi|muc|:)?\s*[abc]\b)|(?<=\bko )sc\b|(?<=\bkhong )sc\b/g,'su co');
   n=n.replace(/\b(?:khong|ko|k|bo)\s+(?:lay\s+|mua\s+)?tai nan\s*(?:muc\s*)?(?:400|1|2|5)\s*(?:ty|ti|tr|trieu)\b\s*,?\s*(?:ma\s+)?(?:chi|lay|con)\s*(?:lay|can|mua|con)?\s*(?=(?:400|1|2|5)\s*(?:ty|ti|tr|trieu)\b)/g,' tai nan ');
-  // "2 mẹ con", "hai bà cháu", "15 nhân viên" = từng ấy người; "2 ông bà" = 2 người lớn (chỉ khi chưa ghi "... người / khách")
+  // "2 mẹ con", "hai bà cháu", "2 ae" (anh em), "1 sv" (sinh viên), "15 nhân viên" = từng ấy người; "2 ông bà" = 2 người lớn (chỉ khi chưa ghi "... người / khách")
   if(!HEADCOUNT.test(n)){
-    n=n.replace(/\b(\d{1,2}|hai)\s*(me con|bo con|cha con|ba con|ba chau|ong chau|anh em|chi em|nhan vien|nv)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi ');
+    n=n.replace(/\b(\d{1,2}|hai)\s*(me con|bo con|cha con|ba con|ba chau|ong chau|anh em|ae|chi em|nhan vien|nv|sinh vien|sv)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi ');
     n=n.replace(/\b(\d{1,2}|hai)\s*(ong ba|anh chi)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi lon ');
     // "3 cặp vợ chồng", "2 cặp đôi" = 6, 4 người lớn ("2 vợ chồng" vẫn là 2 người)
     n=n.replace(/\b([2-9]|1\d|hai|ba|bon|nam)\s*cap\s*(?:vo chong|vc|doi|tinh nhan)\b/g,(m,a)=>2*(NUMW[a]||+a)+' nguoi lon ')}
@@ -511,7 +511,8 @@ const PNR_LABEL=/(?:\bpnr|\bma\s*dat\s*cho|\bma\s*(?:dat\s*)?booking|\b(?:code|m
 function passportCandidates(text){
   const out=[];
   for(const m of text.matchAll(/\b(?:passport(?:\s*(?:no\.?|number))?|so\s+ho\s+chieu|ho\s+chieu|so\s+hc|hc|pp)\b[ \t]*([:#=]?)[ \t]*([a-z0-9][a-z0-9./-]{0,63}(?:[ \t]+\d+)*)(?![a-z0-9./-])/gi)){
-    const v=passportText(m[2].trim().replace(/[.\/\-]+$/,''));if(v&&(m[1]||passportToken(v))){const s=m.index+m[0].lastIndexOf(m[2]);out.push({k:'pp',v,s,e:s+m[2].length})}}
+    const v=passportText(m[2].trim().replace(/[.\/\-]+$/,''));if(v&&!/\d/.test(v)&&SURNAMES.has(v.toLowerCase()))continue;   // "Hộ chiếu: NGUYEN VAN AN C1234567, ...": sau nhãn là họ tên
+    if(v&&(m[1]||passportToken(v))){const s=m.index+m[0].lastIndexOf(m[2]);out.push({k:'pp',v,s,e:s+m[2].length})}}
   for(const m of text.matchAll(/(?<![a-z0-9./-])(?=[a-z0-9.-]*[a-z])(?=[a-z0-9.-]*\d)([a-z0-9][a-z0-9.-]{3,63})(?![a-z0-9./-])/gi)){const t=m[1].replace(/[.\/\-]+$/,'');
     if(!passportToken(t)||(t.match(/\d/g)||[]).length<3||t.length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$|^\d+n\d+d$/i.test(t)||FLIGHT_NO.test(t)||PNR_LABEL.test(text.slice(Math.max(0,m.index-24),m.index))||ADDR_NO.test(text.slice(Math.max(0,m.index-60),m.index))||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(t),s:m.index,e:m.index+m[0].length})}
   return out;
