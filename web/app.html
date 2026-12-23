@@ -791,6 +791,7 @@ function finalize(o,today){
   if(o.dep&&o.ret)o.days=dayDiff(o.ret,o.dep)+1;else if(o.dep&&o.days)o.ret=addDays(o.dep,o.days-1);
   const W=o.warnings=[],P=o.people;
   if(o.medWarn)W.push(o.medWarn);
+  if(o.paWarn)W.push(o.paWarn);
   o.pax=o.statedPax||null;o.kids=o.kidsStated||0;o.family=o.familyStated||false;
   if(P.length){
     const ref=o.dep||today;
@@ -819,6 +820,17 @@ function finalize(o,today){
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
 const DOI_GOI=/\b(?:doi|chuyen)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;   // "đổi lại gói B"
+const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
+// Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
+function paOptions(n){
+  // mức ghi sau chữ "tai nạn" trước ("y tế 1 tỷ tai nạn 3 tỷ": 3 tỷ), không có mới lấy "3 tỷ cho tai nạn"
+  const m=/tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|ty|ti)\b/.exec(n)||/(?<![\d.,\/\-])\b(\d+(?:[.,]\d+)?)\s*(tr|trieu|ty|ti)\s*(?:cho\s*)?tai nan/.exec(n);
+  if(m){const num=m[1],unit=m[2],v=+num.replace(',','.')*(/^tr/.test(unit)?1:1000);
+    if(PA_LEVELS.includes(v)||v==500||!(v>PA_LEVELS[0]&&v<PA_LEVELS[PA_LEVELS.length-1]))return null;
+    return{v,lo:Math.max(...PA_LEVELS.filter(x=>x<v)),hi:Math.min(...PA_LEVELS.filter(x=>x>v))}}
+  return null;
+}
+const paNameV=v=>v<1000?v+' triệu':String(v/1000).replace('.',',')+' tỷ';
 const PAX_GOI='(?:nguoi|khach|pax|ng)\\s*(?:mua\\s*|chon\\s*|lay\\s*|dung\\s*)?(?:goi|hang|plan)\\s*';
 function manyPlans(n){
   const g='(?:goi|hang|plan)',stop='(?!\\s*(?:cho\\s*)?(?:y te|tai nan|su co|scbn|bat ngo))';
@@ -1014,6 +1026,10 @@ function extract(text,today=todayD()){
      const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:true;   // anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
      o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null;o.nopa=!!cp.nopa}
    else if(cp.cls&&!o.planCode){o.planCode=cp.cls;o.plan=null}}
+  {const po=paOptions(n);if(po){const cp=parseCustomPlan(n),code=o.planCode||'';
+    o.paOpts={levels:[po.lo,po.hi],cls:cp.cls||(o.plan&&o.plan.cls)||(/^[ABC]/.test(code)?code[0]:null),inc:cp.ex!==false,car:!!cp.car};
+    o.plan=null;o.planCode=null;o.planGiven=null;
+    o.paWarn=`Tai nạn cá nhân ${paNameV(po.v)} không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn ${paNameV(po.lo)} hoặc ${paNameV(po.hi)}`}}
   o.price=parsePrice(n);
   o.intent=/bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien/.test(whole)?'báo giá':/\bmua\b|\bxuat\b|lam giup|nho em|\bbook/.test(whole)?'mua':null;
   o.invoice=/hoa don|\bvat\b|xuat hd/.test(whole)&&!/\b(?:khong|ko|k|khoi)\s*(?:(?:can|lay|xuat|co|phai)\s*)*(?:hoa don|vat|hd)\b/.test(whole);
@@ -1131,6 +1147,7 @@ function mergeInto(b,o,text){
       o.plan=mkPlan(cur.cls,g.pa?o.plan.pa:(cur.pa||400),g.ex===false?null:g.inc||(g.ex?cur.inc||cur.cls:cur.inc),g.car||!!cur.car);o.planCode=null}}
   if(o.to.length){b.to=o.to;b.transit=o.transit;b.inbound=o.inbound||null;b.origin=o.origin||null}if(o.reg)b.reg=o.reg;
   for(const k of['dep','ret','days','budget','plan','planCode','price','intent','statedDays','medWarn','fx'])if(o[k]!=null)b[k]=o[k];
+  b.paOpts=o.paOpts||null;b.paWarn=o.paWarn||null;
   if(o.statedPax)Object.assign(b,{statedPax:o.statedPax,kidsStated:o.kidsStated,familyStated:o.familyStated});
   b.invoice=b.invoice||o.invoice;b.famKw=b.famKw||o.famKw;b.health=b.health||o.health;
   for(const p of o.people){const q=b.people.find(x=>(p.passport&&x.passport==p.passport)||x.name==p.name);
@@ -1265,7 +1282,7 @@ Quy tắc đọc dữ liệu (data):
 - Ngày không ghi năm là lần gần nhất sắp tới; "14/12 - 18/12/2027" thì ngày đi cùng năm ngày về. Ngày dạng YYYY-MM-DD.
 - people: name in hoa không dấu theo thứ tự HỌ TÊN; với "edit" muốn sửa một khách thì ghi "index" (số thứ tự trong đơn) hoặc đúng tên. Không lấy số nhà / số phòng trong địa chỉ, mã chuyến bay, số điện thoại làm hộ chiếu.
 - Gói B không ghi chi tiết = y tế B + tai nạn 400 triệu + sự cố bất ngờ B. Travel Flex BẮT BUỘC mua kèm tai nạn cá nhân: khách ghi "không tai nạn" / "chỉ mua y tế" thì plan.pa = 400 (mức thấp nhất), không để pa trống.
-- plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); nếu khách chọn TỪNG PHẦN khác gói chuẩn (vd y tế A + tai nạn 1 tỷ + không sự cố bất ngờ); sự cố bất ngờ LUÔN cùng hạng với y tế (y tế B thì sự cố B), khách chỉ chọn có hoặc không thì plan_code = null, chương trình tự ghép gói tự chọn; khách không nhắc gì về sự cố bất ngờ thì LUÔN kèm sự cố bất ngờ cùng hạng y tế, chỉ bỏ khi khách ghi rõ không lấy; "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất", "Standard", "tiêu chuẩn" (gói đề xuất thấp nhất) -> "CƠ BẢN". quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
+- plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); nếu khách chọn TỪNG PHẦN khác gói chuẩn (vd y tế A + tai nạn 1 tỷ + không sự cố bất ngờ); sự cố bất ngờ LUÔN cùng hạng với y tế (y tế B thì sự cố B), khách chỉ chọn có hoặc không thì plan_code = null, chương trình tự ghép gói tự chọn; khách không nhắc gì về sự cố bất ngờ thì LUÔN kèm sự cố bất ngờ cùng hạng y tế, chỉ bỏ khi khách ghi rõ không lấy; "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất", "Standard", "tiêu chuẩn" (gói đề xuất thấp nhất) -> "CƠ BẢN"; khách ghi mức tai nạn KHÔNG có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ; vd "tai nạn 800 triệu", "1,5 tỷ", "3 tỷ") -> plan_code = null, KHÔNG tự làm tròn, chương trình tự đề xuất 2 phương án mức liền dưới / liền trên (anh Đạt chốt 23/12/2026; riêng "tai nạn 500 triệu" làm tròn về 400 triệu). quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
 - budget_per_person + budget_type: ngân sách khách nói, tính trên 1 người; budget_type "max" (dưới / tối đa / không quá), "min" (trên / từ), "about" (khoảng / tầm / ngân sách).
 - flags.per_person: true khi yêu cầu xuất giấy chứng nhận riêng từng người ("mỗi người 1 file"); flags.invoice: true khi cần xuất hoá đơn.
 - requests: yêu cầu khác của người gửi mà các trường trên không chứa (ghi ngắn bằng tiếng Việt), để PCV đọc.
@@ -1435,7 +1452,7 @@ function ruleGap(o,n,raw){
   if(/(?<![\d\/.])\d{1,2}[\/.\-]\d{1,2}(?![\d])/.test(n)&&!o.dep&&!o.ret&&!o.people.some(p=>p.dob))return 'có ngày tháng quy tắc chưa đọc được';
   if(o.multiLeg)return 'hành trình nhiều chặng';
   if(o.dep&&!o.to.length&&!o.reg)return 'có ngày đi nhưng chưa đọc được nước đến';
-  if(/\b\d+(?:[.,]\d+)*\s*(k|tr|trieu|nghin|ngan|vnd|dong)\b/.test(n)&&!o.price&&!o.budget)return 'có số tiền quy tắc chưa đọc được';
+  if(/\b\d+(?:[.,]\d+)*\s*(k|tr|trieu|nghin|ngan|vnd|dong)\b/.test(n)&&!o.price&&!o.budget&&!o.paOpts)return 'có số tiền quy tắc chưa đọc được';
   const caps=raw.split('\n').filter(l=>{const t=l.trim();return t.length>=6&&t==t.toUpperCase()&&/^[^\d]*[A-ZÀ-Ỹ]{2,}\s+[A-ZÀ-Ỹ]{2,}/.test(t)}).length;
   if(caps&&!o.people.length&&!o.to.length&&!o.reg)return 'có dòng chữ in hoa (tên?) quy tắc chưa đọc được';
   return null;
@@ -1633,10 +1650,13 @@ async function respond(){
       const p=planOf(b)||SUGG;quote=`Dạ em báo giá bảo hiểm du lịch ${b.to.join(', ')||REG[b.reg]} ${fd(b.dep)}–${fd(b.ret)} (${b.days} ngày) cho ${b.pax} người: ${planLabel(p)}, tổng phí ${money(premium(b,p))}. Anh/chị đồng ý thì gửi em số hộ chiếu để xuất đơn ạ.`}
     const btns=[];
     if(!tripOK&&L.sample)btns.push(['Nhờ AI đọc',x=>aiRead(x),1]);
-    if(miss.some(x=>x.k=='plan')){btns.push(['Gói gợi ý','gói gợi ý',tripOK],['Gói A','gói A']);if(tripOK)btns.push(['Gợi ý theo ngân sách ~1tr/người','khách muốn tầm 1 triệu 1 người'])}
+    if(miss.some(x=>x.k=='plan')&&!b.paOpts){btns.push(['Gói gợi ý','gói gợi ý',tripOK],['Gói A','gói A']);if(tripOK)btns.push(['Gợi ý theo ngân sách ~1tr/người','khách muốn tầm 1 triệu 1 người'])}
     if(quote)btns.unshift(copyBtn(quote));
     let extra='';
     if(b.budget&&!planOf(b)&&tripOK){const sg=suggestions(b);extra='\n\n'+sg.text;btns.unshift(...sg.btns)}
+    if(b.paOpts&&!planOf(b)&&!b.budget){const q=b.paOpts,cls=q.cls||'C',opts=q.levels.map(pa=>mkPlan(cls,pa,q.inc,q.car));   // "tai nạn 800tr": chỉ 2 phương án
+      extra+='\n\nĐề xuất 2 phương án:\n'+opts.map((p,i)=>`${i+1}. ${planLabel(p)}${tripOK?' · '+money(parts(b,p).unit)+'/người':''}`).join('\n');
+      btns.unshift(...opts.map((p,i)=>['Phương án '+(i+1)+': tai nạn '+paName(p.pa),()=>setPlan(p,'Chọn phương án '+(i+1)+' (tai nạn '+paName(p.pa)+')'),1]))}
     btns.push(teach);
     return B(`${head}${summary(b)?'Đã đọc:\n'+esc(summary(b))+'\n\n':''}Còn thiếu:\n• ${miss.map(x=>esc(x.t)).join('\n• ')}${extra}${esc(warn)}${dif}${quote?'\n\nTin báo giá gửi khách:':''}`,{client:quote,btns});
   }
@@ -2204,7 +2224,7 @@ function renderQuote(){
 }
 async function setPlan(p,label){
   if(busy||!S.b||S.stage=='busy')return;if(S.stage=='sent'){if(!canEditNow())return;S.editing=S.lastId;S.stage='collect'}busy=true;
-  const before=snapOf(S.b);addMsg('me',esc(label));S.src=null;S.b.plan=p;S.b.planCode=p.cls;finalize(S.b,todayD());track(S.b,before,'Nhân viên');S.stage='collect';
+  const before=snapOf(S.b);addMsg('me',esc(label));S.src=null;S.b.plan=p;S.b.paOpts=null;S.b.paWarn=null;S.b.planCode=p.cls;finalize(S.b,todayD());track(S.b,before,'Nhân viên');S.stage='collect';
   try{await respond()}finally{busy=false;chips()}
 }
 function chooseOpt(k,v){

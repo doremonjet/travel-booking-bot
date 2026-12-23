@@ -1270,6 +1270,28 @@ def parse_custom_plan(n):
     return out
 
 
+PA_LEVELS = (400, 1000, 2000, 5000)      # mức tai nạn cá nhân có sẵn (triệu)
+
+
+def pa_options(n):
+    """Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr", "tai nạn 1,5 tỷ", "3 tỷ cho tai nạn"): trả (mức ghi, mức liền dưới, mức liền trên).
+    Anh Đạt chốt 23/12/2026: khách ghi 800 triệu thì đề xuất lại 2 gói. "Tai nạn 500tr" đã chốt 21/12 làm tròn về 400tr nên giữ nguyên."""
+    # mức ghi sau chữ "tai nạn" trước ("y tế 1 tỷ tai nạn 3 tỷ": 3 tỷ), không có mới lấy "3 tỷ cho tai nạn"
+    m = (re.search(r"tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|ty|ti)\b", n)
+         or re.search(r"(?<![\d.,/\-])\b(\d+(?:[.,]\d+)?)\s*(tr|trieu|ty|ti)\s*(?:cho\s*)?tai nan", n))
+    if m:
+        num, unit = m.group(1), m.group(2)
+        v = float(num.replace(",", ".")) * (1 if unit in ("tr", "trieu") else 1000)
+        if v in PA_LEVELS or v == 500 or not PA_LEVELS[0] < v < PA_LEVELS[-1]:
+            return None
+        return v, max(x for x in PA_LEVELS if x < v), min(x for x in PA_LEVELS if x > v)
+    return None
+
+
+def pa_name(v):
+    return f"{v:g} triệu" if v < 1000 else f"{v / 1000:g} tỷ".replace(".", ",")
+
+
 _PAX_GOI = r"(?:nguoi|khach|pax|ng)\s*(?:mua\s*|chon\s*|lay\s*|dung\s*)?(?:goi|hang|plan)\s*"
 
 
@@ -1406,7 +1428,7 @@ def extract_rules(text: str, today: date | None = None) -> dict:
     out = {"countries": [], "region": None, "depart": None, "return": None, "days": None,
            "travellers": None, "children": 0, "family": False, "plan": None, "budget": None,
            "people": [], "transit": [], "plan_code": None, "plan_given": None, "quoted_price": None, "intent": None,
-           "invoice": False, "warnings": []}
+           "invoice": False, "warnings": [], "pa_options": None}
     text = normalize_text(text)
     whole = " " + strip_accents(text).lower() + " "
 
@@ -1697,6 +1719,14 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["_nopa"] = bool(cp.get("nopa"))
     elif cp["cls"] and not out["plan_code"]:
         out["plan_code"], out["plan"] = cp["cls"], None
+    # Mức tai nạn không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> không tự chọn, đề xuất lại 2 phương án (mức liền dưới / liền trên)
+    if po := pa_options(n):
+        v, lo, hi = po
+        code = out["plan_code"] or ""
+        cls = cp["cls"] or (out["plan"] or {}).get("cls") or (code[0] if code[:1] in ("A", "B", "C") else None)
+        out["pa_options"] = {"levels": [lo, hi], "cls": cls, "inc": cp["ex"] is not False, "car": bool(cp["car"])}
+        out["plan"], out["plan_code"], out["plan_given"] = None, None, None
+        out["warnings"].append(f"Tai nạn cá nhân {pa_name(v)} không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn {pa_name(lo)} hoặc {pa_name(hi)}")
     out["quoted_price"] = parse_price(n)
     out["intent"] = "báo giá" if re.search(r"bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien", whole) else \
         "mua" if re.search(r"\bmua\b|\bxuat\b|lam giup|nho em|\bbook", whole) else None
@@ -3839,6 +3869,21 @@ REAL_TESTS = [
      dict(countries=['Singapore'], region='SEA', depart='2027-02-03', ret='2027-02-06', days=4, pax=1, plan=None, people=1, names=['LE VAN CUONG'], passports=[None], warn=[])),
     ('cho anh NGUYEN VAN AN GOI B đi Thái 5/1-8/1',
      dict(countries=['Thái Lan'], region='SEA', depart='2027-01-05', ret='2027-01-08', days=4, pax=1, plan='B', people=1, names=['NGUYEN VAN AN'], passports=[None], warn=[])),
+    # anh Đạt chốt 23/12/2026: mức tai nạn không có sẵn ("tai nạn 800tr") -> không tự chọn gói, đề xuất lại 2 phương án (mức liền dưới / liền trên); 500tr vẫn làm tròn về 400tr (dữ liệu giả)
+    ('Đi Pháp 10/2-20/2, QL y tế 1,5 tỷ, tai nạn 800tr, 2 khách',
+     dict(countries=['Pháp'], region='WW', depart='2027-02-10', ret='2027-02-20', days=11, pax=2, plan=None, warn=['Tai nạn cá nhân 800 triệu không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn 400 triệu hoặc 1 tỷ'])),
+    ('đi Nhật 5/1-9/1 2 khách, tai nạn 800 triệu',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-05', ret='2027-01-09', days=5, pax=2, plan=None, warn=['Tai nạn cá nhân 800 triệu không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn 400 triệu hoặc 1 tỷ'])),
+    ('đi Thái 5/1-8/1 y tế 1 tỷ tai nạn 3 tỷ, không sự cố',
+     dict(countries=['Thái Lan'], region='SEA', depart='2027-01-05', ret='2027-01-08', days=4, pax=None, plan=None, warn=['Tai nạn cá nhân 3 tỷ không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn 2 tỷ hoặc 5 tỷ'])),
+    ('đi Hàn 3/2-8/2 gói A, tai nạn cá nhân 1,5 tỷ, 1 ng',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-08', days=6, pax=1, plan=None, warn=['Tai nạn cá nhân 1,5 tỷ không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn 1 tỷ hoặc 2 tỷ'])),
+    ('2 khách đi Nepal 12/3-22/3, y tế C, tai nạn 500tr, không sự cố bất ngờ',
+     dict(countries=['Nepal/Bhutan'], region='WW', depart='2027-03-12', ret='2027-03-22', days=11, pax=2, plan=None, custom={'cls': 'C', 'pa': 400, 'inc': None, 'car': False}, warn=[])),
+    ('đi Úc 1/3-15/3 y tế 2 tỷ, 800tr cho tai nạn, có thuê xe',
+     dict(countries=['Úc'], region='ASIA', depart='2027-03-01', ret='2027-03-15', days=15, pax=None, plan=None, warn=['Tai nạn cá nhân 800 triệu không có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ): đề xuất 2 phương án tai nạn 400 triệu hoặc 1 tỷ'])),
+    ('đi Sing 5/1-8/1 tai nạn 1 tỷ gói B',
+     dict(countries=['Singapore'], region='SEA', depart='2027-01-05', ret='2027-01-08', days=4, pax=None, plan=None, custom={'cls': 'B', 'pa': 1000, 'inc': 'B', 'car': False}, warn=[])),
 ]
 
 
