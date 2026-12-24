@@ -850,6 +850,8 @@ function finalize(o,today){
 }
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
+const EDIT_MED=/\b(?:doi|sua|chuyen|nang|ha)\s+(?:(?:lai|giup|dum|ho|len|xuong)\s+)*(?:(?:sang|thanh|qua)\s+)?(?:quyen loi\s+)?y te\s+(?:(?:la|thanh|sang|len|xuong)\s+)?(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b/g;   // "gói C, đổi sang y tế 1,5 tỷ"
+const FOREIGN_GUEST=/\bkhach\s+(?:la\s+)?(?:nguoi|quoc tich)\s+(?:han|han quoc|nhat|nhat ban|trung quoc|dai loan|my|uc|phap|duc|anh|nga|canada|thai|thai lan|singapore|malaysia|an do|y|tay ban nha|ha lan)\b/;
 const DOI_GOI=/\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;   // "đổi lại gói B"
 const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
 // Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
@@ -961,7 +963,8 @@ function extract(text,today=todayD()){
     // khách từ nước ngoài vào Việt Nam, không ghi nước nào khác: vùng Đông Nam Á (PCV đã xác nhận)
     if(!o.to.length&&/\b(?:sang|vao|den|qua|toi|du lich)\s+(?:viet nam|vietnam|vn)\b/.test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "khách nước ngoài vào Sài Gòn chơi"
-    if(!o.to.length&&/\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b/.test(n)&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}
+    // "khách người Hàn, đi Đà Nẵng": khách quốc tịch nước ngoài đi trong Việt Nam
+    if(!o.to.length&&(/\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b/.test(n)||FOREIGN_GUEST.test(n))&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich|di)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "du lịch ở HCM HN 30 ngày": du lịch tại Việt Nam = khách nước ngoài vào (anh Đạt chốt 21/12/2026: vẫn nhận, Đông Nam Á)
     if(!o.to.length&&new RegExp(`\\bdu lich\\s+(?:o|tai)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}}
   // nơi quá cảnh cũng tính vào vùng (anh Đạt chốt 21/12/2026: tai nạn lúc quá cảnh vẫn phải được bảo hiểm)
@@ -1053,7 +1056,10 @@ function extract(text,today=todayD()){
       if(cls)o.planCode=cls;else o.medWarn=`Quyền lợi y tế khách cần (${v} tỷ) cao hơn gói A (2 tỷ)`}}
   // Gói tự chọn từng phần (y tế / tai nạn / sự cố bất ngờ / thuê xe): có chọn riêng tai nạn hoặc sự cố -> gói tự chọn
   {const cp=parseCustomPlan(n);
-   if(cp.pa!=null||cp.ex!=null||cp.inc!=null||cp.car){
+   // lệnh đổi riêng hạng y tế ("gói C, đổi sang y tế 1,5 tỷ", "sửa y tế thành 2 tỷ"): lấy mức y tế mới, giữ tai nạn của gói đang có
+   const em=[...n.matchAll(EDIT_MED)];let editCls=em.length?MED2CLS[em[em.length-1][2]?1.5:+em[em.length-1][1].replace(',','.')]:null;
+   if(editCls&&CODE_BASE[o.planCode||'']&&CODE_BASE[o.planCode].cls==editCls&&cp.pa==null&&cp.ex==null&&cp.inc==null&&!cp.car)editCls=null;   // đổi sang đúng hạng gói đang có: giữ gói
+   if(cp.pa!=null||cp.ex!=null||cp.inc!=null||cp.car||(editCls&&CODE_BASE[o.planCode||''])){
      let base=CODE_BASE[o.planCode||'']||null;
      // phần gói ghi rõ trong tin: lệnh sửa chỉ có "không sự cố bất ngờ" thì khi ghép vào đơn giữ hạng y tế / tai nạn cũ
      // "sự cố hạng C" đứng riêng: chữ "hạng C" là hạng sự cố, không phải hạng y tế
@@ -1062,7 +1068,7 @@ function extract(text,today=todayD()){
      o.planGiven={cls:!!(cp.cls||base||(o.plan&&o.plan.cls))&&!incOnly,pa:cp.pa!=null,ex:cp.ex??null,inc:cp.inc||null,car:!!cp.car};
      if(!base&&o.plan)base={cls:o.plan.cls||MED2CLS[o.plan.med]||'C',pa:o.plan.pa||400,inc:null};
      base=base||{cls:'C',pa:400,inc:null};
-     const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:true;   // anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
+     const cls=editCls||cp.cls||base.cls,ex=cp.ex!=null?cp.ex:true;   // anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
      o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null;o.nopa=!!cp.nopa;
      if(ex&&cp.inc&&cp.inc!=cls)o.incWarn=`Gói ${cls} đi kèm sự cố bất ngờ hạng ${cls} (sự cố bất ngờ luôn cùng hạng y tế), không chọn hạng ${cp.inc} được: tư vấn lại khách`}   // "gói A, sự cố bất ngờ C": tư vấn lại (anh Đạt chốt 24/12/2026)
    else if(cp.cls&&!o.planCode){o.planCode=cp.cls;o.plan=null}}
