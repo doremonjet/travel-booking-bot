@@ -812,6 +812,7 @@ function finalize(o,today){
   if(o.dep&&o.ret)o.days=dayDiff(o.ret,o.dep)+1;else if(o.dep&&o.days)o.ret=addDays(o.dep,o.days-1);
   const W=o.warnings=[],P=o.people;
   if(o.medWarn)W.push(o.medWarn);
+  if(o.incWarn)W.push(o.incWarn);
   if(o.paWarn)W.push(o.paWarn);
   o.pax=o.statedPax||null;o.kids=o.kidsStated||0;o.family=o.familyStated||false;
   if(P.length){
@@ -842,6 +843,9 @@ function finalize(o,today){
   if(o.health||P.some(p=>p.wheelchair))W.push('Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán');
   if(o.pax&&o.pax>30)W.push(`${o.pax} người: form một đơn tối đa 30 người, cần tách đơn`);
   if(o.nopa)W.push("Travel Flex bắt buộc mua kèm tai nạn cá nhân: tin ghi không lấy tai nạn nên bot tính mức thấp nhất 400 triệu");
+  if(o.vcAsk&&!o.pax)W.push(`Chưa rõ số khách: "${o.vcAsk} vc" là ${o.vcAsk} cặp vợ chồng (${2*o.vcAsk} người) hay ${o.vcAsk} người? Vui lòng ghi rõ số khách`);
+  // "Đi Úc 1 năm từ 1/3": thời gian ghi theo năm -> hỏi ngày đi, ngày về cụ thể (anh Đạt chốt 24/12/2026)
+  if(o.yearAsk&&!o.ret)W.push('Thời gian bảo hiểm ghi theo năm: vui lòng cung cấp ngày đi và ngày về cụ thể');
   return o;
 }
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
@@ -926,6 +930,7 @@ function countTotal(n){
 function extract(text,today=todayD()){
   text=normalizeText(text);
   const whole=norm(text);
+  const yearAsk=/(?:^|[\s,(])(?:\d{1,2}|một|nửa)\s*năm(?=$|[\s,.;)!?])(?!\s*(?:sinh|\d))/.test(text.toLowerCase());
   // lệnh sửa ngày sinh / hộ chiếu kèm danh sách khách: áp vào khách đó; tin chỉ có lệnh sửa thì giữ như cũ (ghép vào đơn đang làm)
   let {people,rest,cleaned}=extractPeople(cutEdits(text),today);
   const editOk=people.length>0;if(!editOk)({people,rest,cleaned}=extractPeople(text,today));
@@ -937,6 +942,7 @@ function extract(text,today=todayD()){
   if(segs.length)rest=rest.split('\n').filter(l=>!/\b[A-Z0-9]{5,6}\/\d+|\bTKNE\b|\bHK\d\b/i.test(l)).join('\n');
   const fx=fxToVnd(prepare(rest,today));let n=fx.n,m;
   const o={to:[],transit:[],reg:null,dep:null,ret:null,days:null,people,plan:null,planCode:null,planGiven:null,price:null,budget:null,intent:null,invoice:false};
+  o.yearAsk=yearAsk||null;
   if(fx.notes.length)o.fx=fx.notes;
   if(m=/thangdaqua_(\d{1,2})_(\d{4})_/.exec(n))o.monthPassed=m[1]+'/'+m[2];
   const st=tripFromSegments(segs);
@@ -1006,7 +1012,9 @@ function extract(text,today=todayD()){
   if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|(?:pax|khach)(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
-  if(!ad&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
+  // "3 vc": không rõ là 3 cặp vợ chồng hay 3 người -> không tự đoán, hỏi lại số khách (anh Đạt chốt 24/12/2026)
+  const vcM=!ad&&!total&&!people.length?/(?<![\d\/.\-])\b([3-9]|1\d)\s*(?:vc|vo chong)\b/.exec(n):null;o.vcAsk=vcM?+vcM[1]:null;
+  if(!ad&&!o.vcAsk&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
   if(!ad&&/\b(1 minh|mot minh|di le|ca nhan|minh em|minh toi)\b/.test(n))ad=1;
   if(m=/\b(?:gia dinh|ca nha|doan)\s*(\d{1,2})\b/.exec(n))ad=ad||Math.max(+m[1]-kids,0);
   if(!ad&&!kids&&!people.length){
@@ -1014,7 +1022,7 @@ function extract(text,today=todayD()){
     if(ages.length>=2){kids=ages.filter(a=>a<18).length;ad=ages.length-kids}   // "Anh An (40t) và chị Bình (36t)"
     else if(/\bcho (?:me|bo|ba|ong|chong|vo)\b/.test(n)&&(n.match(/\b(?:me|bo|ba|ong|chong|vo)\s*(?:em\s*|chi\s*|minh\s*)?\d{2}\s*(?:t|tuoi)\b/g)||[]).length>=2)ad=n.match(/\b(?:me|bo|ba|ong|chong|vo)\s*(?:em\s*|chi\s*|minh\s*)?\d{2}\s*(?:t|tuoi)\b/g).length;   // "cho mẹ 70 tuổi và bố 72 tuổi"
     else if((n.match(/\b\d{1,3}\s*(?:t|tuoi)\b/g)||[]).length==1&&/\b(?:(?:1 )?khach\s*(?:nu|nam)|cho (?:me|bo|ba|ong|chong|vo))\s*(?:em\s*|chi\s*|minh\s*)?\d{2}\s*(?:t|tuoi)\b/.test(n))ad=1}   // "khách nữ 58 tuổi", "cho mẹ 72 tuổi"
-  if(ad||kids){o.statedPax=ad+kids;o.kidsStated=kids;o.familyStated=!!kids&&/vo chong|bo me|ba me|ca nha|gia dinh|vc\b/.test(n)}
+  if((ad||kids)&&!o.vcAsk){o.statedPax=ad+kids;o.kidsStated=kids;o.familyStated=!!kids&&/vo chong|bo me|ba me|ca nha|gia dinh|vc\b/.test(n)}
   if(edits.length)o.edits=edits;
   if(dp.gone.length){o.gone=dp.gone.map(p=>p.name);if(o.statedPax>people.length)o.statedPax=Math.max(people.length,o.statedPax-dp.gone.length)}   // "6 người ... anh Tuấn không đi nữa" = 5
   if(/goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat|tiet kiem nhat/.test(n))o.plan={med:1,pa:400,ex:false};
@@ -1055,7 +1063,8 @@ function extract(text,today=todayD()){
      if(!base&&o.plan)base={cls:o.plan.cls||MED2CLS[o.plan.med]||'C',pa:o.plan.pa||400,inc:null};
      base=base||{cls:'C',pa:400,inc:null};
      const cls=cp.cls||base.cls,ex=cp.ex!=null?cp.ex:true;   // anh Đạt chốt 21/12: không ghi gì về sự cố bất ngờ thì luôn kèm (cùng hạng y tế)
-     o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null;o.nopa=!!cp.nopa}
+     o.plan=mkPlan(cls,cp.pa||base.pa,ex?(cp.inc||base.inc||cls):null,!!cp.car);o.planCode=null;o.nopa=!!cp.nopa;
+     if(ex&&cp.inc&&cp.inc!=cls)o.incWarn=`Gói ${cls} đi kèm sự cố bất ngờ hạng ${cls} (sự cố bất ngờ luôn cùng hạng y tế), không chọn hạng ${cp.inc} được: tư vấn lại khách`}   // "gói A, sự cố bất ngờ C": tư vấn lại (anh Đạt chốt 24/12/2026)
    else if(cp.cls&&!o.planCode){o.planCode=cp.cls;o.plan=null}}
   {const po=paOptions(n);if(po){const cp=parseCustomPlan(n),code=o.planCode||'';
     o.paOpts={levels:[po.lo,po.hi],cls:cp.cls||(o.plan&&o.plan.cls)||(/^[ABC]/.test(code)?code[0]:null),inc:cp.ex!==false,car:!!cp.car};
@@ -1179,7 +1188,8 @@ function mergeInto(b,o,text){
       o.plan=mkPlan(cur.cls,g.pa?o.plan.pa:(cur.pa||400),g.ex===false?null:g.inc||(g.ex?cur.inc||cur.cls:cur.inc),g.car||!!cur.car);o.planCode=null}}
   if(o.to.length){b.to=o.to;b.transit=o.transit;b.inbound=o.inbound||null;b.origin=o.origin||null}if(o.reg)b.reg=o.reg;
   for(const k of['dep','ret','days','budget','plan','planCode','price','intent','statedDays','medWarn','fx'])if(o[k]!=null)b[k]=o[k];
-  b.paOpts=o.paOpts||null;b.paWarn=o.paWarn||null;
+  b.paOpts=o.paOpts||null;b.paWarn=o.paWarn||null;b.incWarn=o.plan||o.planCode?o.incWarn||null:b.incWarn||null;
+  b.vcAsk=o.statedPax||o.people.length?null:o.vcAsk||b.vcAsk||null;b.yearAsk=o.yearAsk||b.yearAsk||null;
   if(o.statedPax)Object.assign(b,{statedPax:o.statedPax,kidsStated:o.kidsStated,familyStated:o.familyStated});
   b.invoice=b.invoice||o.invoice;b.famKw=b.famKw||o.famKw;b.health=b.health||o.health;
   for(const p of o.people){const q=b.people.find(x=>(p.passport&&x.passport==p.passport)||x.name==p.name);
@@ -1313,6 +1323,7 @@ Quy tắc đọc dữ liệu (data):
 - countries: nước đến bằng tiếng Việt, không gồm nước quá cảnh (đưa vào transit). region: SEA = Đông Nam Á; ASIA = Nhật, Hàn, Trung, Đài, Hồng Kông, Macau, Ấn Độ, Sri Lanka, Mông Cổ, Úc, New Zealand; WW = còn lại; khách nước ngoài vào Việt Nam = SEA. "toàn cầu" = WW. Vùng tính cả nước quá cảnh (đi Thái quá cảnh Hồng Kông = ASIA; quá cảnh Doha/Dubai = WW).
 - Ngày không ghi năm là lần gần nhất sắp tới; "14/12 - 18/12/2027" thì ngày đi cùng năm ngày về. Ngày dạng YYYY-MM-DD.
 - people: name in hoa không dấu theo thứ tự HỌ TÊN; với "edit" muốn sửa một khách thì ghi "index" (số thứ tự trong đơn) hoặc đúng tên. Không lấy số nhà / số phòng trong địa chỉ, mã chuyến bay, số điện thoại làm hộ chiếu.
+- Anh Đạt chốt 24/12/2026: "3 vc", "4 vợ chồng" (số từ 3 trở lên, không ghi tổng số người) không rõ là số cặp hay số người: travellers = null và đặt "question" hỏi lại số khách. Thời gian ghi theo năm ("1 năm", "nửa năm") mà không có ngày về: return = null, days = null và "question" xin ngày đi, ngày về cụ thể. Khách ghi sự cố bất ngờ khác hạng y tế ("gói A, sự cố bất ngờ C"): vẫn lấy sự cố cùng hạng y tế và ghi vào "requests" là cần tư vấn lại khách.
 - Gói B không ghi chi tiết = y tế B + tai nạn 400 triệu + sự cố bất ngờ B. Travel Flex BẮT BUỘC mua kèm tai nạn cá nhân: khách ghi "không tai nạn" / "chỉ mua y tế" thì plan.pa = 400 (mức thấp nhất), không để pa trống.
 - plan_code: quyền lợi y tế 2 tỷ = "A", 1,5 tỷ = "B", 1 tỷ = "C" (không phải mức tai nạn); nếu khách chọn TỪNG PHẦN khác gói chuẩn (vd y tế A + tai nạn 1 tỷ + không sự cố bất ngờ); sự cố bất ngờ LUÔN cùng hạng với y tế (y tế B thì sự cố B), khách chỉ chọn có hoặc không thì plan_code = null, chương trình tự ghép gói tự chọn; khách không nhắc gì về sự cố bất ngờ thì LUÔN kèm sự cố bất ngờ cùng hạng y tế, chỉ bỏ khi khách ghi rõ không lấy; "gói A" -> "A"; "PLAN A2", "B5" -> "A2"/"B5" (hạng + số tỷ tai nạn); "rẻ nhất", "Standard", "tiêu chuẩn" (gói đề xuất thấp nhất) -> "CƠ BẢN"; khách ghi mức tai nạn KHÔNG có sẵn (chỉ có 400 triệu, 1 tỷ, 2 tỷ, 5 tỷ; vd "tai nạn 800 triệu", "1,5 tỷ", "3 tỷ") -> plan_code = null, KHÔNG tự làm tròn, chương trình tự đề xuất 2 phương án mức liền dưới / liền trên (anh Đạt chốt 23/12/2026; riêng "tai nạn 500 triệu" làm tròn về 400 triệu). quoted_price_per_person: giá ghi trong tin ("224.000/khách" = 224000).
 - budget_per_person + budget_type: ngân sách khách nói, tính trên 1 người; budget_type "max" (dưới / tối đa / không quá), "min" (trên / từ), "about" (khoảng / tầm / ngân sách).
