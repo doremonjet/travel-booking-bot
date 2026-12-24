@@ -90,6 +90,13 @@ def merge(b, r, text):
     if r.get("quoted_price"):
         b["price"] = r["quoted_price"]
     b["invoice"] = b["invoice"] or bool(r.get("invoice"))
+    # giới hạn Travel Flex bộ đọc tin thấy mà ở đây chưa tự kiểm được (anh Đạt nhắc 24/12/2026):
+    # "du học 1 năm" (không có gói), "khách 80 tuổi" (quá 75), xe thuê cho người ngoài 23–75 tuổi
+    for w in r.get("warnings") or []:
+        if (w.startswith("Chuyến ") and " năm vượt mức tối đa 180 ngày" in w) or (w.startswith("Khách ") and " tuổi: quá " in w) \
+                or w.startswith("Bảo hiểm xe thuê chỉ cho người"):
+            if w not in b.setdefault("limits", []):
+                b["limits"].append(w)
     for p in r.get("people") or []:
         p = _person(p)
         q = next((x for x in b["people"] if (p["passport"] and x["passport"] == p["passport"]) or x["name"] == p["name"]), None)
@@ -166,6 +173,7 @@ def validate(b):
         err.append(f"ngày đi {fd(dep)} đã qua")
     if b["days"] and b["days"] > 180:
         err.append("quá 180 ngày")
+    err.extend(b.get("limits") or [])
     if (b["pax"] or 0) > 30:
         err.append("quá 30 người một đơn")
     old = [a for a in ages if a > MAX_AGE]

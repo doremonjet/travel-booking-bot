@@ -797,6 +797,16 @@ function tripFromSegments(segs){
   const last=segs.at(-1);
   return{countries:d,transit:[...new Set(transit)].filter(t=>!d.includes(t)),depart:segs[0].from=='VN'?segs[0].date:null,ret:last.to=='VN'?addDays(last.date,last.overnight?1:0):null};
 }
+const MAX_AGE=75;   // Travel Flex nhận khách từ 6 tuần đến 75 tuổi (brochure PCV 09/2025)
+const LONG_STAY=/(?<![\p{L}\p{N}_])(?:du học|đi học|học|đi|ở|trong|thời hạn|thời gian|bảo hiểm|bh|làm việc|công tác|tu nghiệp|định cư|thăm thân|xuất khẩu lao động|xklđ)\s+(?:[^\d\n,.;]{0,25}?\s)?(\d{1,2}|một|hai|ba)\s*năm(?!\s*(?:sinh|nay|ngoái|sau|tới|trước|\d))(?![\p{L}\p{N}_])/u;
+// "du học 1 năm", "đi Úc 2 năm", "ở 1 năm": số năm của chuyến (Travel Flex tối đa 180 ngày nên không có gói)
+function longStayYears(text){const m=LONG_STAY.exec(' '+text.toLowerCase()+' ');return m?({'một':1,'hai':2,'ba':3}[m[1]]||+m[1]):null}
+// Tuổi quá 75 ghi trong tin ("khách 80 tuổi"); bỏ điều kiện như "dưới 80 tuổi", "từ 76 tuổi trở lên"
+function oldAgesInText(n){const out=[];
+  for(const m of n.matchAll(/(?<![\d\/.])(\d{2,3})\s*tuoi\b/g)){const a=+m[1];if(!(a>MAX_AGE&&a<=110)||out.includes(a))continue;
+    if(/(?:duoi|tren|qua|toi da|toi thieu|khong qua|den|tu|hon|gioi han|tro len|tro xuong)\s*$/.test(n.slice(Math.max(0,m.index-14),m.index))||/^\s*(?:tro len|tro xuong|tro lai)/.test(n.slice(m.index+m[0].length)))continue;
+    out.push(a)}
+  return out}
 // Kiểm tra chéo + cảnh báo (dùng cho 1 tin và cho cả đơn đã gộp nhiều tin)
 function finalize(o,today){
   if(o.dep&&o.ret)o.days=dayDiff(o.ret,o.dep)+1;else if(o.dep&&o.days)o.ret=addDays(o.dep,o.days-1);
@@ -822,7 +832,13 @@ function finalize(o,today){
   if(o.dep&&o.dep<today)W.push(`Ngày đi ${fd(o.dep)} đã qua: kiểm tra lại ngày/năm`);
   if(!o.dep&&o.monthPassed)W.push(`Tháng ${o.monthPassed} đã qua: vui lòng chọn lại ngày đi hoặc ngày về`);
   if(o.statedDays&&o.days&&o.statedDays!=o.days)W.push(`Tin ghi tổng ${o.statedDays} ngày nhưng ngày đi–về tính ra ${o.days} ngày`);
-  if(o.days&&o.days>180)W.push(`Chuyến ${o.days} ngày vượt mức tối đa 180 ngày của form`);
+  // Giới hạn Travel Flex theo tài liệu PCV (anh Đạt nhắc 24/12/2026): tối đa 180 ngày/chuyến (du học / ở 1 năm: không có gói), khách 6 tuần – 75 tuổi, xe thuê 23–75 tuổi
+  if(o.days&&o.days>180)W.push(`Chuyến ${o.days} ngày vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho chuyến này`);
+  else if(o.years)W.push(`Chuyến ${o.years} năm vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho du học / ở dài hạn`);
+  for(const p of P){if(p.age!=null&&p.age>MAX_AGE)W.push(`${p.name} ${p.age} tuổi: quá ${MAX_AGE} tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến ${MAX_AGE} tuổi`);
+    else if(p.dob){const dd=dayDiff(o.dep||today,p.dob);if(dd>=0&&dd<42)W.push(`${p.name} chưa đủ 6 tuần tuổi: Travel Flex nhận khách từ 6 tuần đến ${MAX_AGE} tuổi`)}}
+  for(const a of o.oldAges||[])if(!P.some(p=>p.age===a))W.push(`Khách ${a} tuổi: quá ${MAX_AGE} tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến ${MAX_AGE} tuổi`);
+  if(o.plan&&o.plan.car){const bad=P.filter(p=>p.age!=null&&!(p.age>=23&&p.age<=MAX_AGE));if(bad.length)W.push('Bảo hiểm xe thuê chỉ cho người 23–75 tuổi: '+bad.map(p=>`${p.name} ${p.age} tuổi`).join(', '))}
   if(o.health||P.some(p=>p.wheelchair))W.push('Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán');
   if(o.pax&&o.pax>30)W.push(`${o.pax} người: form một đơn tối đa 30 người, cần tách đơn`);
   if(o.nopa)W.push("Travel Flex bắt buộc mua kèm tai nạn cá nhân: tin ghi không lấy tai nạn nên bot tính mức thấp nhất 400 triệu");
@@ -1049,6 +1065,7 @@ function extract(text,today=todayD()){
   o.intent=/bao gia|bao phi|xin gia|gia bao nhieu|bao nhieu tien/.test(whole)?'báo giá':/\bmua\b|\bxuat\b|lam giup|nho em|\bbook/.test(whole)?'mua':null;
   o.invoice=/hoa don|\bvat\b|xuat hd/.test(whole)&&!/\b(?:khong|ko|k|khoi)\s*(?:(?:can|lay|xuat|co|phai)\s*)*(?:hoa don|vat|hd)\b/.test(whole);
   o.statedDays=(m=/tong\s*(?:cong\s*)?(\d{1,3})\s*ngay/.exec(n))?+m[1]:null;
+  o.years=longStayYears(text);o.oldAges=oldAgesInText(whole);
   o.famKw=/gia dinh|ca nha/.test(whole);o.health=/\bwchr\b|xe lan|mang thai|co bau|dang dieu tri|benh nen|tien su benh|benh co san/.test(whole);
   return finalize(o,today);
 }
@@ -1833,7 +1850,7 @@ function combine(a,r){
     price:int(a.quoted_price_per_person,30000,100000000)||r.price,budget:bv?{v:bv,min:a.budget_type=='min',approx:!['min','max'].includes(a.budget_type),total:false,raw:''}:r.budget,
     intent:['mua','báo giá'].includes(a.intent)?a.intent:r.intent,invoice:!!a.invoice||r.invoice,
     statedPax:int(a.travellers,1,60)||r.statedPax,kidsStated:int(a.children,0,30)||r.kidsStated||0,familyStated:r.familyStated,
-    statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,monthPassed:dep?null:r.monthPassed,
+    statedDays:r.statedDays,famKw:r.famKw,health:!!a.health_flag||r.health,monthPassed:dep?null:r.monthPassed,years:r.years,oldAges:r.oldAges,
     c:{em:/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(a.email||'')?a.email:null,ph:/^\+?\d[\d .]{8,14}$/.test(a.phone||'')?String(a.phone).replace(/\D/g,''):null,addr:typeof a.address=='string'?a.address.slice(0,200):null}};
   finalize(o,today);
   // đối chiếu: chỗ nào quy tắc đọc ra mà khác AI

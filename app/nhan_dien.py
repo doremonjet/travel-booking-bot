@@ -1449,6 +1449,32 @@ def edit_people(people, whole):
 REL_TO = r"(?:\bmai|\bngay mot|\b(?:hom|sang|trua|chieu|toi|dem) nay)\s*(?:cho\s*)?(?:toi|den|->|-|–|;)\s*(?:het\s*)?(?:ngay\s*)?\d{1,2}[/.\-]\d{1,2}"
 
 
+MAX_AGE = 75      # Travel Flex nhận khách từ 6 tuần đến 75 tuổi (brochure PCV 09/2025)
+_LONG_STAY = re.compile(r"(?<!\w)(?:du học|đi học|học|đi|ở|trong|thời hạn|thời gian|bảo hiểm|bh|làm việc|công tác|tu nghiệp|định cư|thăm thân|xuất khẩu lao động|xklđ)"
+                        r"\s+(?:[^\d\n,.;]{0,25}?\s)?(\d{1,2}|một|hai|ba)\s*năm(?!\s*(?:sinh|nay|ngoái|sau|tới|trước|\d))(?!\w)")
+
+
+def long_stay_years(text):
+    """"du học 1 năm", "đi Úc 2 năm", "ở 1 năm": số năm của chuyến (Travel Flex tối đa 180 ngày nên không có gói)."""
+    if m := _LONG_STAY.search(" " + text.lower() + " "):
+        return {"một": 1, "hai": 2, "ba": 3}.get(m.group(1)) or int(m.group(1))
+    return None
+
+
+def old_ages_in_text(n):
+    """Tuổi quá 75 ghi trong tin ("khách 80 tuổi", "mẹ 78 tuoi"); bỏ điều kiện như "dưới 80 tuổi", "từ 76 tuổi trở lên"."""
+    out = []
+    for m in re.finditer(r"(?<![\d/.])(\d{2,3})\s*tuoi\b", n):
+        a = int(m.group(1))
+        if not MAX_AGE < a <= 110 or a in out:
+            continue
+        if re.search(r"(?:duoi|tren|qua|toi da|toi thieu|khong qua|den|tu|hon|gioi han|tro len|tro xuong)\s*$", n[max(0, m.start() - 14):m.start()]) \
+                or re.match(r"\s*(?:tro len|tro xuong|tro lai)", n[m.end():]):
+            continue
+        out.append(a)
+    return out
+
+
 def extract_rules(text: str, today: date | None = None) -> dict:
     today = today or date.today()
     out = {"countries": [], "region": None, "depart": None, "return": None, "days": None,
@@ -1806,8 +1832,22 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         W.append(f"Tháng {m.group(1)}/{m.group(2)} đã qua: vui lòng chọn lại ngày đi hoặc ngày về")
     if stated_days and out["days"] and stated_days != out["days"]:
         W.append(f"Tin ghi tổng {stated_days} ngày nhưng ngày đi–về tính ra {out['days']} ngày")
+    # Giới hạn Travel Flex theo tài liệu PCV (anh Đạt nhắc 24/12/2026): tối đa 180 ngày/chuyến (du học / ở 1 năm: không có gói),
+    # khách từ 6 tuần đến 75 tuổi, bảo hiểm xe thuê cho người 23–75 tuổi
     if out["days"] and out["days"] > 180:
-        W.append(f"Chuyến {out['days']} ngày vượt mức tối đa 180 ngày của form")
+        W.append(f"Chuyến {out['days']} ngày vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho chuyến này")
+    elif yrs := long_stay_years(text):
+        W.append(f"Chuyến {yrs} năm vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho du học / ở dài hạn")
+    for p in people:
+        if p.get("age") is not None and p["age"] > MAX_AGE:
+            W.append(f"{p['name']} {p['age']} tuổi: quá {MAX_AGE} tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến {MAX_AGE} tuổi")
+        elif p.get("dob") and 0 <= ((out["depart"] or today) - p["dob"]).days < 42:
+            W.append(f"{p['name']} chưa đủ 6 tuần tuổi: Travel Flex nhận khách từ 6 tuần đến {MAX_AGE} tuổi")
+    for a in old_ages_in_text(whole):
+        if not any(p.get("age") == a for p in people):
+            W.append(f"Khách {a} tuổi: quá {MAX_AGE} tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến {MAX_AGE} tuổi")
+    if (out["plan"] or {}).get("car") and (bad := [p for p in people if p.get("age") is not None and not 23 <= p["age"] <= MAX_AGE]):
+        W.append("Bảo hiểm xe thuê chỉ cho người 23–75 tuổi: " + ", ".join(f"{p['name']} {p['age']} tuổi" for p in bad))
     if re.search(r"\bwchr\b|xe lan|mang thai|co bau|dang dieu tri|benh nen|tien su benh|benh co san", whole) or any(p.get("wheelchair") for p in people):
         W.append("Có dấu hiệu sức khoẻ đặc biệt (xe lăn/bệnh/thai): kiểm tra điều khoản loại trừ trước khi bán")
     if out["travellers"] and out["travellers"] > 30:
@@ -4311,6 +4351,27 @@ REAL_TESTS = [
      dict(countries=['Nhật Bản'], region='ASIA', depart='2027-04-01', ret='2027-04-08', days=8, pax=2, plan='B', people=2, names=['NGUYEN VAN AN', 'TRAN THI BINH'], passports=[None, None], warn=[])),
     ('bh đi Đài Loan từ 15/1 - 19/1 cho 2 chị em gói A, xuất hóa đơn',
      dict(countries=['Đài Loan'], region='ASIA', depart='2027-01-15', ret='2027-01-19', days=5, pax=2, plan='A', invoice=True, warn=[])),
+    # anh Đạt nhắc 24/12/2026: giới hạn Travel Flex (tài liệu PCV) – tối đa 180 ngày/chuyến, du học / ở 1 năm không có gói; khách 6 tuần – 75 tuổi; xe thuê 23–75 tuổi (dữ liệu giả)
+    ('Khách đi Đức du học 1 năm từ 1/9/2027, gói C',
+     dict(countries=['Đức'], region='WW', depart='2027-09-01', ret=None, days=None, pax=None, plan='C', warn=['Chuyến 1 năm vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho du học / ở dài hạn'])),
+    ('đi Úc du học 2 năm, gói B',
+     dict(countries=['Úc'], region='ASIA', depart=None, ret=None, days=None, pax=None, plan='B', warn=['Chuyến 2 năm vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho du học / ở dài hạn'])),
+    ('đi Ý 1/5-15/5, khách 80 tuổi, gói C',
+     dict(countries=['Ý'], region='WW', depart='2027-05-01', ret='2027-05-15', days=15, pax=None, plan='C', warn=['Khách 80 tuổi: quá 75 tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến 75 tuổi'])),
+    ('Đi Nhật 5/1-10/1 gói B\nNGUYEN VAN AN 12/03/1940 C1234567',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-05', ret='2027-01-10', days=6, pax=1, plan='B', people=1, names=['NGUYEN VAN AN'], passports=['C1234567'], warn=['NGUYEN VAN AN 86 tuổi: quá 75 tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến 75 tuổi'])),
+    ('đi Mỹ 1/1-30/6 1 khách gói C',
+     dict(countries=['Mỹ'], region='WW', depart='2027-01-01', ret='2027-06-30', days=181, pax=1, plan='C', warn=['Chuyến 181 ngày vượt mức tối đa 180 ngày/chuyến: Travel Flex không có gói cho chuyến này'])),
+    ('đi Úc 1/3-10/3 y tế 1 tỷ, tai nạn 400tr, có thuê xe\nNGUYEN VAN AN 12/03/1985 C1234567\nTRAN VAN BINH 05/07/2006 C7654321',
+     dict(countries=['Úc'], region='ASIA', depart='2027-03-01', ret='2027-03-10', days=10, pax=2, plan=None, custom={'cls': 'C', 'pa': 400, 'inc': 'C', 'car': True}, people=2, names=['NGUYEN VAN AN', 'TRAN VAN BINH'], passports=['C1234567', 'C7654321'], warn=['Bảo hiểm xe thuê chỉ cho người 23–75 tuổi: TRAN VAN BINH 20 tuổi'])),
+    ('đi Thái 10/1-14/1 gói C\nNGUYEN VAN AN 12/03/1985 C1234567\nNGUYEN GIA HUY sinh 01/12/2026 C7654321',
+     dict(countries=['Thái Lan'], region='SEA', depart='2027-01-10', ret='2027-01-14', days=5, pax=2, plan='C', people=2, names=['NGUYEN VAN AN', 'NGUYEN GIA HUY'], passports=['C1234567', 'C7654321'], children=1, warn=['NGUYEN GIA HUY chưa đủ 6 tuần tuổi: Travel Flex nhận khách từ 6 tuần đến 75 tuổi'])),
+    ('đi Nhật 5/1-9/1 cho 2 khách dưới 80 tuổi gói B',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-01-05', ret='2027-01-09', days=5, pax=2, plan='B', warn=[])),
+    ('Khách đi Hàn 5 năm trước đã mua, giờ đi 3/2-8/2 gói C',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-08', days=6, pax=None, plan='C', warn=[])),
+    ('đi Nhật 2/2-6/2, khách nữ 76 tuổi, gói C',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-02', ret='2027-02-06', days=5, pax=1, plan='C', warn=['Khách 76 tuổi: quá 75 tuổi, Travel Flex chỉ nhận khách từ 6 tuần đến 75 tuổi'])),
 ]
 
 
