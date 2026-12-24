@@ -997,7 +997,7 @@ function extract(text,today=todayD()){
   if(ad||kids){o.statedPax=ad+kids;o.kidsStated=kids;o.familyStated=!!kids&&/vo chong|bo me|ba me|ca nha|gia dinh|vc\b/.test(n)}
   if(edits.length)o.edits=edits;
   if(dp.gone.length){o.gone=dp.gone.map(p=>p.name);if(o.statedPax>people.length)o.statedPax=Math.max(people.length,o.statedPax-dp.gone.length)}   // "6 người ... anh Tuấn không đi nữa" = 5
-  if(/goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat/.test(n))o.plan={med:1,pa:400,ex:false};
+  if(/goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat|tiet kiem nhat/.test(n))o.plan={med:1,pa:400,ex:false};
   if(m=/y te\s*(1[.,]5|1|2)\s*ty/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),med:+m[1].replace(',','.')};
   if(m=/tai nan\s*(400|1|2|5)\b/.exec(n))o.plan={...(o.plan||{med:1,pa:400,ex:false}),pa:m[1]=='400'?400:m[1]*1000};
   if(/hanh ly|bat ngo|tre chuyen|delay|hoan huy/.test(n))o.plan={...(o.plan||{med:1,pa:400}),ex:true};
@@ -1012,7 +1012,7 @@ function extract(text,today=todayD()){
   else if((m=[...n.matchAll(DOI_GOI)]).length){m=m[m.length-1];o.planCode=m[1].toUpperCase()+(m[2]||'')}   // "đổi gói sang A", "đổi giúp c gói sang B", "gói C, à đổi sang gói B": lấy lần đổi cuối
   else if(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*([a-c])([125])?\b/.exec(n))o.planCode=m[1].toUpperCase()+(m[2]||'');
   else if(/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b|(?:^|[,;\n])\s*cao cap\s*(?=$|[,;.\n])/.test(n))o.planCode='A';   // đã dạy: "cao cấp" = gói A, "Standard" / "tiêu chuẩn" = gói đề xuất thấp nhất (cơ bản)
-  else if(/co ban|re nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?(?:standard|tieu chuan)\b|(?:^|[,;\n])\s*(?:standard|tieu chuan)\s*(?=$|[,;.\n])/.test(n))o.planCode='CƠ BẢN';
+  else if(/co ban|re nhat|tiet kiem nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?(?:standard|tieu chuan)\b|(?:^|[,;\n])\s*(?:standard|tieu chuan)\s*(?=$|[,;.\n])/.test(n))o.planCode='CƠ BẢN';
   else if(!o.budget&&(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:quyen loi\s*)?(?:(cao|tot|xin)|thap) nhat\b/.exec(n)))o.planCode=m[1]?'A':'CƠ BẢN';   // "gói cao nhất" = A, "hạng thấp nhất" = cơ bản
   else if(!o.budget&&/\b(?:bao gia|bao phi|gia|phi|muc phi|muc gia)\s+(?:goi\s*)?thap nhat\b/.test(n))o.planCode='CƠ BẢN';   // "báo giá thấp nhất" = cơ bản
   else if(m=/(?:^|[,;\n]|\b(?:lay|chon|mua|bh|bhdl|book))\s*([abc])([125])\b(?!\s*[\/.\-]?\s*\d)/.exec(n))o.planCode=m[1].toUpperCase()+m[2];   // "A1 ko sự cố", "lấy B5"
@@ -1567,7 +1567,7 @@ async function route(raw){
   if(it.k=='modify'){if(!loadForEdit(it.id))return;}
   else if(S.batch&&['booking','inquiry'].includes(it.k)){
     const o=extract(joinVertical(raw),todayD());
-    const cheap=/\b(thap nhat|re nhat|loai re|goi re|re thoi|it tien nhat)\b/.test(n);
+    const cheap=/\b(thap nhat|re nhat|tiet kiem nhat|loai re|goi re|re thoi|it tien nhat)\b/.test(n);
     const noInc=/\bkhong\b.{0,20}\b(su co|bat ngo)\b/.test(n);
     const inc=!noInc&&/\b(su co bat ngo|tai nan bat ngo|bat ngo|hanh ly|tre chuyen)\b/.test(n);
     const code=['A','B','C'].includes(o.planCode)?o.planCode:null;

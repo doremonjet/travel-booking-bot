@@ -1664,7 +1664,7 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["family"] = bool(kids) and bool(re.search(r"vo chong|bo me|ba me|ca nha|gia dinh|vc\b", n))
 
     # gói
-    if re.search(r"goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat", n):
+    if re.search(r"goi goi y|\bgoi y\b|mac dinh|goi co ban|re nhat|tiet kiem nhat", n):
         out["plan"] = {"med": 1, "pa": 400, "extra": False}
     if m := re.search(r"y te\s*(1[.,]5|1|2)\s*ty", n):
         out["plan"] = {**(out["plan"] or {"med": 1, "pa": 400, "extra": False}), "med": float(m.group(1).replace(",", "."))}
@@ -1684,7 +1684,7 @@ def extract_rules(text: str, today: date | None = None) -> dict:
         out["plan_code"] = m.group(1).upper() + (m.group(2) or "")     # "A2" = hạng A, tai nạn 2 tỷ
     elif re.search(r"\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b|(?:^|[,;\n])\s*cao cap\s*(?=$|[,;.\n])", n):     # đã dạy: "cao cấp" = gói A, "Standard" / "tiêu chuẩn" = gói đề xuất thấp nhất (cơ bản)
         out["plan_code"] = "A"
-    elif re.search(r"co ban|re nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?(?:standard|tieu chuan)\b|(?:^|[,;\n])\s*(?:standard|tieu chuan)\s*(?=$|[,;.\n])", n):
+    elif re.search(r"co ban|re nhat|tiet kiem nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?(?:standard|tieu chuan)\b|(?:^|[,;\n])\s*(?:standard|tieu chuan)\s*(?=$|[,;.\n])", n):
         out["plan_code"] = "CƠ BẢN"
     elif not out["budget"] and (m := re.search(r"\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:quyen loi\s*)?(?:(cao|tot|xin)|thap) nhat\b", n)):      # "gói cao nhất" = A, "hạng thấp nhất" = cơ bản
         out["plan_code"] = "A" if m.group(1) else "CƠ BẢN"
@@ -4149,6 +4149,15 @@ REAL_TESTS = [
      dict(countries=['Đức'], region='WW', depart='2027-09-01', ret='2027-09-30', days=30, pax=1, plan='A', warn=[])),
     ('Đi Thái 1/3-4/3 2 ae gói B, xuất hđ',
      dict(countries=['Thái Lan'], region='SEA', depart='2027-03-01', ret='2027-03-04', days=4, pax=2, plan='B', invoice=True, warn=[])),
+    # anh Đạt chốt 24/12/2026: "gói tiết kiệm nhất" / "giá thấp nhất" = gói CƠ BẢN; "gói B + thuê xe" = tự chọn y tế B, tai nạn 400tr, sự cố B, có thuê xe
+    ('Đi Nga 5/1-15/1 cho 1 người, gói tiết kiệm nhất',
+     dict(countries=['Nga'], region='WW', depart='2027-01-05', ret='2027-01-15', days=11, pax=1, plan='CƠ BẢN', warn=[])),
+    ('đi Hàn 3/2-7/2 2 khách, báo giá thấp nhất',
+     dict(countries=['Hàn Quốc'], region='ASIA', depart='2027-02-03', ret='2027-02-07', days=5, pax=2, plan='CƠ BẢN', warn=[])),
+    ('bh du lịch Nhật 20/2-27/2, 2 khách gói B + thuê xe',
+     dict(countries=['Nhật Bản'], region='ASIA', depart='2027-02-20', ret='2027-02-27', days=8, pax=2, plan=None, custom={'cls': 'B', 'pa': 400, 'inc': 'B', 'car': True}, warn=[])),
+    ('đi Hy Lạp 10/6-20/6 2 người, gói B, khách yêu cầu có thuê xe',
+     dict(countries=['Hy Lạp'], region='WW', depart='2027-06-10', ret='2027-06-20', days=11, pax=2, plan=None, custom={'cls': 'B', 'pa': 400, 'inc': 'B', 'car': True}, warn=[])),
 ]
 
 

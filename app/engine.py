@@ -221,7 +221,7 @@ def save(chat_id, s):
     store.put("zalo_sessions", str(chat_id), s, owner="zalo")
 
 
-CHEAP = re.compile(r"\b(thap nhat|re nhat|loai re|goi re|re thoi|it tien nhat)\b")
+CHEAP = re.compile(r"\b(thap nhat|re nhat|tiet kiem nhat|loai re|goi re|re thoi|it tien nhat)\b")
 INC = re.compile(r"\b(su co bat ngo|tai nan bat ngo|bat ngo|hanh ly|tre chuyen)\b")
 NO_INC = re.compile(r"\bkhong\b.{0,20}\b(su co|bat ngo)\b")
 QUOTE = re.compile(r"\b(xem (giup )?phi|bao gia|bao phi|phi bao nhieu|bao nhieu tien|xem gia)\b")
