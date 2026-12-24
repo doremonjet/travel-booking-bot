@@ -418,7 +418,9 @@ function prepare(text,today=todayD()){
   n=n.replace(/(?<![\d\/.])(\d{1,2})\s*(?:-|–|~|->|>|den|toi|\bve\b)\s*(?:(?<=den )ngay\s+|(?<=toi )ngay\s+|(?<=ve )ngay\s+)?(\d{1,2})\s*[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\/.]?\d)/g,(m,a,b,mo,y)=>` ${a}/${mo} - ${b}/${mo}`+(y?`/${y}`:''));
   // "dời ngày đi từ 5/3 sang 8/3", "đổi 5-9/3 sang 8-12/3": chỉ lấy ngày mới
   const dd='\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?';
+  n=n.replace(/\bngay\s+(di|ve)\s+(?:sua|doi|chinh|lui)\s+(?:lai\s+)?(thanh|sang|la|qua)\s+(?=(?:ngay\s+)?\d{1,2}[\/.\-]\d)/g,'doi ngay $1 $2 ');   // "ngày về đổi thành 15/1"
   n=n.replace(new RegExp(`\\b((?:doi|chuyen|lui)\\s+(?:lich\\s+)?(?:ngay\\s+)?(?:(?:di|ve|bay|khoi hanh)\\s+)?)(?:tu\\s+)?(?:ngay\\s+)?${dd}(?:\\s*-\\s*${dd})?\\s+(?:sang|thanh|qua)\\s+(?:ngay\\s+)?(?=\\d{1,2}[/.]\\d)`,'g'),'$1');
+  n=n.replace(new RegExp(`(?<![\\d/.])${dd}\\s*(?:-|–|toi|den)\\s*${dd}(?=[\\s\\S]*?\\b(?:doi|chuyen|lui)\\s+(?:lai\\s+)?lich\\s+(?:di\\s+)?(?:sang|thanh|qua)\\s+(?:ngay\\s+)?${dd}\\s*-\\s*${dd})`),' ');   // "5/2-20/2, lùi lịch sang 7/2-22/2": lấy khoảng mới
   return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem')
     .replace(/\b(\d{1,2})\s*d\s*(\d{1,2})\s*n\b/g,(m,a,b)=>(a-b===0||a-b===1)?`${a} ngay ${b} dem`:m)   // "3d2n" = 3 ngày 2 đêm
     .replace(/\b(\d{1,2})n(?=\s+(?:tu|khoi hanh|xuat phat|bat dau)(?:\s+ngay)?\s+\d)/g,'$1 ngay');   // "12N từ 03/04" = 12 ngày
@@ -450,7 +452,7 @@ function dropOldPlaces(n){
   const known=p=>findCountries(` di ${p} `).to.length,cut=(m,p)=>known(p)?' , di ':m;
   let t=n.replace(/\b(?:khong|ko|k)\s+(?:di|sang|qua|bay)\s+([a-z]+(?:\s+[a-z]+){0,3}?)\s+(?:nua|ma)\b(?:\s+di\b)?/g,cut);
   t=t.replace(/\bdoi\s+(?:(?:diem|noi|nuoc)\s+den\s+)?(?:tu\s+)?(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,2}?)\s+(?:sang|qua|thanh)\s+(?:di\s+)?(?=[a-z])/g,cut);
-  const m=/\bdoi\s+(?:lai\s+)?(?:sang|qua|thanh)\s+(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,3})/.exec(t);
+  const m=/\b(?:doi\s+(?:lai\s+)?(?:sang|qua|thanh)|nham\s*[,.]?\s*(?:la\s+)?(?:di|sang|qua|bay))\s+(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,3})/.exec(t);   // "à nhầm, đi Hàn nhé"
   if(m&&known(m[1])&&findCountries(t.slice(0,m.index)).to.length==1)t=' di '+t.slice(m.index+m[0].length-m[1].length);
   return t==n||findCountries(t).to.length?t:n;
 }
@@ -853,7 +855,7 @@ function finalize(o,today){
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
 const EDIT_MED=/\b(?:doi|sua|chuyen|nang|ha)\s+(?:(?:lai|giup|dum|ho|len|xuong)\s+)*(?:(?:sang|thanh|qua)\s+)?(?:quyen loi\s+)?y te\s+(?:(?:la|thanh|sang|len|xuong)\s+)?(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b/g;   // "gói C, đổi sang y tế 1,5 tỷ"
 const FOREIGN_GUEST=/\bkhach\s+(?:la\s+)?(?:nguoi|quoc tich)\s+(?:han|han quoc|nhat|nhat ban|trung quoc|dai loan|my|uc|phap|duc|anh|nga|canada|thai|thai lan|singapore|malaysia|an do|y|tay ban nha|ha lan)\b/;
-const DOI_GOI=/(?:\b(?:giu|van giu)\s+(?:lai\s+|nguyen\s+)?(?:goi|hang|plan)\s+|\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+))([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B", "à thôi giữ gói B"
+const DOI_GOI=/(?:\b(?:giu|van giu)\s+(?:lai\s+|nguyen\s+)?(?:goi|hang|plan)\s+|\bnham\s*[,.]?\s*(?:la\s+|lay\s+)?(?:goi|hang|plan)\s+|\b(?:doi|chuyen|sua|nang|ha)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua|len|xuong)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua|len|xuong)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+))([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B", "à thôi giữ gói B"
 const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
 // Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
 function paOptions(n){
@@ -986,7 +988,7 @@ function extract(text,today=todayD()){
     const bk=parseDate(m[1],m[2],m[3],today);if(bk&&bk>=st.depart)st.ret=bk}
   if(st&&st.depart)ds=[st.depart].concat(st.ret?[st.ret]:[]);
   // lệnh sửa ngày: "sửa lại ngày đi 11/1", "đổi ngày đi sang 11/1", "đổi ngày về 18/1": ngày trong lệnh thay ngày cũ
-  const fixD={};if(!(st&&st.depart)&&ds.length>=3)for(const x of n.matchAll(/\b(?:sua|doi|chinh|cap nhat|thay)\s+(?:lai\s+)?(?:(?:giup|dum|ho)\s+)?(?:(?:c|e|em|chi)\s+)?ngay\s+(di|ve)\s*(?:(?:thanh|sang|la|qua)\s+|[:=]\s*)?(?:ngay\s+)?(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?(?![\d\/])/g)){
+  const fixD={};if(!(st&&st.depart)&&ds.length>=3)for(const x of n.matchAll(/\b(?:sua|doi|chinh|cap nhat|thay|lui)\s+(?:lai\s+)?(?:(?:giup|dum|ho)\s+)?(?:(?:c|e|em|chi)\s+)?ngay\s+(di|ve)\s*(?:(?:thanh|sang|la|qua)\s+|[:=]\s*)?(?:ngay\s+)?(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?(?![\d\/])/g)){
     const d=parseDate(x[2],x[3],x[4],today);if(!d)continue;let i=-1;for(let k=ds.length-1;k>=0;k--)if(ds[k].getTime()==d.getTime()){i=k;break}
     if(i>=0){ds.splice(i,1);hy.splice(i,1);fixD[x[1]]=d}}
   // "14/12 - 18/12/2027": ngày đi không ghi năm -> lấy năm của ngày về (lùi 1 năm nếu ngày đi rơi sau ngày về)
@@ -1050,7 +1052,7 @@ function extract(text,today=todayD()){
   else if(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*([a-c])([125])?\b/.exec(n))o.planCode=m[1].toUpperCase()+(m[2]||'');
   else if(/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?cao cap\b|(?:^|[,;\n])\s*cao cap\s*(?=$|[,;.\n])/.test(n))o.planCode='A';   // đã dạy: "cao cấp" = gói A, "Standard" / "tiêu chuẩn" = gói đề xuất thấp nhất (cơ bản)
   else if(/co ban|re nhat|tiet kiem nhat|loai re|\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:mong muon)?\s*[:=]?\s*(?:goi\s*)?(?:standard|tieu chuan)\b|(?:^|[,;\n])\s*(?:standard|tieu chuan)\s*(?=$|[,;.\n])/.test(n))o.planCode='CƠ BẢN';
-  else if(!o.budget&&(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh)\s*(?:bao hiem|bhdl|bh)?\s*(?:quyen loi\s*)?(?:(cao|tot|xin)|thap) nhat\b/.exec(n)))o.planCode=m[1]?'A':'CƠ BẢN';   // "gói cao nhất" = A, "hạng thấp nhất" = cơ bản
+  else if(!o.budget&&(m=/\b(?:goi|plan|muc|hang|loai|chuong trinh|quyen loi)\s*(?:bao hiem|bhdl|bh)?\s*(?:quyen loi\s*)?(?:(cao|tot|xin)|thap) nhat\b/.exec(n)))o.planCode=m[1]?'A':'CƠ BẢN';   // "gói cao nhất" = A, "hạng thấp nhất" = cơ bản
   else if(!o.budget&&/\b(?:bao gia|bao phi|gia|phi|muc phi|muc gia)\s+(?:goi\s*)?thap nhat\b/.test(n))o.planCode='CƠ BẢN';   // "báo giá thấp nhất" = cơ bản
   else if(m=/(?:^|[,;\n]|\b(?:lay|chon|mua|bh|bhdl|book))\s*([abc])([125])\b(?!\s*[\/.\-]?\s*\d)/.exec(n))o.planCode=m[1].toUpperCase()+m[2];   // "A1 ko sự cố", "lấy B5"
   if(!o.planCode&&o._medCls){o.planCode=o._medCls;o.plan=null}
