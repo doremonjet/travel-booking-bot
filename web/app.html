@@ -879,7 +879,7 @@ function editPeople(people,whole){   // gọi theo tên riêng (chữ cuối) ch
   people.forEach((p,i)=>{const full=reEsc(sa(p.name||'').replace(/\s+/g,' ').trim()),last=lasts[i];if(!full)return;
     const who=`(?:${full}`+(last&&lasts.filter(x=>x==last).length==1?`|${DROP_TITLE}\\s+${reEsc(last)}`:'')+')\\b';
     for(const [fld,val] of [[EDIT_DOB,'(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4})\\b'],[EDIT_PP,'([a-z]{1,2}\\d{6,8}|\\d{8,9})\\b']]){
-      const ms=[...whole.matchAll(new RegExp(`${EDIT_HEAD}(?:${fld}\\s+(?:cua\\s+)?(?:khach\\s+)?${who}|${who}\\s+${fld})${EDIT_TO}${val}`,'g'))];
+      const ms=[...whole.matchAll(new RegExp(`${EDIT_HEAD}(?:${fld}\\s+(?:cua\\s+)?(?:khach\\s+)?${who}|${who}\\s+${fld}${people.length==1?'|'+fld:''})${EDIT_TO}${val}`,'g'))];   // chỉ một khách: "à sửa ngày sinh thành 13/03/1985" (không ghi tên)
       if(!ms.length)continue;const m=ms[ms.length-1];
       if(fld==EDIT_PP){p.passport=m[1].toUpperCase();notes.push(`Đã sửa số hộ chiếu ${p.name} thành ${p.passport} theo tin`)}
       else{const d=new Date(+m[3],+m[2]-1,+m[1]);if(d.getDate()!=+m[1]||d.getMonth()!=+m[2]-1)continue;p.dob=d;notes.push(`Đã sửa ngày sinh ${p.name} thành ${fd(d)} theo tin`)}}});
@@ -889,6 +889,10 @@ function countTotal(n){
   const t=/\btong\s*(?:cong|so)?\s*(?:la|co|:)?\s*(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/.exec(n);if(t)return +t[1];
   // "cho 3 khách, sửa lại thành 4 khách": lấy số sau lệnh sửa
   const fix=[...n.matchAll(/\b(?:sua|doi|chinh)\s*(?:lai\s*)?(?:so\s*(?:khach|nguoi)\s*)?(?:(?:thanh|sang|lai la)\s*|(?<=\blai\s))(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/g)];if(fix.length)return +fix[fix.length-1][1];
+  // "4 khách gói B, à chỉ 3 khách thôi", "3 khách gói A, 2 khách thôi": số đứng trước chữ "thôi" là số chốt lại
+  const only=[...n.matchAll(/(?<![\/\d])(?<!\bmoi )\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\s*thoi\b/g)];if(only.length)return +only[only.length-1][1];
+  // "cho 5 ng, bớt 1 người còn 4": số sau "còn" không ghi đơn vị
+  const left=/\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*(?:thi\s*|la\s*|nen\s*)?con(?:\s*lai)?\s*(\d{1,2})\b(?!\s*(?:[\/.\-]\s*\d|k\b|tr\b|ngay|thang|tuoi|tre|be|nguoi lon))/.exec(n);if(left)return +left[1];
   const main=[],part=[];
   // "2 người, 1 người gói A 1 người gói C": các nhóm chia gói cộng lại đúng bằng tổng đã ghi -> chỉ là chia, không cộng thêm
   let allm=[...n.matchAll(/\b(\d{1,2})[ \t]*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g)];   // "8/2\nkhách: ..." không phải 2 khách
