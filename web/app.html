@@ -475,7 +475,7 @@ function parseBudget(n){
   let m=new RegExp(`\\b${pre}${gap}(\\d+(?:[.,]\\d+)?)\\s*(trieu|tr|cu|k|nghin|ngan)\\b\\s*${per}`).exec(n),v;
   if(m)v=parseFloat(/^(k|nghin|ngan)$/.test(m[3])&&/^\d{1,3}[.,]\d{3}$/.test(m[2])?m[2].replace(/[.,]/g,''):m[2].replace(',','.'))*(/^(trieu|tr|cu)$/.test(m[3])?1e6:1e3);
   else{m=new RegExp(`\\b${pre}${gap}(\\d{1,3}(?:\\.\\d{3}){1,2})\\s*(d|dong|vnd)?\\b\\s*${per}`).exec(n);if(!m)return null;v=+m[2].replace(/\./g,'')}
-  return{v:Math.trunc(v),min:['tren','tu','hon'].includes(m[1]),approx:['khoang','tam','ngan sach','budget'].includes(m[1]),total:(/tong|ca nha|tat ca|ca doan/.test(n)||/^\s*\/\s*(?:[2-9]|\d{2})\s*(?:nguoi|ng|pax|khach)\b/.test(n.slice(m.index+m[0].length)))&&!m[4],raw:m[0]};
+  return{v:Math.trunc(v),min:['tren','tu','hon'].includes(m[1]),approx:['khoang','tam','ngan sach','budget'].includes(m[1]),total:(/tong|ca nha|tat ca|ca doan/.test(n)||/^(?:\s*\/\s*(?:[2-9]|\d{2})\s*(?:nguoi|ng|pax|khach)\b|\s*(?:cho\s*)?ca\s*(?:[2-9]|hai|ba|bon|nam)\b)/.test(n.slice(m.index+m[0].length)))&&!m[4],raw:m[0]};
 }
 function parsePrice(n){
   for(const m of n.matchAll(/(?<![\d\/.,])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*(k|tr|trieu|nghin|ngan|d|dong|vnd)?\b/g)){
@@ -592,7 +592,7 @@ function normalizeSeps(t){
   return t.replace(new RegExp(`(?<=\\d)\\s*[/;\\-]\\s*(?=\\p{L})(?!${UNIT})`,'giu'),' ; ');
 }
 // dòng ngay sau tên là ngày sinh / hộ chiếu (khối dọc) -> không tách tên riêng
-const ATTR_NEXT=/^(?:dob|ns|ngay sinh|sinh ngay|nam sinh|birth|date of birth|passport|pp|hc|ho chieu|so hc|so ho chieu|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}\b|[a-z]\d{7}\b)/;
+const ATTR_NEXT=/^(?:(?:sinh|sn)(?=\s*[:.]?\s*\d)|dob|ns|ngay sinh|sinh ngay|nam sinh|birth|date of birth|passport|pp|hc|ho chieu|so hc|so ho chieu|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}\b|[a-z]\d{7}\b)/;
 // Ngày viết liền không dấu trên dòng có tên người / nhãn ngày sinh: 260690 = 26/06/1990, 26061990, 19900626
 const COMPACT_ORDERS=['ddmmyy','ddmmyyyy','yyyymmdd'];
 function compactDate(tok,order,today){
@@ -853,7 +853,7 @@ function finalize(o,today){
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
 const EDIT_MED=/\b(?:doi|sua|chuyen|nang|ha)\s+(?:(?:lai|giup|dum|ho|len|xuong)\s+)*(?:(?:sang|thanh|qua)\s+)?(?:quyen loi\s+)?y te\s+(?:(?:la|thanh|sang|len|xuong)\s+)?(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b/g;   // "gói C, đổi sang y tế 1,5 tỷ"
 const FOREIGN_GUEST=/\bkhach\s+(?:la\s+)?(?:nguoi|quoc tich)\s+(?:han|han quoc|nhat|nhat ban|trung quoc|dai loan|my|uc|phap|duc|anh|nga|canada|thai|thai lan|singapore|malaysia|an do|y|tay ban nha|ha lan)\b/;
-const DOI_GOI=/\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B"
+const DOI_GOI=/(?:\b(?:giu|van giu)\s+(?:lai\s+|nguyen\s+)?(?:goi|hang|plan)\s+|\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+))([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B", "à thôi giữ gói B"
 const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
 // Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
 function paOptions(n){
@@ -916,6 +916,9 @@ function countTotal(n){
   const only=[...n.matchAll(/(?<![\/\d])(?<!\bmoi )\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\s*thoi\b/g)];if(only.length)return +only[only.length-1][1];
   // "cho 5 ng, bớt 1 người còn 4": số sau "còn" không ghi đơn vị
   const left=/\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*(?:thi\s*|la\s*|nen\s*)?con(?:\s*lai)?\s*(\d{1,2})\b(?!\s*(?:[\/.\-]\s*\d|k\b|tr\b|ngay|thang|tuoi|tre|be|nguoi lon))/.exec(n);if(left)return +left[1];
+  // "3 khách gói B, bớt 1 khách" (không ghi "còn"): lấy số khách ghi trước lệnh bớt trừ đi
+  const cut=/\b(?:huy|bot|giam|rut)\s*(?:bot\s*|di\s*)?(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/.exec(n);
+  if(cut){const base=countTotal(n.slice(0,cut.index));if(base>+cut[1])return base- +cut[1]}
   const main=[],part=[];
   // "2 người, 1 người gói A 1 người gói C": các nhóm chia gói cộng lại đúng bằng tổng đã ghi -> chỉ là chia, không cộng thêm
   let allm=[...n.matchAll(/\b(\d{1,2})[ \t]*(?:nguoi|khach|pax|ng)\b(?!\s*(?:lon\b))/g)];   // "8/2\nkhách: ..." không phải 2 khách
@@ -927,7 +930,7 @@ function countTotal(n){
     if(/(?:^|[^\d.,])\d{1,2}[\/.]$/.test(before))continue;   // "2/4-8/4 khách 1 người": "4" là tháng của ngày về
     if(/\b(?:giam|rut|bot|chi|nen|vay|gio|thi)\s*(?:xuong\s*)?con(?:\s+lai)?\s*$|\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*con\s*$/.test(n.slice(Math.max(0,m.index-26),m.index))){   // "giảm còn 5 người"
       if(/\b(?:co the|du kien|neu|co khi)\b[^.\n]*$/.test(n.slice(Math.max(0,m.index-45),m.index)))continue;return v}
-    if(/trong do\s*(?:co\s*)?$|\bgcn\s*(?:cho\s*)?$/.test(before)||/^\s*(?:tren|duoi|tu|hon)\s*\d{1,3}\s*tuoi/.test(n.slice(m.index+m[0].length)))part.push(v);
+    if(/trong do\s*(?:co\s*)?$|\bgcn\s*(?:cho\s*)?$|\(\s*$/.test(before)||/^\s*(?:tren|duoi|tu|hon)\s*\d{1,3}\s*tuoi/.test(n.slice(m.index+m[0].length)))part.push(v);
     else if(!main.includes(v)||/(?:\+|\bva|\bthem|\bvoi)\s*$/.test(before))main.push(v)}
   return(main.length?main:part).reduce((a,b)=>a+b,0);
 }
@@ -1017,6 +1020,7 @@ function extract(text,today=todayD()){
   if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|(?:pax|khach)(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
+  {const th=/\bthem\s*\d/.exec(n);if(total&&th&&new RegExp(`\\bthem\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n)&&!new RegExp(`\\b\\d{1,2}\\s*(?:${KID_U})\\b`).test(n.slice(0,th.index)))ad=total}   // "2 khách gói B, thêm 1 bé 3 tuổi"
   // "3 vc": không rõ là 3 cặp vợ chồng hay 3 người -> không tự đoán, hỏi lại số khách (anh Đạt chốt 24/12/2026)
   const vcM=!ad&&!total&&!people.length?/(?<![\d\/.\-])\b([3-9]|1\d)\s*(?:vc|vo chong)\b/.exec(n):null;o.vcAsk=vcM?+vcM[1]:null;
   if(!ad&&!o.vcAsk&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
