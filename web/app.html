@@ -396,7 +396,7 @@ function prepare(text,today=todayD()){
     return `${g1} - ${lastDay(y,mo)}/${mo}/${y} `});
   // viết tắt quyền lợi: "ytế", "yt 2 tỷ", "TNCN 2 tỷ", "tn 400tr", "1tỷ5"; "500k/người đổ lại" -> "dưới ..."
   n=n.replace(/\byte\b|\byt(?=\s*(?:hang|goi|muc|[abc12]\b|[12]\s*t[yi]))/g,'y te');
-  n=n.replace(/\btncn\b|\btn(?=\s*(?:400|[125])\s*(?:ty|ti|tr))/g,'tai nan ca nhan');
+  n=n.replace(/\btncn\b|\btn(?:an)?(?=\s*(?:400|[125])\s*(?:ty|ti|tr))/g,'tai nan ca nhan');
   n=n.replace(/\b1\s*t[yi]5\b/g,'1,5 ty');
   // "med 2 tỷ", "PA 1 tỷ"
   n=n.replace(/\bmed(?:ical)?\b(?=\s*:?\s*(?:(?:hang|goi|muc)\s*)?(?:[abc]\b|(?:2|1[.,]5|1)\s*(?:ty|ti)\b))/g,'y te');
@@ -415,11 +415,12 @@ function prepare(text,today=todayD()){
   n=n.replace(/\b(?:mung|mong)\s+(\d{1,2}[\/.])/g,'$1');
   n=n.replace(/(\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4})\s*[-–~]\s*(?=\d{1,2}[\/.]\d{1,2})/g,'$1 - ');
   n=n.replace(new RegExp(`\\b(\\d{1,2})\\s*(${MONRE})(?:(\\d{4}|\\d{2})\\b|\\b(?:\\s*(\\d{4}))?)`,'g'),(m,d,mo,y,y2)=>`${d}/${MON[mo]}`+(y||y2?`/${y||y2}`:''));
-  n=n.replace(/(?<![\d\/.])(\d{1,2})\s*(?:-|–|~|->|>|den|toi|\bve\b)\s*(\d{1,2})\s*[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\/.]?\d)/g,(m,a,b,mo,y)=>` ${a}/${mo} - ${b}/${mo}`+(y?`/${y}`:''));
+  n=n.replace(/(?<![\d\/.])(\d{1,2})\s*(?:-|–|~|->|>|den|toi|\bve\b)\s*(?:(?<=den )ngay\s+|(?<=toi )ngay\s+|(?<=ve )ngay\s+)?(\d{1,2})\s*[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\/.]?\d)/g,(m,a,b,mo,y)=>` ${a}/${mo} - ${b}/${mo}`+(y?`/${y}`:''));
   // "dời ngày đi từ 5/3 sang 8/3", "đổi 5-9/3 sang 8-12/3": chỉ lấy ngày mới
   const dd='\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?';
   n=n.replace(new RegExp(`\\b((?:doi|chuyen|lui)\\s+(?:lich\\s+)?(?:ngay\\s+)?(?:(?:di|ve|bay|khoi hanh)\\s+)?)(?:tu\\s+)?(?:ngay\\s+)?${dd}(?:\\s*-\\s*${dd})?\\s+(?:sang|thanh|qua)\\s+(?:ngay\\s+)?(?=\\d{1,2}[/.]\\d)`,'g'),'$1');
   return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem')
+    .replace(/\b(\d{1,2})\s*d\s*(\d{1,2})\s*n\b/g,(m,a,b)=>(a-b===0||a-b===1)?`${a} ngay ${b} dem`:m)   // "3d2n" = 3 ngày 2 đêm
     .replace(/\b(\d{1,2})n(?=\s+(?:tu|khoi hanh|xuat phat|bat dau)(?:\s+ngay)?\s+\d)/g,'$1 ngay');   // "12N từ 03/04" = 12 ngày
 }
 // Ý, Bỉ, Áo, Séc, Đức trong chuỗi nước châu Âu: "Pháp - Ý - Bỉ", "Pháp Ý Thụy Sĩ", "Đức, Áo, Séc"
@@ -586,7 +587,7 @@ function findFreePeople(n,today){
 // Dấu / - ; dùng để NGĂN CÁCH thông tin (không phải dấu trong ngày tháng) -> ' ; ' (giống normalize_seps trong nhan_dien.py)
 const UNIT='(?:người|nguoi|ng\\b|khách|khach|pax|ngày|ngay|bé|be\\b|trẻ|tre\\b)';
 function normalizeSeps(t){
-  t=t.replace(new RegExp(`(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}[ \\t]*${UNIT}(?!\\s*sinh))`,'giu'),'$1 ; ');   // "05/01-08/01\nKhách: ..." không phải "08 / 1 khách"
+  t=t.replace(new RegExp(`(?<!\\d)(?<!\\d[/.\\-])(\\d{1,2}[/.\\-]\\d{1,2}(?:[/.\\-]\\d{4})?)[/;\\-](?=\\d{1,2}[ \\t]*${UNIT}(?!\\s*sinh))`,'giu'),'$1 ; ');   // "05/01-08/01\nKhách: ..." không phải "08 / 1 khách"
   t=t.replace(/(?<=\p{L})(?<!\dk)(?<!\dtr)\s*[\/;\-]\s*(?=\d)/giu,' ; ');
   return t.replace(new RegExp(`(?<=\\d)\\s*[/;\\-]\\s*(?=\\p{L})(?!${UNIT})`,'giu'),' ; ');
 }
@@ -852,7 +853,7 @@ function finalize(o,today){
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
 const EDIT_MED=/\b(?:doi|sua|chuyen|nang|ha)\s+(?:(?:lai|giup|dum|ho|len|xuong)\s+)*(?:(?:sang|thanh|qua)\s+)?(?:quyen loi\s+)?y te\s+(?:(?:la|thanh|sang|len|xuong)\s+)?(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b/g;   // "gói C, đổi sang y tế 1,5 tỷ"
 const FOREIGN_GUEST=/\bkhach\s+(?:la\s+)?(?:nguoi|quoc tich)\s+(?:han|han quoc|nhat|nhat ban|trung quoc|dai loan|my|uc|phap|duc|anh|nga|canada|thai|thai lan|singapore|malaysia|an do|y|tay ban nha|ha lan)\b/;
-const DOI_GOI=/\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)/g;   // "đổi lại gói B"
+const DOI_GOI=/\b(?:doi|chuyen|sua)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+)([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B"
 const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
 // Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
 function paOptions(n){
@@ -923,6 +924,7 @@ function countTotal(n){
   for(const m of allm){
     const v=+m[1],before=n.slice(Math.max(0,m.index-16),m.index);
     if(v==1&&/[\/]\s*$|\bmoi\s*$|\bbao nhieu\s*(?:tien\s*)?$/.test(before))continue;
+    if(/(?:^|[^\d.,])\d{1,2}[\/.]$/.test(before))continue;   // "2/4-8/4 khách 1 người": "4" là tháng của ngày về
     if(/\b(?:giam|rut|bot|chi|nen|vay|gio|thi)\s*(?:xuong\s*)?con(?:\s+lai)?\s*$|\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*con\s*$/.test(n.slice(Math.max(0,m.index-26),m.index))){   // "giảm còn 5 người"
       if(/\b(?:co the|du kien|neu|co khi)\b[^.\n]*$/.test(n.slice(Math.max(0,m.index-45),m.index)))continue;return v}
     if(/trong do\s*(?:co\s*)?$|\bgcn\s*(?:cho\s*)?$/.test(before)||/^\s*(?:tren|duoi|tu|hon)\s*\d{1,3}\s*tuoi/.test(n.slice(m.index+m[0].length)))part.push(v);
@@ -964,7 +966,7 @@ function extract(text,today=todayD()){
     if(!o.to.length&&/\b(?:sang|vao|den|qua|toi|du lich)\s+(?:viet nam|vietnam|vn)\b/.test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "khách nước ngoài vào Sài Gòn chơi"
     // "khách người Hàn, đi Đà Nẵng": khách quốc tịch nước ngoài đi trong Việt Nam
-    if(!o.to.length&&(/\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b/.test(n)||FOREIGN_GUEST.test(n))&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich|di)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}
+    if(!o.to.length&&(/\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b/.test(n)||FOREIGN_GUEST.test(n))&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich|dl|di)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "du lịch ở HCM HN 30 ngày": du lịch tại Việt Nam = khách nước ngoài vào (anh Đạt chốt 21/12/2026: vẫn nhận, Đông Nam Á)
     if(!o.to.length&&new RegExp(`\\bdu lich\\s+(?:o|tai)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}}
   // nơi quá cảnh cũng tính vào vùng (anh Đạt chốt 21/12/2026: tai nạn lúc quá cảnh vẫn phải được bảo hiểm)
