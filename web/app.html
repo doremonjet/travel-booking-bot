@@ -861,8 +861,10 @@ function finalize(o,today){
 // Hỏi / so sánh nhiều gói cùng lúc: "3 gói A B C", "gói A và gói B", "gói A hoặc B". "gói A c ơi" (c = chị) không tính
 // lệnh đổi gói: "đổi gói sang A", "đổi giúp chị gói sang B", "chuyển sang gói C"; phải có chữ gói / hạng / plan
 const EDIT_MED=/\b(?:doi|sua|chuyen|nang|ha)\s+(?:(?:lai|giup|dum|ho|len|xuong)\s+)*(?:(?:sang|thanh|qua)\s+)?(?:quyen loi\s+)?y te\s+(?:(?:la|thanh|sang|len|xuong)\s+)?(2|1[.,]5|1)\s*(?:ty|ti)(\s*ruoi)?\b/g;   // "gói C, đổi sang y tế 1,5 tỷ"
+// khách nước ngoài đi tham quan trong Việt Nam ("Đi Đà Lạt ..., khách người Hàn"): chỉ dùng khi tin có ghi quốc tịch / khách nước ngoài
+const VN_TOUR=()=>CD.VNP.concat(['da lat', 'dalat', 'hoi an', 'hue', 'sapa', 'sa pa', 'ha long', 'halong', 'vung tau', 'can tho', 'quy nhon', 'phan thiet', 'mui ne', 'ninh binh', 'con dao', 'ha giang']);
 const FOREIGN_GUEST=/\bkhach\s+(?:la\s+)?(?:nguoi|quoc tich)\s+(?:han|han quoc|nhat|nhat ban|trung quoc|dai loan|my|uc|phap|duc|anh|nga|canada|thai|thai lan|singapore|malaysia|an do|y|tay ban nha|ha lan)\b/;
-const DOI_GOI=/(?:\b(?:giu|van giu)\s+(?:lai\s+|nguyen\s+)?(?:goi|hang|plan)\s+|\bnham\s*[,.]?\s*(?:la\s+|lay\s+)?(?:goi|hang|plan)\s+|\b(?:doi|chuyen|sua|nang|ha)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua|len|xuong)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua|len|xuong)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+))([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B", "à thôi giữ gói B"
+const DOI_GOI=/(?:(?:^|[,.;!\n]|\ba\b)\s*thoi\s+(?:lay\s+|chon\s+|mua\s+|lam\s+)?(?:goi|hang|plan)\s+|\b(?:giu|van giu)\s+(?:lai\s+|nguyen\s+)?(?:goi|hang|plan)\s+|\bnham\s*[,.]?\s*(?:la\s+|lay\s+)?(?:goi|hang|plan)\s+|\b(?:doi|chuyen|sua|nang|ha)\s+(?:(?:giup|dum|ho|lai)\s+)?(?:(?:c|chi|e|em|a|anh|minh|khach)\s+)?(?:(?:goi|hang|plan)\s+(?:sang|thanh|qua|len|xuong)\s+(?:goi\s+|hang\s+|plan\s+)?|(?:sang|thanh|qua|len|xuong)\s+(?:goi|hang|plan)\s+|(?<=lai )(?:goi|hang|plan)\s+|(?<=doi )(?:goi|hang|plan)\s+))([a-c])([125])?\b(?!\s*[\/.\-]?\s*\d)(?!\s*(?:sang|thanh|qua)\b)/g;   // "đổi lại gói B", "à thôi giữ gói B"
 const PA_LEVELS=[400,1000,2000,5000];   // mức tai nạn cá nhân có sẵn (triệu)
 // Mức tai nạn ghi trong tin không có sẵn ("tai nạn 800tr"): anh Đạt chốt 23/12/2026 -> đề xuất lại 2 gói (mức liền dưới / liền trên). "Tai nạn 500tr" đã chốt làm tròn về 400tr.
 function paOptions(n){
@@ -924,7 +926,7 @@ function countTotal(n){
   // "4 khách gói B, à chỉ 3 khách thôi", "3 khách gói A, 2 khách thôi": số đứng trước chữ "thôi" là số chốt lại
   const only=[...n.matchAll(/(?<![\/\d])(?<!\bmoi )\b(\d{1,2})\s*(?:nguoi|khach|pax|ng)\s*thoi\b/g)];if(only.length)return +only[only.length-1][1];
   // Train 25/12 20:14: "2 khách gói B, à 3 khách nhé": số khách ngay sau chữ "à" là số chốt lại
-  const aa=[...n.matchAll(/(?:^|[,.;!\n])\s*a\s+(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/g)];if(aa.length)return +aa[aa.length-1][1];
+  const aa=[...n.matchAll(/(?:^|[,.;!\n])\s*(?:a\s+(?:thoi\s+)?|thoi\s+)(\d{1,2})\s*(?:nguoi|khach|pax|ng)\b(?!\s*lon\b)/g)];if(aa.length)return +aa[aa.length-1][1];
   // "cho 5 ng, bớt 1 người còn 4": số sau "còn" không ghi đơn vị
   const left=/\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*(?:thi\s*|la\s*|nen\s*)?con(?:\s*lai)?\s*(\d{1,2})\b(?!\s*(?:[\/.\-]\s*\d|k\b|tr\b|ngay|thang|tuoi|tre|be|nguoi lon))/.exec(n);if(left)return +left[1];
   // "3 khách gói B, bớt 1 khách" (không ghi "còn"): lấy số khách ghi trước lệnh bớt trừ đi
@@ -968,7 +970,10 @@ function extract(text,today=todayD()){
   if(st&&st.countries.length){o.to=st.countries;o.transit=st.transit;o.reg=st.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
   else if(route&&route.inbound){o.to=['Việt Nam'];o.reg='SEA';o.origin=route.origin;o.inbound=route.path}
   else if(route&&route.countries.length){o.to=route.countries;o.transit=route.transit;o.reg=route.countries.map(c=>CD.C[c][0]).reduce((a,b)=>RANK[b]>RANK[a]?b:a)}
-  else{const tr=findTransit(dropOldPlaces(n));Object.assign(o,findCountries(tr.text));
+  else{let pt=dropOldPlaces(n);
+    // "Đi Phú Quốc ..., khách người Pháp": quốc tịch của khách không phải nước đến khi khách đi trong Việt Nam
+    if(FOREIGN_GUEST.test(pt)&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich|dl|di)\\s+(?:${VN_TOUR().join('|')})\\b`).test(pt))pt=pt.replace(new RegExp(FOREIGN_GUEST.source,'g'),' ');
+    const tr=findTransit(pt);Object.assign(o,findCountries(tr.text));
     if(tr.via.length&&!o.to.length){tr.via=[];Object.assign(o,findCountries(n))}
     o.transit=tr.via.filter(c=>!o.to.includes(c));
     // "đi KUL", "bay BKK": một mã sân bay viết hoa
@@ -980,7 +985,7 @@ function extract(text,today=todayD()){
     if(!o.to.length&&/\b(?:sang|vao|den|qua|toi|du lich)\s+(?:viet nam|vietnam|vn)\b/.test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "khách nước ngoài vào Sài Gòn chơi"
     // "khách người Hàn, đi Đà Nẵng": khách quốc tịch nước ngoài đi trong Việt Nam
-    if(!o.to.length&&(/\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b/.test(n)||FOREIGN_GUEST.test(n))&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich|dl|di)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}
+    if(!o.to.length&&(/\b(?:khach|nguoi|tu) nuoc (?:ngoai|khac)\b|\bkhach tay\b/.test(n)||FOREIGN_GUEST.test(n))&&new RegExp(`\\b(?:sang|vao|den|qua|toi|o|du lich|dl|di)\\s+(?:${VN_TOUR().join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}
     // "du lịch ở HCM HN 30 ngày": du lịch tại Việt Nam = khách nước ngoài vào (anh Đạt chốt 21/12/2026: vẫn nhận, Đông Nam Á)
     if(!o.to.length&&new RegExp(`\\bdu lich\\s+(?:o|tai)\\s+(?:${CD.VNP.join('|')})\\b`).test(n)){o.to=['Việt Nam'];o.reg='SEA'}}
   // nơi quá cảnh cũng tính vào vùng (anh Đạt chốt 21/12/2026: tai nạn lúc quá cảnh vẫn phải được bảo hiểm)
