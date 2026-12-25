@@ -282,7 +282,7 @@ function normalizeText(text){
   t=t.replace(new RegExp(`\\b(\\d{1,2}(?:${MONRE})(?:\\d{4}|\\d{2})?)\\s*[-–]\\s*(?=\\d{1,2}(?:${MONRE})(?![a-z]))`,'gi'),'$1 đến ');
   t=t.replace(new RegExp(`(\\d(?:${MONRE})(?:\\d{4}|\\d{2})?)\\s*/\\s*(?=(?:plan|gói|goi|hạng|hang|\\d{1,2}\\s*pax)\\b)`,'gi'),'$1 , ');   // "05APR-09APR/PLAN C"
   // "đi Ấn 8 ngày", "đi Đài 5/4", "đi Cam 3 ngày"; "Nhật thay vì Hàn" chỉ còn Nhật
-  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|tour)[ ]+|(?:vn|việt nam)(?:[ ]*(?:-+>?|–|→|>)[ ]*|[ ]+))(ấn|đài|cam|miến|trung)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|từ|tháng|ngày)(?![\p{L}\p{N}_])))/giu,(m,a,c)=>a+SHORT_DI[c.toLowerCase()]);
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|tour|bay|bh|bhdl)[ ]+|(?:vn|việt nam)(?:[ ]*(?:-+>?|–|→|>)[ ]*|[ ]+))(ấn|đài|cam|miến|trung)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|từ|tháng|ngày)(?![\p{L}\p{N}_])))/giu,(m,a,c)=>a+SHORT_DI[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])(?:đi[ ]+)?(hàn|thái|nhật|mỹ|úc|đức)[ ]+thay vì[ ]+(?:đi[ ]+)?(?:hàn|thái|nhật|mỹ|úc|đức)(?![\p{L}\p{N}_])(?:[ ]+(?:quốc|lan|bản)(?![\p{L}\p{N}_]))?/giu,(m,a)=>'đi '+SHORT_COUNTRY[a.toLowerCase()]);
   // "Đài Bắc - Đài Trung - Cao Hùng"
   t=t.replace(/(Đài Bắc|Đài Loan)((?:\s*[-–,\/+]\s*(?:Đài Trung|Cao Hùng|Đài Nam|Hoa Liên)(?![\p{L}\p{N}_]))+)/giu,'$1');
@@ -309,6 +309,8 @@ function normalizeText(text){
   t=t.replace(/(?<![\p{L}\p{N}_])((?:đi|sang|qua|đến|tour)[ ]+)(Vân Nam|Côn Minh|Tây An|Thanh Đảo|Quế Lâm|Nam Ninh|Đông Hưng|Tân Cương|Cao Hùng|Đài Trung)(?![\p{L}\p{N}_])/giu,(m,a,c)=>a+(['cao hùng','đài trung'].includes(c.toLowerCase())?'Đài Loan':'Trung Quốc'));
   // "phí 1 khách gói C": tiền phí, không phải Philippines
   t=t.replace(/\b(MR|MRS|MS|MISS|MSTR)[ \t]+(?=\d{1,2}\.[ ]?[A-Z][A-Z'\-]*\/[A-Z])/g,'$1\n');   // "1.NGUYEN/VAN AN MR 2.TRAN/THI BINH MRS": mỗi tên một dòng
+  t=t.replace(/^[ \t]*[-•*+][ \t]*(?=[A-Z]{2,}(?:[ \t]+[A-Z]{1,}){1,5}[ \t]*$)/gm,'');   // "- NGUYEN VAN AN": bỏ gạch đầu dòng trước dòng họ tên viết hoa
+  t=t.replace(/\b(MR|MRS|MS|MISS|MSTR)[ \t]*[,;][ \t]*(?=[A-Z][A-Z'\-]*\/[A-Z])/g,'$1\n');   // "NGUYEN/VAN AN MR, TRAN/THI BINH MRS": mỗi tên một dòng
   t=t.replace(/(\d)[ ]*tỏi(?![\p{L}\p{N}_])/giu,'$1 tỷ');   // "y tế 1,5 tỏi" = tỷ
   t=t.replace(/(^|[\n,;+])([ ]*)phí(?![\p{L}\p{N}_])/giu,'$1$2giá phí');
   // "2 vé HAN-PUS ngày 14/3": vé máy bay, không phải "về"
@@ -423,7 +425,7 @@ function prepare(text,today=todayD()){
   const dd='\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?';
   n=n.replace(/\bngay\s+(di|ve)\s+(?:sua|doi|chinh|lui)\s+(?:lai\s+)?(thanh|sang|la|qua)\s+(?=(?:ngay\s+)?\d{1,2}[\/.\-]\d)/g,'doi ngay $1 $2 ');   // "ngày về đổi thành 15/1"
   n=n.replace(new RegExp(`\\b((?:doi|chuyen|lui)\\s+(?:lich\\s+)?(?:ngay\\s+)?(?:(?:di|ve|bay|khoi hanh)\\s+)?)(?:tu\\s+)?(?:ngay\\s+)?${dd}(?:\\s*-\\s*${dd})?\\s+(?:sang|thanh|qua)\\s+(?:ngay\\s+)?(?=\\d{1,2}[/.]\\d)`,'g'),'$1');
-  n=n.replace(new RegExp(`(?<![\\d/.])${dd}\\s*(?:-|–|toi|den)\\s*${dd}(?=[\\s\\S]*?\\b(?:doi|chuyen|lui)\\s+(?:lai\\s+)?lich\\s+(?:di\\s+)?(?:sang|thanh|qua)\\s+(?:ngay\\s+)?${dd}\\s*-\\s*${dd})`),' ');   // "5/2-20/2, lùi lịch sang 7/2-22/2": lấy khoảng mới
+  n=n.replace(new RegExp(`(?<![\\d/.])${dd}\\s*(?:-|–|toi|den)\\s*${dd}(?=[\\s\\S]*?\\b(?:doi|chuyen|lui|sua)\\s+(?:lai\\s+)?(?:lich\\s+)?(?:di\\s+)?(?:(?:sang|thanh|qua)\\s+|(?<=lai )|(?<=lich ))(?:ngay\\s+)?${dd}\\s*-\\s*${dd})`),' ');   // "5/2-20/2, lùi lịch sang 7/2-22/2", "à đổi sang 3/2-10/2", "đổi lại 6/1-10/1": lấy khoảng mới
   return n.replace(/\b(\d{1,2})\s*n\s*(\d{1,2})\s*d\b/g,'$1 ngay $2 dem')
     .replace(/\b(\d{1,2})\s*d\s*(\d{1,2})\s*n\b/g,(m,a,b)=>(a-b===0||a-b===1)?`${a} ngay ${b} dem`:m)   // "3d2n" = 3 ngày 2 đêm
     .replace(/\b(\d{1,2})n(?=\s+(?:tu|khoi hanh|xuat phat|bat dau)(?:\s+ngay)?\s+\d)/g,'$1 ngay');   // "12N từ 03/04" = 12 ngày
@@ -454,6 +456,8 @@ function findTransit(n){
 function dropOldPlaces(n){
   const known=p=>findCountries(` di ${p} `).to.length,cut=(m,p)=>known(p)?' , di ':m;
   let t=n.replace(/\b(?:khong|ko|k)\s+(?:di|sang|qua|bay)\s+([a-z]+(?:\s+[a-z]+){0,3}?)\s+(?:nua|ma)\b(?:\s+di\b)?/g,cut);
+  for(const m of [...t.matchAll(/(?:^|[,.;!\n]|\ba\b)\s*(?:thoi\s+)?(?:bo|huy)\s+(?:(?:di|nuoc|diem)\s+)?([a-z]+(?:\s+[a-z]+){0,2}?)\s*(?=$|[,.;!\n]|\b(?:nha|nhe|ra|di|thoi)\b)/g)])   // "Đi Bỉ, Hà Lan ..., à bỏ Hà Lan"
+    if(known(m[1])&&findCountries(t).to.length>=2)t=t.replace(new RegExp(`\\b${m[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'g'),' ');
   t=t.replace(/\bdoi\s+(?:(?:diem|noi|nuoc)\s+den\s+)?(?:tu\s+)?(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,2}?)\s+(?:sang|qua|thanh)\s+(?:di\s+)?(?=[a-z])/g,cut);
   const m=/\b(?:doi\s+(?:lai\s+)?(?:sang|qua|thanh)|nham\s*[,.]?\s*(?:la\s+)?(?:di|sang|qua|bay))\s+(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,3})/.exec(t);   // "à nhầm, đi Hàn nhé"
   if(m&&known(m[1])&&findCountries(t.slice(0,m.index)).to.length==1)t=' di '+t.slice(m.index+m[0].length-m[1].length);
@@ -1020,12 +1024,12 @@ function extract(text,today=todayD()){
   let ad=0,kids=0,total=0,big=0;
   const sum=re=>[...n.matchAll(re)].reduce((t,x)=>t+ +x[1],0);
   total=countTotal(n);
-  big=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\bnguoi lon\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
-  kids=sum(new RegExp(`\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))||sum(/\btre em\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
+  big=sum(new RegExp(`(?<!\\d[/.\\-])\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\b(?:nguoi lon|ng lon|nl)\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
+  kids=[...n.matchAll(new RegExp(`(?<!\\d[/.\\-])\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))].filter(x=>!/(?:(?<!\d)(?<!\d )|(?<=\d[/.\-]\d )|(?<=\d[/.\-]\d\d ))\b(?:nguoi lon|ng lon|nl)\s*[:=]?\s*$/.test(n.slice(0,x.index))).reduce((t,x)=>t+ +x[1],0)||sum(/\b(?:tre em|(?<!\by )te)\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
   if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|(?:pax|khach)(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
-  {const th=/\bthem\s*\d/.exec(n);if(total&&th&&new RegExp(`\\bthem\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n)&&!new RegExp(`\\b\\d{1,2}\\s*(?:${KID_U})\\b`).test(n.slice(0,th.index)))ad=total}   // "2 khách gói B, thêm 1 bé 3 tuổi"
+  {const th=new RegExp(`(?:\\bthem|\\+)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).exec(n);if(total&&th&&!new RegExp(`\\b\\d{1,2}\\s*(?:${KID_U}|${BIG_U})\\b|\\b(?:bo me|ba me|vo chong|vc|ong ba)\\b`).test(n.slice(0,th.index)))ad=total}   // "2 khách gói B, thêm 1 bé 3 tuổi", "2 khách gói C + 1 bé 1 tuổi"
   // "3 vc": không rõ là 3 cặp vợ chồng hay 3 người -> không tự đoán, hỏi lại số khách (anh Đạt chốt 24/12/2026)
   const vcM=!ad&&!total&&!people.length?/(?<![\d\/.\-])\b([3-9]|1\d)\s*(?:vc|vo chong)\b/.exec(n):null;o.vcAsk=vcM?+vcM[1]:null;
   if(!ad&&!o.vcAsk&&/\b(vo chong|2 vo chong|ong ba|bo me|ba me|cap doi|2 dua|hai dua|2 vc|vc)\b/.test(n))ad=2;
@@ -1142,7 +1146,7 @@ function parseCustomPlan(n){
   else if(/\bchi\s+(?:lay|mua|can|chon)\b[^\n.]{0,60}\bthoi\b/.test(n))o.ex=false;   // "chỉ lấy y tế B + tai nạn 400tr thôi"
   // Travel Flex bắt buộc mua kèm tai nạn cá nhân (anh Đạt chốt 21/12/2026): "không tai nạn", "chỉ mua y tế" -> mức thấp nhất 400 triệu
   if(o.pa==null&&/\b(?:khong|ko|k|bo|tru|loai bo)\s*(?:can\s*|mua\s*|lay\s*|kem\s*|co\s*|tham gia\s*|bao gom\s*)*(?:phan\s*)?(?:quyen loi\s*)?tai nan(?:\s*ca nhan)?\b(?!\s*(?:muc\s*|la\s*)?(?:400|1|2|5)\b)|\bchi\s*(?:mua|lay|can|tham gia)\s*(?:phan\s*)?(?:quyen loi\s*)?y te\b/.test(n)&&!/tai nan\s*(?:ca nhan\s*)?(?:muc|la|:)?\s*(?:400|1|2|5)\b/.test(n)){o.pa=400;o.nopa=true}
-  if(/thue xe|xe thue|xe o to thue|thue o to/.test(n)&&!/\b(?:khong|ko|bo)\s*(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)|(?:thue xe|xe thue|thue o to)\s*[:=]\s*(?:khong|ko|k|no)\b/.test(n))o.car=true;
+  if(/thue xe|xe thue|xe o to thue|thue o to/.test(n)&&!/\b(?:khong|ko|k|bo)\s*(?:co\s*)?(?:mua|can|lay|kem)?\s*(?:bao hiem\s*)?(?:thue xe|xe thue|thue o to)|(?:thue xe|xe thue|thue o to)\s*[:=]\s*(?:khong|ko|k|no)\b/.test(n))o.car=true;
   return o;
 }
 const normPlan=p=>!p?null:p.cls?(p.inc&&p.inc!=p.cls?{...p,inc:p.cls}:p):mkPlan(MED2CLS[p.med]||'C',p.pa??400,p.ex?(MED2CLS[p.med]||'C'):null);
