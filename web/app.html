@@ -338,6 +338,7 @@ function fxToVnd(n){
 }
 function prepare(text,today=todayD()){
   let n=norm(text);
+  n=n.replace(/(?:^|(?<=[\s,.;:!\n]))dj(?=\s+[a-z])/g,'di');   // "dj Hàn" = đi Hàn
   // "2 đứa con" = 2 trẻ em (khi đi cùng bố mẹ); "5 đứa", "2k đi Hàn", "3 kh", "8 nhân sự" = từng ấy người
   if(/\b(?:vo chong|vc|bo me|ba me|gia dinh|nguoi lon|nl)\b/.test(n))n=n.replace(/\b(\d{1,2})\s*dua\s+(?:con|nho|be|nhoc|chau)\b/g,'$1 con');
   if(!HEADCOUNT.test(n)){
@@ -962,7 +963,7 @@ function countTotal(n){
     if(/(?:^|[^\d.,])\d{1,2}[\/.]$/.test(before))continue;   // "2/4-8/4 khách 1 người": "4" là tháng của ngày về
     if(/\b(?:giam|rut|bot|chi|nen|vay|gio|thi)\s*(?:xuong\s*)?con(?:\s+lai)?\s*$|\b(?:huy|bot|giam|rut|bo)\s*\d{1,2}\s*(?:nguoi|khach|pax|ng)\s*,?\s*con\s*$/.test(n.slice(Math.max(0,m.index-26),m.index))){   // "giảm còn 5 người"
       if(/\b(?:co the|du kien|neu|co khi)\b[^.\n]*$/.test(n.slice(Math.max(0,m.index-45),m.index)))continue;return v}
-    if(/trong do\s*(?:co\s*)?$|\bgcn\s*(?:cho\s*)?$|\(\s*$/.test(before)||/^\s*(?:tren|duoi|tu|hon)\s*\d{1,3}\s*tuoi/.test(n.slice(m.index+m[0].length)))part.push(v);
+    if(/trong do\s*(?:co\s*)?$|\bgcn\s*(?:cho\s*)?$|\(\s*$/.test(before)||/^\s*(?:(?:tren|duoi|tu|hon)\s*)?\d{1,3}\s*tuoi/.test(n.slice(m.index+m[0].length)))part.push(v);   // "khách 1 người 76 tuổi" là một phần đoàn
     else if(!main.includes(v)||/(?:\+|\bva|\bthem|\bvoi)\s*$/.test(before))main.push(v)}
   return(main.length?main:part).reduce((a,b)=>a+b,0);
 }
@@ -1051,8 +1052,8 @@ function extract(text,today=todayD()){
   let ad=0,kids=0,total=0,big=0;
   const sum=re=>[...n.matchAll(re)].reduce((t,x)=>t+ +x[1],0);
   total=countTotal(n);
-  big=sum(new RegExp(`(?<!\\d[/.\\-])\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\b(?:nguoi lon|ng lon|nl)\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
-  kids=[...n.matchAll(new RegExp(`(?<!\\d[/.\\-])\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))].filter(x=>!/(?:(?<!\d)(?<!\d )|(?<=\d[/.\-]\d )|(?<=\d[/.\-]\d\d ))\b(?:nguoi lon|ng lon|nl)\s*[:=]?\s*$/.test(n.slice(0,x.index))).reduce((t,x)=>t+ +x[1],0)||sum(/\b(?:tre em|(?<!\by )te)\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
+  big=sum(new RegExp(`(?<!\\d[/.\\-])\\b(\\d{1,2})\\s*(?:${BIG_U})\\b`,'g'))||sum(/\b(?:nguoi lon|ng lon|nl|adt|adults?)\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
+  kids=[...n.matchAll(new RegExp(`(?<!\\d[/.\\-])\\b(\\d{1,2})\\s*(?:${KID_U})\\b`,'g'))].filter(x=>!/(?:(?<!\d)(?<!\d )|(?<=\d[/.\-]\d )|(?<=\d[/.\-]\d\d ))\b(?:nguoi lon|ng lon|nl|adt|adults?)\s*[:=]?\s*$/.test(n.slice(0,x.index))).reduce((t,x)=>t+ +x[1],0)||sum(/\b(?:tre em|(?<!\by )te|chd|child(?:ren)?|inf)\s*[:=]?\s*(\d{1,2})\b(?!\s*[/.\-]\s*\d)(?!\s*(?:t|tuoi|thang|ngay|dem)\b)/g);
   if(!total&&!big&&(m=/\b(?:so (?:khach|nguoi|pax|luong(?:\s*(?:khach|nguoi))?)\s*(?:[:=]|(?:thanh|la|con|len)\b)?|(?:sl\s*(?:khach|nguoi)?|pax|khach|travell?ers?|guests?)\s*[:=]|(?:pax|khach)(?=\s+\d{1,2}\s*(?:$|[,;.\n])))\s*(\d{1,2})\b(?!\s*[\/.\-]\s*\d)(?!\s*[.)]\s*[a-z])/.exec(n)))total=+m[1];   // "số khách: 2"
   ad=total?(total>=big+kids&&total>kids?total-kids:big):big;
   if(total&&new RegExp(`\\b\\d{1,2}\\s*(?:nguoi|khach|pax|ng)\\s*(?:\\+|va|kem|voi|cung|them|,)\\s*\\d{1,2}\\s*(?:${KID_U})\\b`).test(n))ad=total;
