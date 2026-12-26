@@ -488,7 +488,7 @@ function findCountries(n){
   const w=taken.match(/[a-z]+/g)||[];
   for(const size of[3,2,1])for(let i=0;i+size<=w.length;i++){
     const part=w.slice(i,i+size),chunk=part.join(' ');if(chunk.length<5||chunk=='thai san'||part.some(x=>STOP.has(x)))continue;
-    for(const [a,name] of ALIASES)if(a.length>=5&&!NC.has(a)&&name!='Châu Âu'&&Math.abs(a.length-chunk.length)<=2&&lev(chunk,a)>=0.84){add(name,n.indexOf(w[i]));break}}
+    for(const [a,name] of ALIASES)if(a.length>=5&&!NC.has(a)&&name!='Châu Âu'&&!a.startsWith('nuoc ')&&Math.abs(a.length-chunk.length)<=2&&lev(chunk,a)>=0.84){add(name,n.indexOf(w[i]));break}}
   // đã ghi nước cụ thể thì "Schengen" / "châu Âu" chỉ là chữ chung
   if(found.includes('Châu Âu')&&found.some(x=>EURO.has(x)))found.splice(found.indexOf('Châu Âu'),1);
   return{to:found.sort((a,b)=>pos[a]-pos[b]),reg};
@@ -592,6 +592,7 @@ function findFreePeople(n,today){
       const ke=nameEnd(words,i,n,today);
       if(ke&&ke>j){j=ke;if(words[j-1].w=='han')for(const x of ents)   // "Hân 12/03/1985": là ngày sinh, không phải hạn hộ chiếu
         if(x.k=='exp'&&x.s>=words[j-1].e&&/^[^a-z0-9_]*$/.test(n.slice(words[j-1].e,x.s))){x.k='dob';x.v=anyDate(n.slice(x.s,x.e),today,'dob')}}
+      if(j-i>=2&&/\b(?:di|sang|qua|bay|den|toi|tour|bh|bhdl|dl|lich)\s*$/.test(n.slice(Math.max(0,words[i].s-12),words[i].s))&&ALIASES.some(x=>x[0]==words.slice(i,j).map(x=>x.w).join(' '))){i=j;continue}   // "Đi Thái Lan 3/1-6/1, ngày sinh ...": tên nước, không phải người
       if(j-i>=2){let title=null;const sx=j-i>=3&&['m','f'].includes(words[j-1].w)&&!['van','thi'].includes(words[j-2].w)?words[j-1].w:null;   // "NGUYEN VAN AN M 12MAR85"
         if(j<words.length&&TITLES.has(words[j].w)&&/^[ \t]+$/.test(n.slice(words[j-1].e,words[j].s)))title=words[j].w;
         const rel=/(?:^|[\s,;:\-•*])(ba noi|ba ngoai|ba|bo|me|con|vo|chong|ong|chau)\s*[:\-]?\s*$/.exec(n.slice(Math.max(0,words[i].s-12),words[i].s));
