@@ -298,6 +298,8 @@ function normalizeText(text){
   // "bh Thái 5/3", "tour Nhật - Hàn", "thăm thân Mỹ 30 ngày": tên nước viết tắt có dấu, đứng đúng chỗ của nơi đến
   t=t.replace(/(^|[\n,;+\-–\/(]|\d[ ]|(?<![\p{L}\p{N}_])(?:đi|sang|qua|ở|bh|bhdl|tour|lịch|và|đến|tới|hiểm|ghé|thân|tác|học|ngày|đêm|khách|bay|dl|chuyến|thêm|giá|phí)[ ]|(?<![\p{L}\p{N}_])(?:chuyến|lần|đợt|trip)[ ]*\d{1,2}[ ]*:[ ])([ ]*)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và|tự túc)(?![\p{L}\p{N}_])|(?:ngày|từ)[ ]+(?:ngày[ ]+)?\d))/giu,(m,a,b,c)=>a+b+SHORT_COUNTRY[c.toLowerCase()]);
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+)Anh(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:gói|hạng)(?![\p{L}\p{N}_])|(?:từ|cho|ngày)[ ]+(?:ngày[ ]+)?\d|và[ ]+(?:Pháp|Đức|Ý|Ireland|Scotland|Mỹ|Bỉ|Hà Lan|Tây Ban Nha)(?![\p{L}\p{N}_])))/gu,'$1Anh Quốc');
+  // Train 26/12 15:14: tin VIẾT HOA "ĐI ANH 12/2-26/2 1 KHÁCH GÓI B", "BAY BỈ 5/1-9/1": nước một chữ viết hoa hết
+  t=t.replace(/(?<![\p{L}\p{N}_])((?:ĐI|DI|SANG|QUA|TOUR|BAY)[ ]+)(ANH|ÁO|BỈ|SÉC)(?=[ ]*(?:$|[\n,.;\-–\/+&(]|\d|(?:GÓI|GOI|HẠNG|HANG)(?![\p{L}\p{N}_])|(?:TỪ|TU|CHO|NGÀY|NGAY)[ ]+(?:(?:NGÀY|NGAY)[ ]+)?\d))/gu,(m,a,c)=>a+{'ANH':'Anh Quốc','ÁO':'nước Áo','BỈ':'nước Bỉ','SÉC':'Cộng hoà Séc'}[c]);
   t=t.replace(/(?<![\p{L}\p{N}_])((?:[đĐ]i|[sS]ang|[qQ]ua|[tT]our)[ ]+(?:thêm[ ]+)?)(Áo|Bỉ|Séc)(?=[ ]*(?:$|[\n,;.\-–+&\/(]|\d|(?:gói|hạng|cho|và)(?![\p{L}\p{N}_])))/gu,(m,a,c)=>a+{'Áo':'nước Áo','Bỉ':'nước Bỉ','Séc':'Cộng hoà Séc'}[c]);
   // Train 25/12: "à thêm Hàn nữa, về 20/1", "thêm Đức nữa", "đi thêm Ý": nước viết tắt ngay sau chữ "thêm" (có "nữa" hoặc hết câu)
   t=t.replace(/(?<![\p{L}\p{N}_])(thêm[ ]+)(hàn|thái|nhật|mỹ|úc|đức)(?=[ ]+nữa(?![\p{L}\p{N}_])|[ ]*(?:$|[\n,;.\-–+&\/(]|\d))/giu,(m,a,c)=>a+SHORT_COUNTRY[c.toLowerCase()]);
@@ -367,6 +369,8 @@ function prepare(text,today=todayD()){
   // "SC C", "ko SC" = sự cố bất ngờ; "ko tai nạn 5 tỷ, chỉ 400tr thôi"
   n=n.replace(/\bsc\b(?=\s*(?:hang|goi|muc|:)?\s*[abc]\b)|(?<=\bko )sc\b|(?<=\bkhong )sc\b/g,'su co');
   n=n.replace(/\b(?:khong|ko|k|bo)\s+(?:lay\s+|mua\s+)?tai nan\s*(?:muc\s*)?(?:400|1|2|5)\s*(?:ty|ti|tr|trieu)\b\s*,?\s*(?:ma\s+)?(?:chi|lay|con)\s*(?:lay|can|mua|con)?\s*(?=(?:400|1|2|5)\s*(?:ty|ti|tr|trieu)\b)/g,' tai nan ');
+  // Train 26/12 15:14: "3 khách người lớn, 1 trẻ 4 tuổi" = 3 người lớn + 1 trẻ (trước đây lấy 3 làm tổng số khách)
+  n=n.replace(/\b(\d{1,2})\s*(?:khach|pax)\s+(?=nguoi lon\b(?!\s*:?\s*\d))/g,'$1 ');
   // "2 mẹ con", "hai bà cháu", "2 ae" (anh em), "1 sv" (sinh viên), "15 nhân viên" = từng ấy người; "2 ông bà" = 2 người lớn (chỉ khi chưa ghi "... người / khách")
   if(!HEADCOUNT.test(n)){
     n=n.replace(/\b(\d{1,2}|hai)\s*(me con|bo con|cha con|ba con|ba chau|ong chau|anh em|ae|chi em|nhan vien|nv|sinh vien|sv)\b/g,(m,a)=>(a=='hai'?'2':a)+' nguoi ');
@@ -468,7 +472,7 @@ function dropOldPlaces(n){
     if(findCountries(u).to.length)t=u;
   }
   // "à đổi nước sang Hàn", "đổi điểm đến sang Malaysia", "khách đổi ý đi Nhật", ", chuyển sang đi New Zealand", ", thay bằng Hồng Kông"
-  const m=/(?:\bdoi\s+(?:lai\s+)?(?:(?:diem|noi|nuoc)\s+(?:den\s+)?)?(?:sang|qua|thanh)|\bchuyen\s+(?:diem|noi|nuoc)\s+(?:den\s+)?(?:sang|qua|thanh)|(?:(?:^|[,.;!\n])\s*(?:a\s+)?(?:khach\s+)?|\bkhach\s+)(?:chuyen\s+(?:sang|qua)|thay\s+(?:bang|thanh))|\bdoi\s+y\s*,?\s*(?:di|sang|qua|bay)|\bnham\s*[,.]?\s*(?:la\s+)?(?:di|sang|qua|bay))\s+(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,3})/.exec(t);   // "à nhầm, đi Hàn nhé"
+  const m=/(?:\bdoi\s+(?:lai\s+)?(?:(?:diem|noi|nuoc)\s+(?:den\s+)?)?(?:sang|qua|thanh)|\bchuyen\s+(?:diem|noi|nuoc)\s+(?:den\s+)?(?:sang|qua|thanh)|(?:(?:^|[,.;!\n])\s*(?:a\s+)?(?:khach\s+)?|\bkhach\s+)(?:chuyen\s+(?:sang|qua)|thay\s+(?:bang|thanh))|\bdoi\s+y\s*,?\s*(?:di|sang|qua|bay)|\bnham\s*[,.]?\s*(?:la\s+)?(?:di|sang|qua|bay)|(?:(?:^|[,.;!\n])\s*(?:a\s+)?|\ba\s+)(?:ma\s+)?thoi\s+(?:khach\s+)?(?:di|sang|qua|bay))\s+(?:di\s+)?([a-z]+(?:\s+[a-z]+){0,3})/.exec(t);   // "à nhầm, đi Hàn nhé", "à mà thôi đi Hàn"
   if(m&&known(m[1])&&findCountries(t.slice(0,m.index)).to.length==1)t=' di '+t.slice(m.index+m[0].length-m[1].length);
   return t==n||findCountries(t).to.length?t:n;
 }
@@ -536,7 +540,7 @@ function passportCandidates(text){
     if(!passportToken(t)||(t.match(/\d/g)||[]).length<3||t.length<5||/^\d+(?:k|tr|m|d|n|h|ng|usd|vnd)\d*$|^\d+n\d+d$/i.test(t)||FLIGHT_NO.test(t)||PNR_LABEL.test(text.slice(Math.max(0,m.index-24),m.index))||ADDR_NO.test(text.slice(Math.max(0,m.index-60),m.index))||out.some(x=>m.index<x.e&&m.index+m[0].length>x.s))continue;out.push({k:'pp',v:passportText(t),s:m.index,e:m.index+m[0].length})}
   return out;
 }
-function classifyDate(tok,before,today){
+function classifyDate(tok,before,today,after=''){
   if(/(?:dob|ngay sinh|\bns|\bsinh|\bsn)\W*$/.test(before))return['dob',anyDate(tok,today,'dob')];
   if(/(?:\bexp|het han|\bhan)\W*$/.test(before))return['exp',anyDate(tok,today,'exp')];
   if(/(?:\bcap|\bissued?)\s*(?:ngay|on|date)?\W*$/.test(before))return['iss',anyDate(tok,today,'exp')];   // ngày cấp hộ chiếu: không dùng, chỉ bỏ khỏi chữ
@@ -544,7 +548,11 @@ function classifyDate(tok,before,today){
   if(!m||!/[\/.\-]\d{1,2}[\/.\-]|\d[a-z]{3}\d/.test(tok))return null;
   const y=m[1],full=y.length==4?+y:2000+ +y;
   if(full<=today.getFullYear()-2||(y.length==2&&full>today.getFullYear()+2))return['dob',anyDate(tok,today,'dob')];
-  if(y.length==4&&full>=today.getFullYear()+2)return['exp',anyDate(tok,today,'exp')];   // "C1234567 20/03/2030": hạn hộ chiếu
+  if(y.length==4&&full>=today.getFullYear()+2){   // "C1234567 20/03/2030": hạn hộ chiếu
+    // Train 26/12 15:14: "Đi Úc 20/12/2027 - 10/01/2028": khoảng ngày đi - về (trong 400 ngày tới) là ngày đi, không phải hạn hộ chiếu
+    const dt=anyDate(tok,today,'exp');
+    if(dt&&full==today.getFullYear()+2&&(dt-today)/864e5<=400&&(/\d{1,2}[\/.\-]\d{1,2}(?:[\/.\-]\d{4})?\s*(?:-|–|den|toi|->)\s*$/.test(before)||/^\s*(?:-|–|den|toi|->)\s*\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}/.test(after)))return null;
+    return['exp',dt]}
   return null;
 }
 const DATE_AT=/^(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/\-a-z]|\.[\da-z])/;
@@ -570,7 +578,7 @@ function findFreePeople(n,today){
   n=n.replace(/(\b(?:sua|doi|cap nhat|chinh|chinh sua|thay)\s+(?:lai\s+)?(?:ngay sinh|ns|dob|ho chieu|so ho chieu|hc|so hc|passport|pp)\b[^\n]{1,60}?\s)(thanh|la|=)(?=\s*(?:\d|[a-z]\d))/g,(m,a,b)=>a+' '.repeat(b.length));
   const ents=[];
   for(const m of n.matchAll(/(?<![\d\/.\-])(?:\d{1,2}([\/.\-])\d{1,2}\1(?:\d{4}|\d{2})|\d{1,2}[a-z]{3}(?:\d{4}|\d{2})?)(?![\d\/\-a-z]|\.[\da-z])/g)){
-    const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today);if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
+    const c=classifyDate(m[0],n.slice(Math.max(0,m.index-16),m.index),today,n.slice(m.index+m[0].length,m.index+m[0].length+16));if(c&&c[1])ents.push({k:c[0],v:c[1],s:m.index,e:m.index+m[0].length})}
   const prevW=s=>{const m=/([a-z]+)[^a-z0-9]*$/.exec(n.slice(Math.max(0,s-24),s));return m?m[1]:''};
   for(const p of passportCandidates(n))if(!ents.some(e=>p.s<e.e&&p.e>e.s)&&!NOTPP.has(prevW(p.s)))ents.push(p);
   ents.sort((a,b)=>a.s-b.s);
