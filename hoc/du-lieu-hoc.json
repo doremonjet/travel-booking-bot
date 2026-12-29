@@ -1,7 +1,49 @@
 {
  "version": 1,
- "saved_at": 1797874043,
+ "saved_at": 1798528167,
  "lessons": [
+  {
+   "id": "m5a2myk",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Em mua cho chị bảo hiểm cho 28 khách sau nhé cũng gói A 904k em ạ\nP/VNM/X0000001/VNM/27SEP92/M/09SEP34/AN/BINH DUC\nP/VNM/X0000002/VNM/25APR93/M/19APR34/CHAU/DUNG GIANG\nP/VNM/X0000003/VNM/12NOV98/M/27JUN27/HANH/BA SANG\nP/VNM/X0000004/VNM/04AUG92/F/26MAR35/HANH/KHANH LINH MAI MINH\nP/VNM/X0000005/VNM/21JAN96/F/05SEP27/AN/NGOC PHUONG\nP/VNM/X0000006/VNM/06FEB96/M/02MAR31/AN/QUANG PHI\nP/VNM/X0000007/VNM/03AUG96/F/29MAR36/AN/QUANG SON THAO\nP/VNM/X0000008/VNM/12SEP96/M/22OCT28/UYEN/MINH VY\nNgày 29/11 – 06/12\nok",
+    "expect": {
+     "to": [
+      "Pháp"
+     ],
+     "reg": "WW",
+     "dep": "2027-11-29",
+     "ret": "2027-12-06",
+     "pax": 8,
+     "planCode": "A",
+     "people": 8
+    },
+    "today": "2026-12-29",
+    "at": 1798528137453
+   }
+  },
+  {
+   "id": "mmh97qw",
+   "data": {
+    "source": "staff",
+    "verified": true,
+    "msg": "Em mua cho chị bảo hiểm cho 28 khách sau nhé cũng gói A 904k em ạ\nP/VNM/X0000001/VNM/27SEP92/M/09SEP34/AN/BINH DUC\nP/VNM/X0000002/VNM/25APR93/M/19APR34/CHAU/DUNG GIANG\nP/VNM/X0000003/VNM/12NOV98/M/27JUN27/HANH/BA SANG\nP/VNM/X0000004/VNM/04AUG92/F/26MAR35/HANH/KHANH LINH MAI MINH\nP/VNM/X0000005/VNM/21JAN96/F/05SEP27/AN/NGOC PHUONG\nP/VNM/X0000006/VNM/06FEB96/M/02MAR31/AN/QUANG PHI\nP/VNM/X0000007/VNM/03AUG96/F/29MAR36/AN/QUANG SON THAO\nP/VNM/X0000008/VNM/12SEP96/M/22OCT28/UYEN/MINH VY\nNgày 29/11 – 06/12",
+    "expect": {
+     "to": [
+      "Pháp"
+     ],
+     "reg": "WW",
+     "dep": "2027-11-29",
+     "ret": "2027-12-06",
+     "pax": 28,
+     "planCode": "A",
+     "people": 8
+    },
+    "today": "2026-12-29",
+    "at": 1798528107157
+   }
+  },
   {
    "id": "mbsj134",
    "data": {
